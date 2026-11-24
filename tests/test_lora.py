@@ -1,0 +1,83 @@
+"""Tests for the frozen base linears in ``tinytune.lora``.
+
+``Bf16BaseLinear`` must give the same dX as ``nn.Linear`` bit for bit. Its
+forward rounds the matmul to bf16 before adding the bias, where
+``nn.Linear`` uses a fused ``addmm``; each of the three roundings is at
+most half a bf16 ulp (2^-9 relative), so the forward may differ by up to
+2^-7 of ``|xW^T| + |b|``.
+``Int8BaseLinear`` is compared with the numpy W8A8G8 reference; the 2%
+bound on max error relative to max output allows the one-code flips
+documented in ``tinytune.quant``.
+"""
+import mlx.core as mx
+from mlx import nn
+import numpy as np
+
+from tinytune import lora
+from tinytune import quant
+
+
+def _setup(seed=0):
+    mx.random.seed(seed)
+    lin = nn.Linear(512, 256)
+    lin.set_dtype(mx.bfloat16)
+    x = mx.random.normal((2, 48, 512)).astype(mx.bfloat16)
+    dy = mx.random.normal((2, 48, 256)).astype(mx.bfloat16)
+    return lin, x, dy
+
+
+def _vjp(module, x, dy):
+    (y,), (dx,) = mx.vjp(module, [x], [dy])
+    return np.array(y.astype(mx.float32)), np.array(dx.astype(mx.float32))
+
+
+def test_bf16_base_linear_matches_nn_linear():
+    """dX is bit-identical; the forward is within the double rounding."""
+    lin, x, dy = _setup()
+    y_ref, dx_ref = _vjp(lin, x, dy)
+    y, dx = _vjp(lora.Bf16BaseLinear(lin), x, dy)
+    np.testing.assert_array_equal(dx, dx_ref)
+    xw = np.array((x.astype(mx.float32) @ lin.weight.astype(mx.float32).T))
+    bias = np.array(lin.bias.astype(mx.float32))
+    assert np.all(np.abs(y - y_ref) <= 2.0**-7 * (np.abs(xw) + np.abs(bias)))
+
+
+def test_int8_base_linear_matches_reference():
+    """Forward and dX agree with ``quant.linear_forward`` / dX."""
+    lin, x, dy = _setup(1)
+    w = np.array(lin.weight.astype(mx.float32))
+    b = np.array(lin.bias.astype(mx.float32))
+    w_q, s_w = quant.quantize_rows(w)
+    xf = np.array(x.astype(mx.float32)).reshape(-1, 512)
+    dyf = np.array(dy.astype(mx.float32)).reshape(-1, 256)
+    y_ref = quant.linear_forward(xf, w_q, s_w, b)
+    dx_ref = quant.linear_backward_dx(dyf, w_q, s_w)
+    y, dx = _vjp(lora.Int8BaseLinear(lin), x, dy)
+    for got, ref in ((y.reshape(-1, 256), y_ref), (dx.reshape(-1,
+                                                              512), dx_ref)):
+        rel = np.abs(got - ref).max() / np.abs(ref).max()
+        assert rel < 0.02, rel
+
+
+def test_convert_base_linears_counts_block_linears():
+    """Only linears under the block roots are replaced."""
+
+    class Block(nn.Module):
+
+        def __init__(self):
+            super().__init__()
+            self.proj = nn.Linear(128, 256)
+
+    class Model(nn.Module):
+
+        def __init__(self):
+            super().__init__()
+            self.embed = nn.Linear(128, 128)
+            self.transformer_blocks = [Block()]
+            self.single_transformer_blocks = [Block(), Block()]
+
+    model = Model()
+    assert lora.convert_base_linears(model, "int8") == 3
+    assert isinstance(model.single_transformer_blocks[1].proj,
+                      lora.Int8BaseLinear)
+    assert isinstance(model.embed, nn.Linear)
