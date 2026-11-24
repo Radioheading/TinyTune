@@ -123,15 +123,21 @@ def load_run(name, directory, gpustat, gpusum):
     reqs = [e for e in events if e["kind"] == "request" and e["tag"] != "warm"]
     for req in reqs:
         req["arm"] = canonical(req["arm"])
-    arrives = [e for e in events if e["kind"] == "arrive"]
-    if arrives and len(arrives) == len(reqs):
-        for req, arrive in zip(reqs, arrives):
-            req["pos"], req["rep"] = arrive.get("pos"), arrive.get("rep")
-    else:
-        seen = {}
-        for req in reqs:
-            seen[req["arm"]] = seen.get(req["arm"], -1) + 1
-            req["pos"], req["rep"] = None, seen[req["arm"]] // 2
+    # Solo requests have no arrival event; pair the others by order and time.
+    arrivals = sorted((e for e in events if e["kind"] == "arrive"),
+                      key=lambda e: e["wall"])
+    index = 0
+    solo_seen = 0
+    for req in sorted(reqs, key=lambda e: e["t0"]):
+        if (index < len(arrivals) and
+                0 <= req["t0"] - arrivals[index]["wall"] < 5 and
+                arrivals[index]["tag"] == req["tag"]):
+            req["pos"], req["rep"] = arrivals[index].get(
+                "pos"), arrivals[index].get("rep")
+            index += 1
+        else:
+            req["pos"], req["rep"] = None, solo_seen // 2
+            solo_seen += 1
     run = dict(name=name,
                dir=directory,
                gpustat=gpustat,
@@ -415,6 +421,40 @@ def main():
         out["h1"][f"{arm}_{pos}_{tag}"] = dict(pre=pre_m,
                                                post=post_m,
                                                delta_pct=drop)
+
+    print(
+        "\n== frequency mix across arms (median MHz while answering; >3% = MIXED) =="
+    )
+    out["frequency_mix"] = {}
+    for (pos, tag) in sorted({(k[0], k[1]) for k in cells},
+                             key=lambda x: (x[0] is None, x[0], x[1])):
+        arms = {
+            arm: rows
+            for (p, t, arm), rows in cells.items()
+            if p == pos and t == tag
+        }
+        mhz = {}
+        for arm, rows in arms.items():
+            values = [r["f_ans"]["gpu_mhz"] for r in rows if r.get("f_ans")]
+            if values:
+                mhz[arm] = st.median(values)
+        if "ours" not in mhz:
+            continue
+        entry = {}
+        for other in ("step", "suspend", "bare"):
+            if other not in mhz:
+                continue
+            diff = abs(mhz["ours"] - mhz[other]) / (
+                (mhz["ours"] + mhz[other]) / 2)
+            entry[other] = dict(mhz_ours=mhz["ours"],
+                                mhz_other=mhz[other],
+                                diff_pct=diff * 100,
+                                mixed=diff > 0.03)
+            print(
+                f"  pos {str(pos):>4s} {tag:4s}: ours {mhz['ours']:.0f} vs {other} "
+                f"{mhz[other]:.0f} MHz, {diff * 100:+.1f}%" +
+                ("  MIXED" if diff > 0.03 else ""))
+        out["frequency_mix"][f"{pos}_{tag}"] = entry
 
     print("\n== process memory (from trainer events) ==")
     gb = lambda event, key: ("-" if event.get(key) is None else

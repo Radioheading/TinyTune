@@ -68,6 +68,7 @@ class Runner:
         self.proxy = None
         self.trainer = None
         self.current_arm = ""
+        self.windows = []
 
     def event(self, kind, **fields):
         log_event(self.events, kind, **fields)
@@ -140,6 +141,8 @@ class Runner:
             return []
         with open(path) as f:
             steps = [json.loads(line) for line in f if '"kind": "step"' in line]
+        for step in steps:
+            step["start"] = step["wall"] - step["s"]
         if mode is not None:
             steps = [step for step in steps if step.get("mode") == mode]
         if arm is not None:
@@ -159,15 +162,17 @@ class Runner:
     def median_step(self):
         """Median of recent request-free steps of the current arm and mode."""
         mode = TRAINER_MODE[self.current_arm]
-        values = [
-            step["s"] for step in self.steps(mode=mode, arm=self.current_arm)
+        steps = self.steps(mode=mode, arm=self.current_arm)
+        clean = [
+            step["s"]
+            for step in steps
+            if not any(a - 0.05 <= step["wall"] and step["start"] <= b + 0.05
+                       for a, b in self.windows)
         ]
-        if not values:
-            return 0.0
-        recent = values[-10:]
-        median = statistics.median(recent)
-        clean = [value for value in recent if value < 1.5 * median]
-        return statistics.median(clean) if clean else median
+        if clean:
+            return statistics.median(clean[-10:])
+        return statistics.median([step["s"] for step in steps[-10:]
+                                 ]) if steps else 0.0
 
     def request(self, port, arm, tag, context, question, meta):
         body = {
@@ -239,6 +244,7 @@ class Runner:
             arm=arm,
             **meta)
         self.event("request", tag=tag, **record)
+        self.windows.append((t0, done))
         return record
 
     def solo_phase(self, where):
@@ -273,8 +279,15 @@ class Runner:
                 prefix = f"[{arm} conv {rep} pos {position} {time.time()}]\n" + self.context
                 for tag, question in COLD_HOT:
                     self.wait_steps(self.args.wait_steps)
-                    time.sleep(position * self.median_step())
-                    meta = dict(rep=rep, pos=position)
+                    base = self.median_step()
+                    last = self.steps(mode=mode, arm=arm)[-1]["wall"]
+                    delay = position * base - (time.time() - last)
+                    if delay > 0:
+                        time.sleep(delay)
+                    meta = dict(rep=rep,
+                                pos=position,
+                                base_s=base,
+                                since_step_end=time.time() - last)
                     self.event("arrive", arm=arm, tag=tag, **meta)
                     if arm == "suspend":
                         with Suspend(self.trainer.pid) as suspend:
