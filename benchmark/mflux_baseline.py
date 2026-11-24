@@ -37,6 +37,15 @@ def _swap_used_bytes() -> int:
     return int(number * _SWAP_UNITS[unit])
 
 
+def _powermode() -> str:
+    """Return the pmset powermode line (macOS power-mode setting)."""
+    output = subprocess.run(["pmset", "-g"], capture_output=True,
+                            check=False).stdout.decode()
+    return next(
+        (line.strip() for line in output.splitlines() if "powermode" in line),
+        "")
+
+
 def _on_off(value: str) -> bool:
     if value not in ("on", "off"):
         raise argparse.ArgumentTypeError("expected 'on' or 'off'")
@@ -193,6 +202,7 @@ def main() -> None:
 
     mx.metal.reset_peak_memory()
     swap_before = _swap_used_bytes()
+    powermode = _powermode()
     events: list[float] = []
     _install_step_timer(events)
     wall_start = datetime.datetime.now()
@@ -222,6 +232,7 @@ def main() -> None:
         "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "swap_before_bytes": swap_before,
         "swap_after_bytes": swap_after,
+        "powermode": powermode,
         "step_window": [
             _format_hms(wall_start, mono_start, events[0]),
             _format_hms(wall_start, mono_start, events[-1])
