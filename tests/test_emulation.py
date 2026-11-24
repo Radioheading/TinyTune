@@ -69,6 +69,19 @@ def test_linear_matches_reference(shape):
     assert y_err[0] == 0 and dx_err[0] == 0
 
 
+def test_unquantized_grad_dx():
+    """With grad=False, dX is the fp32 (dY * s_w) @ W_q of the reference."""
+    linear = _linear(384, 256)
+    layer = int8_linear.Int8Linear(linear, int8_linear.CONFIGS["w8a8"])
+    x = torch.randn(64, 384, device="cuda", requires_grad=True)
+    dy = torch.randn(64, 256, device="cuda")
+    layer(x).backward(dy)
+    w_q, s_w = quant.quantize_rows(linear.weight.detach().cpu().numpy())
+    dx_ref = (dy.cpu().numpy() * s_w[None]) @ w_q.astype(np.float32)
+    # fp32 GEMM with a different summation order: K=256 terms, ~1e-6 rel.
+    assert _err(x.grad.cpu().numpy(), dx_ref)[1] < 1e-5
+
+
 def test_bf16_output_is_rounded_reference():
     """With bf16 input the output is the fp32 reference cast to bf16."""
     linear = _linear(512, 256)

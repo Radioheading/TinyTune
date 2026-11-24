@@ -11,7 +11,12 @@ from torch import nn
 
 from tinytune import quant
 
-CONFIGS = {"w8a8g8": quant.W8A8G8, "w8a8g8_sr": quant.W8A8G8_SR}
+CONFIGS = {
+    "w8a8g8": quant.W8A8G8,
+    "w8a8g8_sr": quant.W8A8G8_SR,
+    # Diagnostic: dY stays unquantized, to attribute a loss to dY rounding.
+    "w8a8": quant.QuantConfig(grad=False),
+}
 
 
 def quantize_rows(x, rounding="nearest"):
@@ -38,7 +43,11 @@ def quantize_rows(x, rounding="nearest"):
 
 
 class _Int8LinearFn(torch.autograd.Function):
-    """y = x W^T + b and dX with int8 GEMMs; W and b are frozen."""
+    """y = x W^T + b and dX with int8 GEMMs; W and b are frozen.
+
+    With ``grad_rounding=None`` dY is not quantized and dX is the fp32
+    ``(dY * s_w) @ W_q``: the same weight, no rounding of dY.
+    """
 
     @staticmethod
     def forward(ctx, x, w_q, s_w, bias, grad_rounding):  # pylint: disable=too-many-positional-arguments
@@ -57,8 +66,11 @@ class _Int8LinearFn(torch.autograd.Function):
         # Fold the per-output-channel weight scale into dY (exact), then
         # quantize per token.
         g = dy.reshape(-1, dy.shape[-1]).float() * s_w[None]
-        g_q, s_g = quantize_rows(g, ctx.grad_rounding)
-        dx = torch._int_mm(g_q, w_q).float() * s_g[:, None]  # pylint: disable=protected-access
+        if ctx.grad_rounding is None:
+            dx = g @ w_q.float()
+        else:
+            g_q, s_g = quantize_rows(g, ctx.grad_rounding)
+            dx = torch._int_mm(g_q, w_q).float() * s_g[:, None]  # pylint: disable=protected-access
         return dx.to(dy.dtype).reshape(*dy.shape[:-1],
                                        -1), None, None, None, None
 
@@ -71,11 +83,11 @@ class Int8Linear(nn.Module):
 
     def __init__(self, linear, config):
         super().__init__()
-        assert config.weight and config.act and config.grad, (
-            f"only full W8A8G8 is emulated, got {config}")
+        assert config.weight and config.act, (
+            f"only int8 weights and activations are emulated, got {config}")
         self.in_features = linear.in_features
         self.out_features = linear.out_features
-        self.grad_rounding = config.grad_rounding
+        self.grad_rounding = config.grad_rounding if config.grad else None
         w_q, s_w = quantize_rows(linear.weight.detach())
         self.register_buffer("w_q", w_q)
         self.register_buffer("s_w", s_w)

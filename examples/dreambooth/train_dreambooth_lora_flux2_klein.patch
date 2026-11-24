@@ -7,7 +7,7 @@
 +        "--quant",
 +        type=str,
 +        default="none",
-+        choices=["none", "w8a8g8", "w8a8g8_sr"],
++        choices=["none", "w8a8g8", "w8a8g8_sr", "w8a8"],
 +        help="Emulate W8A8G8 on the frozen base linears of the transformer blocks (TinyTune emulation/).",
 +    )
 +    parser.add_argument(
