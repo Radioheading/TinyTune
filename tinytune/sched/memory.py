@@ -1,0 +1,71 @@
+"""Release and restore the frozen weights of a yielded training job.
+
+Under a 24 GB budget the LLM server needs ~19.5 GiB while it answers, so a
+yielded training job must give its base weights back. The frozen weights are
+written once to a safetensors file; releasing replaces them with empty arrays
+so MLX frees their buffers, restoring reads the file back (from the page cache
+when it is still warm).
+"""
+import ctypes
+import os
+
+import mlx.core as mx
+from mlx.utils import tree_flatten, tree_unflatten
+
+_LIBPROC = ctypes.CDLL("/usr/lib/libproc.dylib")
+_RUSAGE_INFO_V2 = 2
+# struct rusage_info_v2: a 16-byte uuid, then uint64 fields; the 8th is
+# ri_phys_footprint.
+_PHYS_FOOTPRINT_OFFSET = 16 + 7 * 8
+
+
+def phys_footprint(pid=None):
+    """Physical footprint of a process in bytes (what jetsam counts)."""
+    buf = ctypes.create_string_buffer(512)
+    rc = _LIBPROC.proc_pid_rusage(pid or os.getpid(), _RUSAGE_INFO_V2, buf)
+    assert rc == 0, f"proc_pid_rusage failed: {rc}"
+    raw = buf.raw[_PHYS_FOOTPRINT_OFFSET:_PHYS_FOOTPRINT_OFFSET + 8]
+    return int.from_bytes(raw, "little")
+
+
+def frozen_parameters(module):
+    """Flat {name: array} of the parameters that are not trainable."""
+    trainable = {k for k, _ in tree_flatten(module.trainable_parameters())}
+    return {
+        k: v for k, v in tree_flatten(module.parameters()) if k not in trainable
+    }
+
+
+def nbytes(arrays):
+    """Total bytes of a flat {name: array} dict."""
+    return sum(v.nbytes for v in arrays.values())
+
+
+def drop_weights(module, keys):
+    """Replace the named parameters with empty arrays and free their memory."""
+    empty = mx.zeros((0,), dtype=mx.bfloat16)
+    module.update(tree_unflatten([(k, empty) for k in keys]))
+    mx.clear_cache()
+
+
+class WeightStash:
+    """Frozen weights of one module, kept on disk so they can leave memory."""
+
+    def __init__(self, module, path):
+        self.module = module
+        self.path = path
+        weights = frozen_parameters(module)
+        self.keys = list(weights)
+        self.nbytes = nbytes(weights)
+        mx.save_safetensors(path, weights)
+
+    def release(self):
+        """Drop the frozen weights from memory; `restore` brings them back."""
+        drop_weights(self.module, self.keys)
+
+    def restore(self):
+        """Load the frozen weights back from disk."""
+        weights = mx.load(self.path)
+        assert set(weights) == set(self.keys), f"{self.path} does not match"
+        self.module.update(tree_unflatten(list(weights.items())))
+        mx.eval(self.module.parameters())
