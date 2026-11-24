@@ -20,11 +20,20 @@ For a base linear ``y = x @ W.T + b`` with ``x: [T, K]``, ``W: [N, K]``:
   and ``dX = (g_q @ W_q)_int32 * s_g[:, None]``.
 * The LoRA branch sees the unquantized bf16 ``x`` and ``dY``.
 
-Scales are ``amax / 127`` in fp32 and values clip to [-127, 127].
-Rounding is round-half-to-even (numpy / torch / MLX ``round``) unless
-``stochastic`` is requested, which is used only for ``dY`` as the first
-fallback if nearest rounding loses quality. Accumulation is exact int32;
-the rescale and bias add run in fp32 and the output is cast to bf16.
+Per row, with ``amax`` the fp32 max of ``|row|``: ``scale = amax / 127``
+and ``code = clip(rint(v * (127 / amax)), -127, 127)``, i.e. the kernels
+multiply by the fp32 reciprocal instead of dividing by ``scale``. ``rint`` is
+round-half-to-even. A row with ``amax <= MIN_AMAX`` gets scale 0 and all-zero
+codes. ``stochastic`` rounding (``floor(v * inv + u)``, ``u ~ U[0, 1)``) is
+used only for ``dY``, as the first fallback if nearest rounding loses
+quality. Inputs are bf16; ``dY * s_w`` is formed in fp32 before quantizing.
+Accumulation is exact int32; the epilogue is
+``float(acc) * (s_x[m] * s_w[n]) (+ bias)`` in fp32, cast to bf16.
+
+Metal compiles with fast math, so ``127 / amax`` can differ from IEEE by an
+ulp; a code can then differ from this reference by 1 when ``v * inv`` lies
+within an ulp of a rounding boundary. Kernel tests allow that and nothing
+more.
 
 The functions below are the numpy reference. The M5 kernels (MLX) and the
 h200 emulation (PyTorch, ``torch._int_mm``) are tested against them.
@@ -34,8 +43,8 @@ import dataclasses
 import numpy as np
 
 QMAX = 127
-# Keeps all-zero rows finite; any amax below this quantizes to zero anyway.
-MIN_AMAX = 1e-12
+# Rows at or below this amax are treated as all-zero (scale 0).
+MIN_AMAX = 1e-30
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,11 +67,14 @@ W8A8G8_SR = QuantConfig(grad_rounding="stochastic")
 def quantize_rows(x, rounding="nearest", rng=None):
     """Symmetric int8 per-row quantization; returns (int8, fp32 scales)."""
     x = np.asarray(x, dtype=np.float32)
-    amax = np.maximum(np.abs(x).max(axis=-1), MIN_AMAX)
-    scale = (amax / QMAX).astype(np.float32)
-    y = x / scale[..., None]
+    amax = np.abs(x).max(axis=-1)
+    coded = amax > MIN_AMAX
+    safe = np.where(coded, amax, 1).astype(np.float32)
+    inv = np.where(coded, np.float32(QMAX) / safe, 0).astype(np.float32)
+    scale = np.where(coded, safe / np.float32(QMAX), 0).astype(np.float32)
+    y = x * inv[..., None]
     if rounding == "nearest":
-        y = np.round(y)
+        y = np.rint(y)
     else:
         assert rounding == "stochastic", f"unknown rounding {rounding}"
         y = np.floor(y + rng.random(y.shape, dtype=np.float32))
@@ -77,7 +89,7 @@ def int8_matmul(a, b):
 def linear_forward(x, w_q, s_w, bias=None):
     """Forward of a quantized base linear; ``x: [T, K]``, ``w_q: [N, K]``."""
     x_q, s_x = quantize_rows(x)
-    y = int8_matmul(x_q, w_q.T).astype(np.float32) * s_x[:, None] * s_w[None]
+    y = int8_matmul(x_q, w_q.T).astype(np.float32) * (s_x[:, None] * s_w[None])
     if bias is not None:
         y = y + np.asarray(bias, dtype=np.float32)
     return y
