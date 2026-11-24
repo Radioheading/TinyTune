@@ -1,0 +1,432 @@
+"""klein-base LoRA trainer with cooperative yield points.
+
+One process serves a whole preemption run: the driver writes ``MODE``
+(``none`` / ``block`` / ``step``) and ``ARM`` between arms, and the request
+proxy raises ``REQ_FLAG``. ``checkpoint()`` runs after every block eval in
+``block`` mode and after a whole optimizer step in ``step`` mode; in ``none``
+mode the trainer never yields. Every checkpoint acknowledges through
+``YieldGate`` so the proxy can start prefill.
+
+With ``--stash-dir`` the frozen transformer weights are released while yielded
+and restored before the step continues (``WeightStash``), for the 24 GB budget.
+The text encoder and VAE are dropped after the data is encoded: the step needs
+only the precomputed latents and prompt embeddings.
+
+usage: trainer.py CONFIG RUN_DIR [--seconds S] [--warm-steps N] [--stash-dir D]
+Writes RUN/trainer.jsonl; reads RUN/{CONTROL,STOP,REQ_FLAG}; writes TRAIN_READY.
+CONTROL is a JSON {"mode": none|block|step, "arm": str}.
+"""
+import argparse
+import json
+import random
+import statistics
+import subprocess
+import time
+from pathlib import Path
+
+import mlx.core as mx
+from mlx import nn
+import mlx.optimizers as optim
+from mlx.utils import tree_flatten, tree_unflatten
+
+from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.latent_creator.latent_creator import LatentCreator
+from mflux.models.common.training.dataset.batch import DataItem
+from mflux.models.common.training.lora.target_injector import inject_lora_targets
+from mflux.models.common.training.runner import TrainingRunner
+from mflux.models.common.training.state.training_spec import TrainingSpec
+from mflux.models.common.training.trainer import TrainingTrainer
+from mflux.models.flux2.training_adapter.flux2_training_adapter import (
+    Flux2TrainingAdapter,)
+
+from tinytune.sched.gate import YieldGate
+from tinytune.sched.memory import (
+    WeightStash,
+    drop_weights,
+    frozen_parameters,
+    phys_footprint,
+)
+
+GB = 1e9
+FLAG, CONTROL, READY, STOP = "REQ_FLAG", "CONTROL", "TRAIN_READY", "STOP"
+
+
+def swap_usage():
+    """`vm.swapusage` as a one-line string."""
+    return subprocess.run(["sysctl", "-n", "vm.swapusage"],
+                          capture_output=True,
+                          text=True,
+                          check=True).stdout.strip()
+
+
+class Trainer:
+    """Segmented klein LoRA step with a switchable yield policy."""
+
+    def __init__(self,
+                 config,
+                 run_dir,
+                 warm_steps,
+                 stash_dir,
+                 *,
+                 check_grads=False):
+        self.run_dir = Path(run_dir)
+        self.check_grads = check_grads
+        self.log = open(  # pylint: disable=consider-using-with
+            self.run_dir / "trainer.jsonl",
+            "a",
+            buffering=1)
+        self.gate = YieldGate(self.run_dir)
+        self.warm_steps = warm_steps
+        self.peak_footprint = 0
+        self.step_s = []
+        self._build(config, stash_dir)
+
+    def event(self, kind, **fields):
+        self.log.write(
+            json.dumps({
+                "kind": kind,
+                "wall": time.time(),
+                **fields
+            }) + "\n")
+
+    def _build(self, config, stash_dir):
+        t0 = time.time()
+        spec = TrainingSpec.resolve(config_path=config, resume_path=None)
+        mx.random.seed(spec.seed)
+        self.spec = spec
+        self.adapter = Flux2TrainingAdapter(model_config=ModelConfig.from_name(
+            spec.model),
+                                            quantize=spec.quantize,
+                                            model_path=spec.model_path)
+        if spec.low_ram:
+            # pylint: disable-next=protected-access
+            TrainingRunner._apply_low_ram_tiling(self.adapter.model())
+        inject_lora_targets(self.adapter.transformer(),
+                            spec.lora_layers.targets)
+        self.items = []
+        for i, data in enumerate(spec.data[:4]):
+            # pylint: disable-next=protected-access
+            width, height = TrainingRunner._resolve_data_dimensions(
+                training_spec=spec, image_path=data.image)
+            clean, cond = self.adapter.encode_data(
+                data_id=i,
+                image_path=data.image,
+                prompt=data.prompt,
+                width=width,
+                height=height,
+                input_image_path=data.input_image)
+            mx.eval(clean, cond["prompt_embeds"])
+            self.items.append(
+                DataItem(data_id=i,
+                         prompt=data.prompt,
+                         image_path=data.image,
+                         clean_latents=clean,
+                         cond=cond,
+                         width=width,
+                         height=height))
+        self.base = self.adapter.create_config(self.spec,
+                                               width=self.items[0].width,
+                                               height=self.items[0].height)
+        _ = self.base.scheduler
+        self.adapter.freeze_base()
+        # pylint: disable-next=protected-access
+        TrainingTrainer._unfreeze_lora_layers(self.adapter.transformer())
+        self.transformer = self.adapter.transformer()
+        self.transformer.gradient_checkpointing = bool(
+            spec.gradient_checkpointing)
+        self.optimizer = optim.AdamW(learning_rate=spec.optimizer.learning_rate)
+        model = self.adapter.model()
+        for encoder in (model.text_encoder, model.vae):
+            drop_weights(encoder, list(frozen_parameters(encoder)))
+        self.stash = None
+        if stash_dir:
+            self.stash = WeightStash(
+                model.transformer,
+                str(Path(stash_dir) / "transformer.safetensors"))
+        mx.clear_cache()
+        self.event("setup",
+                   s=time.time() - t0,
+                   low_ram=spec.low_ram,
+                   quantize=spec.quantize,
+                   items=len(self.items),
+                   active_gb=mx.get_active_memory() / GB,
+                   cache_gb=mx.get_cache_memory() / GB,
+                   footprint_gb=self._footprint(),
+                   stash_gb=(self.stash.nbytes / GB if self.stash else 0.0),
+                   swap=swap_usage())
+        self.stock_vg = nn.value_and_grad(
+            model=self.adapter.model(),
+            fn=lambda item, key: TrainingTrainer._single_example_loss(  # pylint: disable=protected-access
+                self.adapter, self.spec, self.base, item, random.Random(key)))
+
+    def _footprint(self):
+        footprint = phys_footprint() / GB
+        self.peak_footprint = max(self.peak_footprint, footprint)
+        return footprint
+
+    def _control(self):
+        path = self.run_dir / CONTROL
+        if not path.exists():
+            return "none", ""
+        control = json.loads(path.read_text())
+        return control["mode"], control["arm"]
+
+    def checkpoint(self, where, mode, arm):
+        """Yield at a block/step boundary if the proxy raised the flag."""
+        released = []
+
+        def release():
+            if self.stash is not None:
+                self.stash.release()
+                released.append(True)
+
+        def restore():
+            if self.stash is not None:
+                self.stash.restore()
+
+        record = self.gate.checkpoint(on_yield=release, on_resume=restore)
+        if record is not None:
+            seen, resumed = record
+            self.event("yield",
+                       where=where,
+                       mode=mode,
+                       arm=arm,
+                       seen=seen,
+                       resumed=resumed,
+                       paused_s=resumed - seen,
+                       stash=bool(released))
+
+    def sample(self, item, seed):
+        config = self.adapter.create_config(self.spec,
+                                            width=item.width,
+                                            height=item.height)
+        config._scheduler = self.base.scheduler  # pylint: disable=protected-access
+        rng = random.Random(seed)
+        ts, ns = rng.randint(0, 2**32 - 1), rng.randint(0, 2**32 - 1)
+        low = int(self.spec.training_loop.timestep_low)
+        high = int(config.num_inference_steps if self.spec.training_loop.
+                   timestep_high is
+                   None else self.spec.training_loop.timestep_high)
+        timestep = int(
+            mx.random.randint(low=low,
+                              high=high,
+                              shape=[],
+                              key=mx.random.key(ts)))
+        noise = mx.random.normal(shape=item.clean_latents.shape,
+                                 dtype=config.precision,
+                                 key=mx.random.key(ns))
+        latents = LatentCreator.add_noise_by_interpolation(
+            clean=item.clean_latents,
+            noise=noise,
+            sigma=config.scheduler.sigmas[timestep])
+        return config, timestep, noise, latents
+
+    def block_vjp(self, block, kwargs, names, cotangents):
+        flat = tree_flatten(block.trainable_parameters())
+        keys = [key for key, _ in flat]
+        params = [value for _, value in flat]
+
+        def fn(*args):
+            block.update(tree_unflatten(list(zip(keys, args[len(names):]))))
+            out = block(**{**kwargs, **dict(zip(names, args[:len(names)]))})
+            return list(out) if isinstance(out, (tuple, list)) else [out]
+
+        _, grads = mx.vjp(fn, [kwargs[name] for name in names] + params,
+                          cotangents)
+        block.update(tree_unflatten(list(zip(keys, params))))
+        return grads[:len(names)], list(zip(keys, grads[len(names):]))
+
+    def seg_step(self, item, seed, mode, arm, *, apply=True):
+        """Stock math as block segments, yielding after every block eval."""
+        config, timestep, noise, latents = self.sample(item, seed)
+        cond = item.cond
+        dtype = latents.dtype
+        ts = config.scheduler.timesteps[timestep]
+        ts = (mx.full((latents.shape[0],), ts, dtype=dtype)
+              if not isinstance(ts, mx.array) or ts.ndim == 0 else
+              ts.astype(dtype))
+        ts = ts * mx.where(mx.max(ts) <= 1.0, 1000.0, 1.0).astype(dtype)
+        temb = self.transformer.time_guidance_embed(ts, None).astype(
+            ModelConfig.precision)
+        hidden = self.transformer.x_embedder(latents)
+        encoder = self.transformer.context_embedder(cond["prompt_embeds"])
+        image_ids = cond["img_ids"][0] if cond["img_ids"].ndim == 3 else cond[
+            "img_ids"]
+        text_ids = cond["text_ids"][0] if cond["text_ids"].ndim == 3 else cond[
+            "text_ids"]
+        image_rotary = self.transformer.pos_embed(image_ids)
+        text_rotary = self.transformer.pos_embed(text_ids)
+        rotary = (mx.concatenate([text_rotary[0], image_rotary[0]], axis=0),
+                  mx.concatenate([text_rotary[1], image_rotary[1]], axis=0))
+        img_mod = self.transformer.double_stream_modulation_img(temb)
+        txt_mod = self.transformer.double_stream_modulation_txt(temb)
+        single_mod = self.transformer.single_stream_modulation(temb)[0]
+        mx.eval(hidden, encoder, rotary, img_mod, txt_mod, single_mod, temb)
+        saved = []
+        for i, block in enumerate(self.transformer.transformer_blocks):
+            kwargs = {
+                "hidden_states": hidden,
+                "encoder_hidden_states": encoder,
+                "temb_mod_params_img": img_mod,
+                "temb_mod_params_txt": txt_mod,
+                "image_rotary_emb": rotary,
+                "kv_cache": None,
+                "kv_cache_layer_idx": i,
+            }
+            saved.append(kwargs)
+            encoder, hidden = block(**kwargs)
+            mx.eval(encoder, hidden)
+            self.checkpoint(f"fd{i}", mode, arm)
+        text_len = encoder.shape[1]
+        states = mx.concatenate([encoder, hidden], axis=1)
+        single_saved = []
+        for i, block in enumerate(self.transformer.single_transformer_blocks):
+            kwargs = {
+                "hidden_states": states,
+                "temb_mod_params": single_mod,
+                "image_rotary_emb": rotary,
+                "kv_cache": None,
+                "kv_cache_layer_idx": i,
+            }
+            single_saved.append(kwargs)
+            states = block(**kwargs)
+            mx.eval(states)
+            self.checkpoint(f"fs{i}", mode, arm)
+
+        def tail(z):
+            projected = self.transformer.proj_out(
+                self.transformer.norm_out(z[:, text_len:, ...], temb))
+            return (item.clean_latents + projected - noise).square().mean()
+
+        outs, (cotangent,) = mx.vjp(lambda z: [tail(z)], [states],
+                                    [mx.array(1.0, dtype=mx.float32)])
+        loss = outs[0]
+        mx.eval(loss, cotangent)
+        grads = []
+        for i in reversed(range(len(
+                self.transformer.single_transformer_blocks))):
+            (cotangent,), block_grads = self.block_vjp(
+                self.transformer.single_transformer_blocks[i], single_saved[i],
+                ["hidden_states"], [cotangent])
+            grads += [(f"single_transformer_blocks.{i}.{key}", value)
+                      for key, value in block_grads]
+            mx.eval(cotangent, [value for _, value in block_grads])
+            single_saved[i] = None
+            self.checkpoint(f"bs{i}", mode, arm)
+        text_grad, hidden_grad = cotangent[:, :text_len,
+                                           ...], cotangent[:, text_len:, ...]
+        for i in reversed(range(len(self.transformer.transformer_blocks))):
+            # The block returns (encoder, hidden); cotangents follow that order,
+            # while the returned gradients follow the primal order.
+            (hidden_next, text_next), block_grads = self.block_vjp(
+                self.transformer.transformer_blocks[i], saved[i],
+                ["hidden_states", "encoder_hidden_states"],
+                [text_grad, hidden_grad])
+            grads += [(f"transformer_blocks.{i}.{key}", value)
+                      for key, value in block_grads]
+            hidden_grad, text_grad = hidden_next, text_next
+            mx.eval(hidden_grad, text_grad, [value for _, value in block_grads])
+            saved[i] = None
+            self.checkpoint(f"bd{i}", mode, arm)
+        if apply:
+            self.optimizer.update(self.transformer, tree_unflatten(grads))
+            mx.eval(self.transformer.trainable_parameters(),
+                    self.optimizer.state)
+        return float(loss), dict(tree_flatten(tree_unflatten(grads)))
+
+    def stock_step(self, item, seed, apply=True):
+        loss, grads = self.stock_vg(item, seed)
+        # pylint: disable-next=protected-access
+        TrainingTrainer._evaluate_backward_in_block_order(loss, grads)
+        flat = grads.get("transformer", grads) if isinstance(grads,
+                                                             dict) else grads
+        if apply:
+            self.optimizer.update(self.transformer, flat)
+            mx.eval(self.transformer.trainable_parameters(),
+                    self.optimizer.state)
+        return float(loss), dict(tree_flatten(flat))
+
+    def grad_check(self):
+        """Compare segmented and stock LoRA gradients on the same draw."""
+        start = time.time()
+        _, segmented = self.seg_step(self.items[0], 5, "block", "", apply=False)
+        _, stock = self.stock_step(self.items[0], 5, apply=False)
+        common = [key for key in stock if key in segmented]
+        numerator = sum(
+            float(
+                mx.sum((segmented[key].astype(mx.float32) -
+                        stock[key].astype(mx.float32))**2)) for key in common)
+        denominator = sum(
+            float(mx.sum(stock[key].astype(mx.float32)**2)) for key in common)
+        self.event("gradcheck",
+                   s=time.time() - start,
+                   n_common=len(common),
+                   n_segmented=len(segmented),
+                   n_stock=len(stock),
+                   rel_l2=(numerator / max(denominator, 1e-30))**0.5)
+        mx.clear_cache()
+
+    def run(self, seconds):
+        for warm in range(self.warm_steps):
+            for kind in ("stock", "seg"):
+                start = time.time()
+                item = self.items[warm % len(self.items)]
+                if kind == "stock":
+                    self.stock_step(item, 100 + warm)
+                else:
+                    self.seg_step(item, 101 + warm, "block", "")
+                mx.synchronize()
+                self.event("solo_step", step_kind=kind, s=time.time() - start)
+        if self.check_grads:
+            self.grad_check()
+        (self.run_dir / READY).write_text(str(time.time()))
+        end = time.time() + seconds
+        k = 0
+        while time.time() < end and not (self.run_dir / STOP).exists():
+            mode, arm = self._control()
+            item = self.items[k % len(self.items)]
+            start = time.time()
+            if mode == "block":
+                loss, _ = self.seg_step(item, 1000 + k, mode, arm)
+            else:
+                loss, _ = self.stock_step(item, 1000 + k)
+                if mode == "step":
+                    self.checkpoint("step_end", mode, arm)
+            elapsed = time.time() - start
+            self.step_s.append(elapsed)
+            self.event("step",
+                       k=k,
+                       s=elapsed,
+                       loss=loss,
+                       mode=mode,
+                       arm=arm,
+                       median_s=statistics.median(self.step_s[-20:]),
+                       active_gb=mx.get_active_memory() / GB,
+                       cache_gb=mx.get_cache_memory() / GB,
+                       footprint_gb=self._footprint())
+            k += 1
+        self.event("done",
+                   steps=k,
+                   peak_gb=mx.get_peak_memory() / GB,
+                   peak_footprint_gb=self.peak_footprint,
+                   swap=swap_usage())
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("config")
+    ap.add_argument("run_dir")
+    ap.add_argument("--seconds", type=float, default=500)
+    ap.add_argument("--warm-steps", type=int, default=1)
+    ap.add_argument("--stash-dir", default="")
+    ap.add_argument("--check-grads", action="store_true")
+    args = ap.parse_args()
+    Trainer(args.config,
+            args.run_dir,
+            args.warm_steps,
+            args.stash_dir,
+            check_grads=args.check_grads).run(args.seconds)
+
+
+if __name__ == "__main__":
+    main()

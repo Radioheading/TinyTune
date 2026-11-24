@@ -1,0 +1,123 @@
+"""Tests for the preemption primitives."""
+import http.client
+import json
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from tinytune.sched import Suspend, YieldGate, YieldProxy
+
+
+def test_checkpoint_blocks_until_release(tmp_path):
+    """The trainer's checkpoint acknowledges and waits while the flag is up."""
+    gate = YieldGate(tmp_path)
+    gate.raise_flag()
+    paused = []
+    trainer = threading.Thread(target=lambda: paused.append(gate.checkpoint()))
+    trainer.start()
+    assert gate.wait_ack(1.0) is not None
+    time.sleep(0.05)
+    assert trainer.is_alive()
+    gate.clear_flag()
+    trainer.join(1.0)
+    assert not trainer.is_alive()
+    seen, resumed = paused[0]
+    assert resumed - seen >= 0.05
+
+
+def test_checkpoint_without_flag_does_not_block(tmp_path):
+    """No request, no ack file, no pause."""
+    gate = YieldGate(tmp_path)
+    assert gate.checkpoint() is None
+    assert not gate.ack_path.exists()
+
+
+def test_wait_ack_times_out(tmp_path):
+    """A trainer that never reaches a checkpoint lets the proxy give up."""
+    gate = YieldGate(tmp_path)
+    gate.raise_flag()
+    t0 = time.time()
+    assert gate.wait_ack(0.2) is None
+    assert time.time() - t0 >= 0.2
+
+
+def test_suspend_stops_and_resumes():
+    """SIGSTOP freezes a child, SIGCONT resumes it; the freeze is measured."""
+    child = subprocess.Popen(  # pylint: disable=consider-using-with
+        [sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        time.sleep(0.1)
+        with Suspend(child.pid) as suspend:
+            time.sleep(0.1)
+            assert _state(child.pid) == "T", _state(child.pid)
+        assert _state(child.pid) != "T"
+        assert suspend.stopped_s >= 0.1
+    finally:
+        child.kill()
+        child.wait()
+
+
+def _state(pid):
+    out = subprocess.run(
+        ["ps", "-o", "state=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=True)
+    return out.stdout.strip()
+
+
+class _Upstream(BaseHTTPRequestHandler):
+    """Streams three SSE deltas and closes."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):  # pylint: disable=arguments-differ
+        pass
+
+    def do_POST(self):  # pylint: disable=invalid-name
+        length = int(self.headers.get("Content-Length") or 0)
+        self.rfile.read(length)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        for _ in range(3):
+            data = b'data: {"choices": [{"delta": {"content": "x"}}]}\n\n'
+            self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
+            self.wfile.flush()
+        self.wfile.write(b"0\r\n\r\n")
+        self.wfile.flush()
+
+
+def test_proxy_relays_and_clears_flag(tmp_path):
+    """A chat request is relayed; the flag is raised and cleared after."""
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), _Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    proxy = YieldProxy(f"127.0.0.1:{upstream.server_address[1]}",
+                       tmp_path,
+                       port=0,
+                       ack_timeout=0.05)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1",
+                                          proxy.address[1],
+                                          timeout=5)
+        conn.request("POST",
+                     "/v1/chat/completions",
+                     body=b'{"stream": true}',
+                     headers={"Content-Type": "application/json"})
+        response = conn.getresponse()
+        assert response.status == 200
+        assert b'"content"' in response.read()
+        conn.close()
+        time.sleep(0.1)
+        with open(tmp_path / "proxy.jsonl") as log:
+            kinds = [json.loads(line)["kind"] for line in log]
+        assert {"flag_up", "ack", "flag_down"} <= set(kinds)
+        assert not (tmp_path / "REQ_FLAG").exists()
+    finally:
+        proxy.close()
+        upstream.shutdown()
+        upstream.server_close()
