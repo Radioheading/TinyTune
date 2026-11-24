@@ -142,7 +142,7 @@ class Runner:
         with open(path) as f:
             steps = [json.loads(line) for line in f if '"kind": "step"' in line]
         for step in steps:
-            step["start"] = step["wall"] - step["s"]
+            step.setdefault("start", step["wall"] - step["s"])
         if mode is not None:
             steps = [step for step in steps if step.get("mode") == mode]
         if arm is not None:

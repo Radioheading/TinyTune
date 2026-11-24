@@ -87,7 +87,7 @@ def add_trainer_events(steps, yields, path, default_arm, default_mode):
         event.setdefault("arm", default_arm)
         event.setdefault("mode", default_mode)
         if event["kind"] == "step":
-            event["start"] = event["wall"] - event["s"]
+            event.setdefault("start", event["wall"] - event["s"])
             steps.append(event)
             for y in event.get("yields") or []:
                 yields.append(

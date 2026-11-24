@@ -388,14 +388,18 @@ class Trainer:
             start = time.time()
             if mode == "block":
                 loss, _ = self.seg_step(item, 1000 + k, mode, arm)
+                elapsed = time.time() - start
             else:
                 loss, _ = self.stock_step(item, 1000 + k)
+                elapsed = time.time() - start
                 if mode == "step":
+                    # Outside the timed step: N1' moves its whole cost to the
+                    # pause between steps.
                     self.checkpoint("step_end", mode, arm)
-            elapsed = time.time() - start
             self.step_s.append(elapsed)
             self.event("step",
                        k=k,
+                       start=start,
                        s=elapsed,
                        loss=loss,
                        mode=mode,
