@@ -7,7 +7,7 @@
 |---|---|---|---|
 | M1 | 基线锁定:mflux 官方最佳配置在 DreamBooth 512² 上的每步 / 整段时间、峰值内存 | A B B A,频率差 ≤3% | M5 #4 |
 | M2 | **Gate 1**:naive W8A8G8(`tinytune/quant.py`)训 + W8A8 推,对 bf16 训 + bf16 推非劣 | 预注册判据(#8):配对非劣,δ = bf16 LoRA 增益的 5%,CLIP-T ±0.005 | h200 #7 #8 #9 |
-| M2′ | Gate 1 不过 → dY 随机舍入 → 细粒度 scale,每个方案带 M5 kernel 代价 | 画质过线且 kernel ≥1.2×(GEMM 级) | #10,M5 #3 第 4 件 |
+| M2′ | Gate 1 不过 → dY 随机舍入 → SVD 低秩支路 → K 分组(最后;matmul2d 上 K 分组只有 bf16 的 0.3–0.5×,#10) | 画质过线且 kernel ≥1.2×(GEMM 级) | #10,M5 #3 第 4 件 |
 | M3 | Kernel:int8 GEMM(融合量化,fwd + dX)、flash 注意力反向、逐元素融合,各自对拍 + A/B | **Gate 2**:整段训练对 M1 ≥1.2×,且把"自定义 vjp"与"int8"分开记账 | M5 #2 #3 |
 | M4 | M5 上真跑 W8A8G8 DreamBooth,与 h200 仿真一致 | 同 Gate 1 判据;loss 曲线与仿真同分布 | 待开(M3 后) |
 | M5 | 抢占:对 naive 的倍数(48 GB),24 GB 预算可行 | 同一请求 trace、同一内存上限下对比 | M5 #5 #6 |
@@ -27,6 +27,11 @@
 - h200:GPU 4、6 空闲可用;GPU 5、7 被别的项目占用(不碰),可用时再加。`~/inkling_dm` 303 / 350 GB。
 - 数据:google/dreambooth(CC-BY-4.0),DB 下载到 `~/inkling_dm/data/dreambooth/`(#11)。
 - 先期信号(上一轮 DM2,旧假量化,dog,单次,未复核):后 50 步 loss bf16 0.587 / int8 0.593;主体 DINO bf16 0.721 / 0.746(两训练种子),int8 0.723 / 0.711。
+
+## 已定的事实(影响取舍)
+- 1.27×(M5,512²,冷 GPU,1 组)= 1.13×(自定义 vjp:mflux 原样把底座 GEMM 提升成 fp32)× 1.13×(int8)。头条分开记账;Gate 2 需 int8 + flash 反向 + 融合合起来拿(#3)。
+- M5 持续训练 ~20 s 内降到 ~1185 MHz(powermode 0 / 2 相同);头条与基线只用稳态数(#1)。
+- h200 仿真与 `quant.py` 逐位一致(#7)。
 
 ## 不做(用户 11-24 更正)
 层敏感度消融、步数对画质、分辨率稳健性(1024²)这类不改变决定的研究。
