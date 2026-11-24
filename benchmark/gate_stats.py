@@ -1,7 +1,10 @@
 """Gate 1 statistics (E2 #8): paired non-inferiority of a quantized arm.
 
-The manifest is a TSV with columns subject, train_seed, arm, scores (a json
-from dreambooth_score.py); the no-LoRA base arm uses train_seed '-'. For each
+Criterion as revised by the PI on #8 (23:15 UTC), fixed before any Gate 1
+result. Inputs are dreambooth_score.py jsons, listed either in a TSV manifest
+(columns subject, train_seed, arm, scores; the no-LoRA base arm uses
+train_seed '-') or found in a gate1.sh output tree,
+<root>/<subject>/{<arm>_s<seed>,base}/scores.json. For each
 --compare TREAT:CONTROL and each metric:
   - Delta = TREAT - CONTROL per image, paired on (subject, train seed, prompt,
     inference seed).
@@ -12,9 +15,13 @@ from dreambooth_score.py); the no-LoRA base arm uses train_seed '-'. For each
     the subject's CONTROL-over-base gain. Each cluster's Delta is divided by
     its subject's delta, so with several subjects the pooled bound is
     compared with -1.
-  - CLIP-T passes if the whole CI lies within +-0.005.
+  - CLIP-T passes if the whole CI lies within +-0.01 (+-0.005 would fail
+    about 6-35% of equal arms, #8; the cost is no power against 0.005 shifts).
+  - Per subject (3 clusters each) the same numbers are reported as
+    description only; a subject whose point estimate is below -delta
+    (CLIP-T: outside +-margin) is flagged for a look at its images.
   - A/A: the same statistic for CONTROL(seed a) - CONTROL(seed b) over all
-    train-seed pairs of a subject.
+    train-seed pairs of a subject, as a secondary reference.
 It also reports the variance components of Delta (cluster / prompt /
 inference seed) and the CI half-width they predict for a design, to check
 whether an arm has enough images.
@@ -22,17 +29,21 @@ whether an arm has enough images.
 Usage:
   python benchmark/gate_stats.py --manifest m.tsv --compare int8:bf16 \
       --base base --out stats.json
+  python benchmark/gate_stats.py --tree ~/inkling_dm/out/tinytune/gate1 \
+      --compare w8a8g8:none --out stats.json
 """
 import argparse
 import csv
 import itertools
 import json
+import os
+import re
 
 import numpy as np
 
 METRICS = ('dino', 'clip_i', 'clip_t')
 RELATIVE = ('dino', 'clip_i')
-CLIP_T_MARGIN = 0.005
+CLIP_T_MARGIN = 0.01
 GAIN_FRACTION = 0.05
 
 
@@ -47,15 +58,51 @@ def _grid(records):
     return grid
 
 
-def load_manifest(path):
+def load_table(rows):
     """{(subject, train_seed, arm): {metric: [prompt, inference seed] arr}}."""
     table = {}
-    with open(path, encoding='utf-8') as f:
-        for row in csv.DictReader(f, delimiter='\t'):
-            with open(row['scores'], encoding='utf-8') as g:
-                grid = _grid(json.load(g)['records'])
-            table[(row['subject'], row['train_seed'], row['arm'])] = grid
+    for row in rows:
+        with open(row['scores'], encoding='utf-8') as g:
+            grid = _grid(json.load(g)['records'])
+        table[(row['subject'], row['train_seed'], row['arm'])] = grid
+    shapes = {g['dino'].shape for g in table.values()}
+    # A run still generating would otherwise enter as a smaller grid.
+    assert len(shapes) == 1, f'arms have different prompt x seed grids {shapes}'
     return table
+
+
+def read_manifest(path):
+    with open(path, encoding='utf-8') as f:
+        return list(csv.DictReader(f, delimiter='\t'))
+
+
+def manifest_from_tree(root):
+    """Manifest rows for every scores.json in a gate1.sh output tree."""
+    rows = []
+    for subject in sorted(os.listdir(root)):
+        sdir = os.path.join(root, subject)
+        if not os.path.isdir(sdir):
+            continue
+        for run in sorted(os.listdir(sdir)):
+            scores = os.path.join(sdir, run, 'scores.json')
+            m = re.fullmatch(r'(.+)_s(\d+)', run)
+            if not os.path.exists(scores):
+                continue
+            if run == 'base':
+                rows.append({
+                    'subject': subject,
+                    'train_seed': '-',
+                    'arm': 'base',
+                    'scores': scores
+                })
+            elif m:
+                rows.append({
+                    'subject': subject,
+                    'train_seed': m.group(2),
+                    'arm': m.group(1),
+                    'scores': scores
+                })
+    return rows
 
 
 def train_seeds(table, subject, arm):
@@ -138,6 +185,7 @@ def margins(table, control, base):
             table[(subject, t, control)]
             for t in train_seeds(table, subject, control)
         ]
+        assert ctrl, f'{subject}: no {control} arm'
         out[subject] = {}
         for m in METRICS:
             gain = float(np.mean([c[m].mean() for c in ctrl]) - b[m].mean())
@@ -164,6 +212,16 @@ def summarize(clusters, scale, n_boot, rng):
     }
 
 
+def by_subject(clusters, scale, n_boot, rng):
+    """summarize() per subject; descriptive only (few clusters each)."""
+    out = {}
+    for subject in sorted({s for s, _ in clusters}):
+        sub = {k: v for k, v in clusters.items() if k[0] == subject}
+        out[subject] = summarize(sub, scale, n_boot, rng)
+        out[subject]['flag'] = bool(out[subject]['mean'] < -1.0)
+    return out
+
+
 def passes(metric, normalized):
     """Gate verdict on a CI already divided by the margin."""
     lo, hi = normalized['ci']
@@ -188,9 +246,14 @@ def compare(table, pair, *, base, n_boot, rng):
             'variance': variance_components(list(d.values())),
         }
         res['pass'] = passes(m, res['normalized'])
+        res['subjects'] = by_subject(d, norm, n_boot, rng)
+        if m not in RELATIVE:
+            for s in res['subjects'].values():
+                s['flag'] = bool(abs(s['mean']) > 1.0)
         aa = aa_deltas(table, control, m)
         if aa:
             res['aa_raw'] = summarize(aa, unit, n_boot, rng)
+            res['aa_normalized'] = summarize(aa, norm, n_boot, rng)
             res['aa_variance'] = variance_components(list(aa.values()))
         out['metrics'][m] = res
     return out
@@ -204,26 +267,38 @@ def _print(result):
               f"CI [{raw['ci'][0]:+.4f}, {raw['ci'][1]:+.4f}] "
               f"/delta [{nrm['ci'][0]:+.2f}, {nrm['ci'][1]:+.2f}] "
               f"pass={res['pass']}")
+        for s, sub in res['subjects'].items():
+            print(f"  {s}: /delta mean {sub['mean']:+.2f} "
+                  f"[{sub['ci'][0]:+.2f}, {sub['ci'][1]:+.2f}]"
+                  f"{'  FLAG' if sub['flag'] else ''}")
+        if 'aa_normalized' in res:
+            aa = res['aa_normalized']
+            print(f"  A/A /delta mean {aa['mean']:+.2f} "
+                  f"[{aa['ci'][0]:+.2f}, {aa['ci'][1]:+.2f}]")
 
 
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--manifest', required=True)
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument('--manifest', help='TSV: subject, train_seed, arm, scores')
+    src.add_argument('--tree', help='gate1.sh output root')
     ap.add_argument('--compare',
                     required=True,
                     nargs='+',
                     help='TREAT:CONTROL arm names')
     ap.add_argument('--base', default='base', help='no-LoRA base arm name')
     ap.add_argument('--design',
-                    default='9,25,4',
+                    default='15,25,4',
                     help='clusters,prompts,seeds for the predicted half-width')
     ap.add_argument('--n_boot', type=int, default=20000)
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
-    table = load_manifest(a.manifest)
+    rows = read_manifest(a.manifest) if a.manifest else manifest_from_tree(
+        a.tree)
+    table = load_table(rows)
     design = [int(x) for x in a.design.split(',')]
     rng = np.random.default_rng(a.seed)
     results = []

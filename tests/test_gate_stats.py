@@ -52,3 +52,14 @@ def test_predicted_halfwidth_matches_bootstrap():
     np.testing.assert_allclose((hi - lo) / 2,
                                gate_stats.predicted_halfwidth(var, 9, 25, 4),
                                rtol=0.5)
+
+
+def test_manifest_from_tree(tmp_path):
+    for run in ('base', 'none_s0', 'w8a8g8_s2'):
+        (tmp_path / 'dog' / run).mkdir(parents=True)
+        (tmp_path / 'dog' / run / 'scores.json').write_text('{}')
+    (tmp_path / 'dog' / 'none_s1').mkdir()  # still generating: no scores
+    rows = gate_stats.manifest_from_tree(str(tmp_path))
+    got = sorted((r['subject'], r['train_seed'], r['arm']) for r in rows)
+    assert got == [('dog', '-', 'base'), ('dog', '0', 'none'),
+                   ('dog', '2', 'w8a8g8')]
