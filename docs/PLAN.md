@@ -1,8 +1,32 @@
-# PLAN (owned by the PI — rewrite freely)
-Milestones to be filled in by the PI. Draft from the controller:
-1. Lock baselines (M5): mflux best official config on DreamBooth 512² — step time, total time, quality.
-2. Gate 1 (H200, fake-quant): does naive W8A8G8 pass DreamBooth 512² quality?
-3. Kernels (M5): fused int8 GEMM fwd/dX; flash-attention backward; element-wise fusions — each validated and A/B timed. Gate 2: end-to-end ≥ 1.2×.
-4. Real M5 W8A8G8 DreamBooth run agrees with the H200 emulation.
-5. Preemption: vs naive at 48 GB; then 24 GB budget.
-6. By 12/1: demo and poster figures. Poster 12/2, presentation 12/10, report 12/13.
+# PLAN(PI 维护;汇总 issue `[PI] PLAN`)
+
+目标与范围见 `README.md`。本文件只写里程碑、关卡和正在做的实验;结果在各 issue。
+
+## 里程碑与关卡
+| # | 里程碑 | 关卡(过了才进下一步) | 在哪 |
+|---|---|---|---|
+| M1 | 基线锁定:mflux 官方最佳配置在 DreamBooth 512² 上的每步 / 整段时间、峰值内存 | A B B A,频率差 ≤3% | M5 #4 |
+| M2 | **Gate 1**:naive W8A8G8(`tinytune/quant.py`)训 + W8A8 推,对 bf16 训 + bf16 推非劣 | 预注册判据(#8):配对非劣,δ = bf16 LoRA 增益的 5%,CLIP-T ±0.005 | h200 #7 #8 #9 |
+| M2′ | Gate 1 不过 → dY 随机舍入 → 细粒度 scale,每个方案带 M5 kernel 代价 | 画质过线且 kernel ≥1.2×(GEMM 级) | #10,M5 #3 第 4 件 |
+| M3 | Kernel:int8 GEMM(融合量化,fwd + dX)、flash 注意力反向、逐元素融合,各自对拍 + A/B | **Gate 2**:整段训练对 M1 ≥1.2×,且把"自定义 vjp"与"int8"分开记账 | M5 #2 #3 |
+| M4 | M5 上真跑 W8A8G8 DreamBooth,与 h200 仿真一致 | 同 Gate 1 判据;loss 曲线与仿真同分布 | 待开(M3 后) |
+| M5 | 抢占:对 naive 的倍数(48 GB),24 GB 预算可行 | 同一请求 trace、同一内存上限下对比 | M5 #5 #6 |
+| M6 | 12/1 demo 与海报图;12/2 海报,12/10 报告会,12/13 报告 | — | — |
+
+## 当前实验(11-24 22:25 UTC 起)
+| 实验 | 假设 | 决定什么 | 成功标准 | 预算 | 止损 | owner |
+|---|---|---|---|---|---|---|
+| E1 #7 仿真 + 流水线进仓库 | 旧 STE 假量化与 M5 数值差别小 | Gate 1 用哪条流水线;旧结果能否当先期信号 | 对 quant.py 对拍过;dog 100 步两臂 loss + 拼图 | 1 h,GPU 4 | `_int_mm` 卡 >20 min 用 bf16 存整数值的等价实现 | QX |
+| E2 #8 Gate 1 | naive W8A8G8 非劣 | M5 是否只做 naive kernel | 预注册非劣判据(见 #8) | 18 次训练,约 2 GPU·h | dog 第一批已超 −δ 就停全量转 SR | QX 跑,H2 判 |
+| E3 #9 口径与噪声底 | 推理种子噪声 > 训练种子噪声;旧 16 张图不够 | E2 每臂图数 / 种子数;损失来自训练还是推理 | 打分脚本进仓库;A/A 分布 + 2×2 表 | 1.5 h,GPU 6 | 出图 >30 min 降到 25×2 | H2 |
+| 先期信号 #12 | dog 以外的主体也在噪声内 | E2 能否提前下初判 | 2 主体 × 2 臂 × 2 种子全部跑完并经 H2 复核 | 约 1 GPU·h,GPU 6 | 单次 >10 min 只跑种子 0 | DA |
+| E4 #10 备选:SR / 细粒度 | 若 naive 不过,损失来自离群通道 / token,行方向 scale 几乎免费,K 方向分组要看 tile | M5 做哪种量化 kernel | 画质过线且 kernel ≥1.2× | h200 约 2 GPU·h | Gate 1 过线则只留 M5 代价数据 | PI / M5 lead |
+| E5 #6 抢占(M5 执行) | 48 GB 剩余 ~0.5 s 来自让出后降频或在途 block;24 GB 下大头是权重恢复 | 第二结果报哪个设计 | 对主对照(整步让出 + 全释放)的冷 TTFT 倍数,24 GB 不 OOM / 不 swap | M5 队列 | — | M5 lead,PI 判 |
+
+## 资源(11-24 22:2x 实测)
+- h200:GPU 4、6 空闲可用;GPU 5、7 被别的项目占用(不碰),可用时再加。`~/inkling_dm` 303 / 350 GB。
+- 数据:google/dreambooth(CC-BY-4.0),DB 下载到 `~/inkling_dm/data/dreambooth/`(#11)。
+- 先期信号(上一轮 DM2,旧假量化,dog,单次,未复核):后 50 步 loss bf16 0.587 / int8 0.593;主体 DINO bf16 0.721 / 0.746(两训练种子),int8 0.723 / 0.711。
+
+## 不做(用户 11-24 更正)
+层敏感度消融、步数对画质、分辨率稳健性(1024²)这类不改变决定的研究。
