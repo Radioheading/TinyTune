@@ -22,6 +22,7 @@ from pathlib import Path
 import mlx.core as mx
 from mflux.models.common.training.dataset.iterator import Iterator
 from mflux.models.common.training.runner import TrainingRunner
+from mlx import nn
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 _SWAP_UNITS = {"K": 1 << 10, "M": 1 << 20, "G": 1 << 30}
@@ -90,6 +91,11 @@ def _parse_args() -> argparse.Namespace:
         type=int,
         default=1,
         help="Leading steps excluded from the timed statistics.")
+    parser.add_argument("--seed", type=int, help="Override the training seed.")
+    parser.add_argument(
+        "--loss-out",
+        type=Path,
+        help="Write per-step loss and seconds-since-start to this CSV.")
     parser.add_argument("--idle-s",
                         type=int,
                         default=0,
@@ -122,11 +128,13 @@ def _make_config(args: argparse.Namespace) -> tuple[dict, int]:
                    if p.suffix.lower() in IMAGE_SUFFIXES)
     if n_images == 0:
         raise ValueError(f"no images in {args.data}")
-    if args.steps % n_images != 0:
+    if args.steps % n_images:
         raise ValueError(
             f"steps={args.steps} is not a multiple of {n_images} images")
     config["data"] = str(Path(args.data).resolve())
     config["steps"] = args.steps
+    if args.seed is not None:
+        config["seed"] = args.seed
     config["training_loop"]["num_epochs"] = args.steps // n_images
     config["training_loop"]["timestep_low"] = 0
     config["training_loop"]["timestep_high"] = args.steps
@@ -152,6 +160,34 @@ def _install_step_timer(events: list[float]) -> None:
         return original_next(self)
 
     Iterator.__next__ = timed_next
+
+
+def _install_loss_recorder(losses: list[float]) -> None:
+    """Record the loss the trainer already materializes for statistics."""
+    original = nn.value_and_grad
+
+    def recording_value_and_grad(*args, **kwargs):
+        step_function = original(*args, **kwargs)
+
+        def recorded(*step_args, **step_kwargs):
+            loss, grads = step_function(*step_args, **step_kwargs)
+            losses.append(float(loss))
+            return loss, grads
+
+        return recorded
+
+    nn.value_and_grad = recording_value_and_grad
+
+
+def _write_loss_csv(path: Path, losses: list[float], events: list[float],
+                    step_times: list[float]) -> None:
+    rows = ["step,t_start_s,t_end_s,step_s,loss"]
+    for step, (loss, step_s) in enumerate(zip(losses, step_times), start=1):
+        end_s = events[step] - events[0]
+        rows.append(f"{step},{end_s - step_s:.6f},{end_s:.6f},{step_s:.6f},"
+                    f"{loss:.6f}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(rows) + "\n")
 
 
 def _format_hms(wall_start: datetime.datetime, mono_start: float,
@@ -204,7 +240,10 @@ def main() -> None:
     swap_before = _swap_used_bytes()
     powermode = _powermode()
     events: list[float] = []
+    losses: list[float] = []
     _install_step_timer(events)
+    if args.loss_out:
+        _install_loss_recorder(losses)
     wall_start = datetime.datetime.now()
     mono_start = time.monotonic()
     with _gpu_recording(args.gpustat, args.out.parent / f"{args.tag}.gpustat"):
@@ -217,6 +256,11 @@ def main() -> None:
         raise RuntimeError(
             f"observed {len(step_times)} step times, expected {args.steps}")
     timed = step_times[args.warmup_steps:]
+    if args.loss_out:
+        if len(losses) != args.steps:
+            raise RuntimeError(
+                f"recorded {len(losses)} losses, expected {args.steps}")
+        _write_loss_csv(args.loss_out, losses, events, step_times)
     result = {
         "tag": args.tag,
         "started_at": wall_start.isoformat(timespec="seconds"),
@@ -233,6 +277,7 @@ def main() -> None:
         "swap_before_bytes": swap_before,
         "swap_after_bytes": swap_after,
         "powermode": powermode,
+        "loss_path": str(args.loss_out) if args.loss_out else None,
         "step_window": [
             _format_hms(wall_start, mono_start, events[0]),
             _format_hms(wall_start, mono_start, events[-1])
