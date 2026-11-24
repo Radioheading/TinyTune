@@ -22,7 +22,11 @@ from pathlib import Path
 import mlx.core as mx
 from mflux.models.common.training.dataset.iterator import Iterator
 from mflux.models.common.training.runner import TrainingRunner
+from mflux.models.flux2.training_adapter.flux2_training_adapter import (
+    Flux2TrainingAdapter,)
 from mlx import nn
+from mlx.utils import tree_flatten
+from tinytune.sched.memory import drop_weights, phys_footprint
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 _SWAP_UNITS = {"K": 1 << 10, "M": 1 << 20, "G": 1 << 30}
@@ -96,6 +100,10 @@ def _parse_args() -> argparse.Namespace:
         "--loss-out",
         type=Path,
         help="Write per-step loss and seconds-since-start to this CSV.")
+    parser.add_argument(
+        "--drop-weights",
+        action="store_true",
+        help="After encoding the data, drop the text encoder and VAE weights.")
     parser.add_argument("--idle-s",
                         type=int,
                         default=0,
@@ -179,6 +187,28 @@ def _install_loss_recorder(losses: list[float]) -> None:
     nn.value_and_grad = recording_value_and_grad
 
 
+def _install_weight_drop(n_images: int, info: dict) -> None:
+    """Drop the text encoder and VAE once every image has been encoded."""
+    original = Flux2TrainingAdapter.encode_data
+
+    def encode_then_drop(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        info["encoded"] = info.get("encoded", 0) + 1
+        if info["encoded"] == n_images:
+            model = self.model()
+            info["footprint_before_bytes"] = phys_footprint()
+            start = time.monotonic()
+            for component in (model.text_encoder, model.vae):
+                drop_weights(
+                    component,
+                    [key for key, _ in tree_flatten(component.parameters())])
+            info["drop_s"] = time.monotonic() - start
+            info["footprint_after_bytes"] = phys_footprint()
+        return result
+
+    Flux2TrainingAdapter.encode_data = encode_then_drop
+
+
 def _write_loss_csv(path: Path, losses: list[float], events: list[float],
                     step_times: list[float]) -> None:
     rows = ["step,t_start_s,t_end_s,step_s,loss"]
@@ -241,9 +271,12 @@ def main() -> None:
     powermode = _powermode()
     events: list[float] = []
     losses: list[float] = []
+    drop_info: dict = {}
     _install_step_timer(events)
     if args.loss_out:
         _install_loss_recorder(losses)
+    if args.drop_weights:
+        _install_weight_drop(n_images, drop_info)
     wall_start = datetime.datetime.now()
     mono_start = time.monotonic()
     with _gpu_recording(args.gpustat, args.out.parent / f"{args.tag}.gpustat"):
@@ -278,6 +311,7 @@ def main() -> None:
         "swap_after_bytes": swap_after,
         "powermode": powermode,
         "loss_path": str(args.loss_out) if args.loss_out else None,
+        "drop_weights": drop_info if args.drop_weights else None,
         "step_window": [
             _format_hms(wall_start, mono_start, events[0]),
             _format_hms(wall_start, mono_start, events[-1])
