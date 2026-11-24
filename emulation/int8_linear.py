@@ -1,0 +1,125 @@
+"""PyTorch emulation of the W8A8G8 base GEMMs on CUDA.
+
+The numerics are defined in ``tinytune/quant.py`` and reproduced here
+operation for operation: per-row int8 codes from ``x * (127 / amax)`` in fp32,
+exact int32 accumulation (``torch._int_mm``), fp32 epilogue. The only
+difference from the numpy reference is the random stream of stochastic
+rounding.
+"""
+import torch
+from torch import nn
+
+from tinytune import quant
+
+CONFIGS = {"w8a8g8": quant.W8A8G8, "w8a8g8_sr": quant.W8A8G8_SR}
+
+
+def quantize_rows(x, rounding="nearest"):
+    """Symmetric int8 per-row quantization of a 2-D tensor.
+
+    Returns (int8 codes, fp32 scales), as ``quant.quantize_rows``.
+    """
+    x = x.float()
+    amax = x.abs().amax(dim=-1)
+    coded = amax > quant.MIN_AMAX
+    safe = torch.where(coded, amax, torch.ones_like(amax))
+    # A tensor divisor: CUDA turns division by a Python scalar into
+    # multiplication by its rounded reciprocal, which is not IEEE division.
+    qmax = torch.full_like(amax, quant.QMAX)
+    inv = torch.where(coded, qmax / safe, torch.zeros_like(amax))
+    scale = torch.where(coded, safe / qmax, torch.zeros_like(amax))
+    y = x * inv[:, None]
+    if rounding == "nearest":
+        y = torch.round(y)  # half to even, as np.rint
+    else:
+        assert rounding == "stochastic", f"unknown rounding {rounding}"
+        y = torch.floor(y + torch.rand_like(y))
+    return y.clamp(-quant.QMAX, quant.QMAX).to(torch.int8), scale
+
+
+class _Int8LinearFn(torch.autograd.Function):
+    """y = x W^T + b and dX with int8 GEMMs; W and b are frozen."""
+
+    @staticmethod
+    def forward(ctx, x, w_q, s_w, bias, grad_rounding):  # pylint: disable=too-many-positional-arguments
+        ctx.save_for_backward(w_q, s_w)
+        ctx.grad_rounding = grad_rounding
+        x2d = x.reshape(-1, x.shape[-1])
+        x_q, s_x = quantize_rows(x2d)
+        y = torch._int_mm(x_q, w_q.t()).float() * (s_x[:, None] * s_w[None])  # pylint: disable=protected-access
+        if bias is not None:
+            y = y + bias.float()
+        return y.to(x.dtype).reshape(*x.shape[:-1], -1)
+
+    @staticmethod
+    def backward(ctx, dy):
+        w_q, s_w = ctx.saved_tensors
+        # Fold the per-output-channel weight scale into dY (exact), then
+        # quantize per token.
+        g = dy.reshape(-1, dy.shape[-1]).float() * s_w[None]
+        g_q, s_g = quantize_rows(g, ctx.grad_rounding)
+        dx = torch._int_mm(g_q, w_q).float() * s_g[:, None]  # pylint: disable=protected-access
+        return dx.to(dy.dtype).reshape(*dy.shape[:-1],
+                                       -1), None, None, None, None
+
+
+class Int8Linear(nn.Module):
+    """Frozen base linear with W8A8G8 numerics, built from an ``nn.Linear``.
+
+    Only the int8 weight and its scales are kept; the bf16 weight is dropped.
+    """
+
+    def __init__(self, linear, config):
+        super().__init__()
+        assert config.weight and config.act and config.grad, (
+            f"only full W8A8G8 is emulated, got {config}")
+        self.in_features = linear.in_features
+        self.out_features = linear.out_features
+        self.grad_rounding = config.grad_rounding
+        w_q, s_w = quantize_rows(linear.weight.detach())
+        self.register_buffer("w_q", w_q)
+        self.register_buffer("s_w", s_w)
+        self.bias = linear.bias
+        if self.bias is not None:
+            self.bias.requires_grad_(False)
+
+    def forward(self, x):
+        assert self.s_w.dtype == torch.float32, (
+            "weight scales were cast; Int8Linear must not be moved to "
+            f"{self.s_w.dtype}")
+        return _Int8LinearFn.apply(x, self.w_q, self.s_w, self.bias,
+                                   self.grad_rounding)
+
+    def extra_repr(self):
+        return (f"in_features={self.in_features}, "
+                f"out_features={self.out_features}, "
+                f"grad_rounding={self.grad_rounding}")
+
+
+def patch_linears(module, config):
+    """Replace every ``nn.Linear`` under ``module`` except LoRA layers.
+
+    Returns the number of replaced layers.
+    """
+    targets = [(name, m)
+               for name, m in module.named_modules()
+               if type(m) is nn.Linear and "lora_" not in name]  # pylint: disable=unidiomatic-typecheck
+    for name, linear in targets:
+        parent_name, _, attr = name.rpartition(".")
+        setattr(module.get_submodule(parent_name), attr,
+                Int8Linear(linear, config))
+    return len(targets)
+
+
+def patch_base_linears(transformer, config):
+    """Quantize the base linears of the FLUX.2 transformer blocks.
+
+    Covers ``transformer_blocks`` and ``single_transformer_blocks``; LoRA
+    ``lora_A`` / ``lora_B`` stay bf16. Call after the LoRA adapter is added,
+    so that peft wraps the original layers and LoRA sees the bf16 ``x`` and
+    ``dY``. Returns the number of replaced layers.
+    """
+    count = (patch_linears(transformer.transformer_blocks, config) +
+             patch_linears(transformer.single_transformer_blocks, config))
+    assert count > 0, "no base linear found in the transformer blocks"
+    return count

@@ -1,0 +1,38 @@
+--- a/examples/dreambooth/train_dreambooth_lora_flux2_klein.py
++++ b/examples/dreambooth/train_dreambooth_lora_flux2_klein.py
+@@ -639,6 +639,13 @@
+     )
+ 
+     parser.add_argument(
++        "--quant",
++        type=str,
++        default="none",
++        choices=["none", "w8a8g8", "w8a8g8_sr"],
++        help="Emulate W8A8G8 on the frozen base linears of the transformer blocks (TinyTune emulation/).",
++    )
++    parser.add_argument(
+         "--lora_layers",
+         type=str,
+         default=None,
+@@ -1311,6 +1318,11 @@
+         target_modules=target_modules,
+     )
+     transformer.add_adapter(transformer_lora_config)
++    if args.quant != "none":
++        from emulation import int8_linear
++
++        n = int8_linear.patch_base_linears(transformer, int8_linear.CONFIGS[args.quant])
++        logger.info(f"{args.quant}: replaced {n} base linears")
+ 
+     def unwrap_model(model):
+         model = accelerator.unwrap_model(model)
+@@ -1950,6 +1962,9 @@
+             logs = {"loss": loss.detach().item(), "lr": lr_scheduler.get_last_lr()[0]}
+             progress_bar.set_postfix(**logs)
+             accelerator.log(logs, step=global_step)
++            if accelerator.is_main_process:
++                with open(os.path.join(args.output_dir, "loss.jsonl"), "a") as f:
++                    f.write(json.dumps({"step": global_step, **logs}) + "\n")
+ 
+             if global_step >= args.max_train_steps:
+                 break
