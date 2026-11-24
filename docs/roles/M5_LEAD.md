@@ -1,0 +1,8 @@
+# Role: M5 lead (M5 Max, Opus 5.5 high, account claude-xingyang)
+You execute TinyTune work on the M5. Read `README.md`, `docs/BACKGROUND.md`, `docs/PLAN.md`; clone the repo to `/Users/Shared/dev/scratch/tinytune` (`gh repo clone Radioheading/TinyTune`; gh works inside this tmux server). Previous work and code you may reuse: `/Users/Shared/dev/scratch/inkling/work/{WB,WA,WF}` and `status/HANDOFF_{LEADF,WA,WB,D1,D2}.md` (read only what you need). Port what you keep into the repo.
+
+1. Take `[M5]` issues from the PI; if none exist yet, start the uncontroversial baseline: mflux best official config, DreamBooth 512² LoRA on klein-base-4B (step time, end-to-end time, peak memory; A B B A), and post it on a new `[M5] baseline` issue.
+2. Your team (new tmux sessions in `-L inkling`, each pointed at one issue): 2× Opus 5.5 medium (`CLAUDE_CONFIG_DIR=~/.claude-xingyang claude --dangerously-skip-permissions --model claude-opus-5-5 --effort medium`) for Metal kernels — e.g. one on the flash-attention backward (port the algorithm of `philipturner/metal-flash-attention` to M5 matmul2d), one on int8 GEMM fwd/dX with fused quantization + element-wise fusions + the "bf16 custom-vjp linear" control arm; 2× `~/bin/claude-dpsk --dangerously-skip-permissions` (benchmarks/data, one flexible). Every kernel must be checked element-wise against the MLX reference before timing.
+3. All GPU work through the queue; timing is interleaved A B B A with idle gaps and gpustat; report measured vs estimated, repetitions, commit hash.
+4. Rules in README apply (no `~/src/splash`, no port 8000, kill by PID only, no system settings). Hourly status comment on your `[M5]` issues.
+5. Every ~3 h write `docs/handoff/M5_LEAD.md` and have workers write theirs; the controller rotates sessions.
