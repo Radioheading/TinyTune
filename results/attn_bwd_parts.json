@@ -1,0 +1,705 @@
+{
+ "question": "#3: attention backward at the 512^2 shape (N=1536 B=1 H=24 D=128 bf16), path to save >= 20 ms/step?",
+ "parts": {
+  "default": {
+   "tokens": 1536,
+   "heads": 24,
+   "head_dim": 128,
+   "rounds": 4,
+   "reps": 10,
+   "mlx_sdpa_vjp_block": "default",
+   "mlx_version": "0.32.4",
+   "commit": "6c7032d",
+   "rows": {
+    "mlx_fwd": {
+     "ms": 0.808,
+     "ms_per_step": 20.2,
+     "gemms": 2,
+     "tflops": 35.9,
+     "rounds_ms": [
+      0.852,
+      0.747,
+      0.764,
+      0.9
+     ]
+    },
+    "mlx_fwd_bwd": {
+     "ms": 4.633,
+     "ms_per_step": 115.8,
+     "gemms": 7,
+     "tflops": 21.9,
+     "rounds_ms": [
+      4.882,
+      4.312,
+      4.762,
+      4.504
+     ]
+    },
+    "gemm_qk": {
+     "ms": 0.547,
+     "ms_per_step": 13.7,
+     "gemms": 1,
+     "tflops": 26.5,
+     "rounds_ms": [
+      0.59,
+      0.49,
+      0.567,
+      0.527
+     ]
+    },
+    "gemm_pv": {
+     "ms": 0.382,
+     "ms_per_step": 9.5,
+     "gemms": 1,
+     "tflops": 38.0,
+     "rounds_ms": [
+      0.4,
+      0.36,
+      0.41,
+      0.363
+     ]
+    },
+    "gemm_ptdo": {
+     "ms": 0.366,
+     "ms_per_step": 9.1,
+     "gemms": 1,
+     "tflops": 39.7,
+     "rounds_ms": [
+      0.386,
+      0.33,
+      0.381,
+      0.35
+     ]
+    },
+    "gemm_dov": {
+     "ms": 0.558,
+     "ms_per_step": 13.9,
+     "gemms": 1,
+     "tflops": 26.0,
+     "rounds_ms": [
+      0.607,
+      0.469,
+      0.585,
+      0.531
+     ]
+    },
+    "gemm_dsk": {
+     "ms": 0.381,
+     "ms_per_step": 9.5,
+     "gemms": 1,
+     "tflops": 38.1,
+     "rounds_ms": [
+      0.396,
+      0.35,
+      0.396,
+      0.365
+     ]
+    },
+    "gemm_dstq": {
+     "ms": 0.369,
+     "ms_per_step": 9.2,
+     "gemms": 1,
+     "tflops": 39.3,
+     "rounds_ms": [
+      0.393,
+      0.327,
+      0.389,
+      0.349
+     ]
+    },
+    "softmax": {
+     "ms": 2.867,
+     "ms_per_step": 71.7,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      2.876,
+      2.848,
+      2.859,
+      2.875
+     ]
+    },
+    "ds": {
+     "ms": 3.929,
+     "ms_per_step": 98.2,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      3.96,
+      3.908,
+      3.913,
+      3.945
+     ]
+    },
+    "delta": {
+     "ms": 0.259,
+     "ms_per_step": 6.5,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      0.259,
+      0.26,
+      0.252,
+      0.259
+     ]
+    },
+    "composite_bwd": {
+     "ms": 9.093,
+     "ms_per_step": 227.3,
+     "gemms": 5,
+     "tflops": 8.0,
+     "rounds_ms": [
+      8.842,
+      9.208,
+      8.977,
+      9.342
+     ]
+    },
+    "flash_lse": {
+     "ms": 0.397,
+     "ms_per_step": 9.9,
+     "gemms": 1,
+     "tflops": 36.5,
+     "rounds_ms": [
+      0.335,
+      0.447,
+      0.347,
+      0.507
+     ]
+    },
+    "flash_dq": {
+     "ms": 1.474,
+     "ms_per_step": 36.8,
+     "gemms": 3,
+     "tflops": 29.5,
+     "rounds_ms": [
+      1.199,
+      1.616,
+      1.331,
+      1.783
+     ]
+    },
+    "flash_dkdv": {
+     "ms": 2.157,
+     "ms_per_step": 53.9,
+     "gemms": 4,
+     "tflops": 26.9,
+     "rounds_ms": [
+      1.784,
+      2.301,
+      2.013,
+      2.568
+     ]
+    },
+    "flash_bwd": {
+     "ms": 4.304,
+     "ms_per_step": 107.6,
+     "gemms": 8,
+     "tflops": 26.9,
+     "rounds_ms": [
+      3.847,
+      4.238,
+      4.37,
+      4.804
+     ]
+    },
+    "mlx_bwd": {
+     "ms": 3.825,
+     "ms_per_step": 95.6,
+     "gemms": 5,
+     "tflops": 18.9
+    }
+   }
+  },
+  "2048": {
+   "tokens": 1536,
+   "heads": 24,
+   "head_dim": 128,
+   "rounds": 4,
+   "reps": 10,
+   "mlx_sdpa_vjp_block": "2048",
+   "mlx_version": "0.32.4",
+   "commit": "6c7032d",
+   "rows": {
+    "mlx_fwd": {
+     "ms": 0.748,
+     "ms_per_step": 18.7,
+     "gemms": 2,
+     "tflops": 38.8,
+     "rounds_ms": [
+      0.796,
+      0.746,
+      0.749,
+      0.738
+     ]
+    },
+    "mlx_fwd_bwd": {
+     "ms": 4.026,
+     "ms_per_step": 100.7,
+     "gemms": 7,
+     "tflops": 25.2,
+     "rounds_ms": [
+      4.275,
+      3.996,
+      4.057,
+      3.956
+     ]
+    },
+    "gemm_qk": {
+     "ms": 0.514,
+     "ms_per_step": 12.9,
+     "gemms": 1,
+     "tflops": 28.2,
+     "rounds_ms": [
+      0.553,
+      0.498,
+      0.525,
+      0.503
+     ]
+    },
+    "gemm_pv": {
+     "ms": 0.369,
+     "ms_per_step": 9.2,
+     "gemms": 1,
+     "tflops": 39.3,
+     "rounds_ms": [
+      0.4,
+      0.364,
+      0.373,
+      0.365
+     ]
+    },
+    "gemm_ptdo": {
+     "ms": 0.352,
+     "ms_per_step": 8.8,
+     "gemms": 1,
+     "tflops": 41.2,
+     "rounds_ms": [
+      0.372,
+      0.339,
+      0.36,
+      0.345
+     ]
+    },
+    "gemm_dov": {
+     "ms": 0.513,
+     "ms_per_step": 12.8,
+     "gemms": 1,
+     "tflops": 28.3,
+     "rounds_ms": [
+      0.57,
+      0.487,
+      0.521,
+      0.504
+     ]
+    },
+    "gemm_dsk": {
+     "ms": 0.379,
+     "ms_per_step": 9.5,
+     "gemms": 1,
+     "tflops": 38.2,
+     "rounds_ms": [
+      0.403,
+      0.381,
+      0.377,
+      0.365
+     ]
+    },
+    "gemm_dstq": {
+     "ms": 0.358,
+     "ms_per_step": 9.0,
+     "gemms": 1,
+     "tflops": 40.5,
+     "rounds_ms": [
+      0.391,
+      0.358,
+      0.359,
+      0.348
+     ]
+    },
+    "softmax": {
+     "ms": 2.92,
+     "ms_per_step": 73.0,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      2.922,
+      2.918,
+      2.922,
+      2.91
+     ]
+    },
+    "ds": {
+     "ms": 4.053,
+     "ms_per_step": 101.3,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      4.057,
+      4.07,
+      4.049,
+      4.044
+     ]
+    },
+    "delta": {
+     "ms": 0.244,
+     "ms_per_step": 6.1,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      0.243,
+      0.244,
+      0.246,
+      0.242
+     ]
+    },
+    "composite_bwd": {
+     "ms": 9.342,
+     "ms_per_step": 233.5,
+     "gemms": 5,
+     "tflops": 7.8,
+     "rounds_ms": [
+      9.499,
+      9.163,
+      9.505,
+      9.185
+     ]
+    },
+    "flash_lse": {
+     "ms": 0.39,
+     "ms_per_step": 9.7,
+     "gemms": 1,
+     "tflops": 37.2,
+     "rounds_ms": [
+      0.31,
+      0.412,
+      0.371,
+      0.409
+     ]
+    },
+    "flash_dq": {
+     "ms": 1.409,
+     "ms_per_step": 35.2,
+     "gemms": 3,
+     "tflops": 30.9,
+     "rounds_ms": [
+      1.19,
+      1.462,
+      1.355,
+      1.502
+     ]
+    },
+    "flash_dkdv": {
+     "ms": 2.042,
+     "ms_per_step": 51.0,
+     "gemms": 4,
+     "tflops": 28.4,
+     "rounds_ms": [
+      1.764,
+      2.055,
+      2.029,
+      2.197
+     ]
+    },
+    "flash_bwd": {
+     "ms": 4.167,
+     "ms_per_step": 104.2,
+     "gemms": 8,
+     "tflops": 27.8,
+     "rounds_ms": [
+      3.862,
+      4.179,
+      4.155,
+      4.29
+     ]
+    },
+    "mlx_bwd": {
+     "ms": 3.278,
+     "ms_per_step": 81.9,
+     "gemms": 5,
+     "tflops": 22.1
+    }
+   }
+  },
+  "512": {
+   "tokens": 1536,
+   "heads": 24,
+   "head_dim": 128,
+   "rounds": 4,
+   "reps": 10,
+   "mlx_sdpa_vjp_block": "512",
+   "mlx_version": "0.32.4",
+   "commit": "6c7032d",
+   "rows": {
+    "mlx_fwd": {
+     "ms": 0.782,
+     "ms_per_step": 19.5,
+     "gemms": 2,
+     "tflops": 37.1,
+     "rounds_ms": [
+      0.818,
+      0.756,
+      0.754,
+      0.807
+     ]
+    },
+    "mlx_fwd_bwd": {
+     "ms": 4.94,
+     "ms_per_step": 123.5,
+     "gemms": 7,
+     "tflops": 20.5,
+     "rounds_ms": [
+      5.061,
+      4.573,
+      4.914,
+      4.966
+     ]
+    },
+    "gemm_qk": {
+     "ms": 0.546,
+     "ms_per_step": 13.6,
+     "gemms": 1,
+     "tflops": 26.5,
+     "rounds_ms": [
+      0.561,
+      0.499,
+      0.58,
+      0.531
+     ]
+    },
+    "gemm_pv": {
+     "ms": 0.377,
+     "ms_per_step": 9.4,
+     "gemms": 1,
+     "tflops": 38.5,
+     "rounds_ms": [
+      0.375,
+      0.379,
+      0.387,
+      0.363
+     ]
+    },
+    "gemm_ptdo": {
+     "ms": 0.371,
+     "ms_per_step": 9.3,
+     "gemms": 1,
+     "tflops": 39.1,
+     "rounds_ms": [
+      0.381,
+      0.344,
+      0.394,
+      0.36
+     ]
+    },
+    "gemm_dov": {
+     "ms": 0.542,
+     "ms_per_step": 13.5,
+     "gemms": 1,
+     "tflops": 26.8,
+     "rounds_ms": [
+      0.559,
+      0.479,
+      0.593,
+      0.525
+     ]
+    },
+    "gemm_dsk": {
+     "ms": 0.371,
+     "ms_per_step": 9.3,
+     "gemms": 1,
+     "tflops": 39.1,
+     "rounds_ms": [
+      0.379,
+      0.355,
+      0.4,
+      0.363
+     ]
+    },
+    "gemm_dstq": {
+     "ms": 0.371,
+     "ms_per_step": 9.3,
+     "gemms": 1,
+     "tflops": 39.1,
+     "rounds_ms": [
+      0.373,
+      0.342,
+      0.396,
+      0.369
+     ]
+    },
+    "softmax": {
+     "ms": 2.865,
+     "ms_per_step": 71.6,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      2.879,
+      2.864,
+      2.867,
+      2.86
+     ]
+    },
+    "ds": {
+     "ms": 3.934,
+     "ms_per_step": 98.3,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      3.942,
+      3.925,
+      3.919,
+      3.982
+     ]
+    },
+    "delta": {
+     "ms": 0.253,
+     "ms_per_step": 6.3,
+     "gemms": 0,
+     "tflops": null,
+     "rounds_ms": [
+      0.242,
+      0.257,
+      0.252,
+      0.254
+     ]
+    },
+    "composite_bwd": {
+     "ms": 9.107,
+     "ms_per_step": 227.7,
+     "gemms": 5,
+     "tflops": 8.0,
+     "rounds_ms": [
+      8.813,
+      9.247,
+      8.968,
+      9.408
+     ]
+    },
+    "flash_lse": {
+     "ms": 0.405,
+     "ms_per_step": 10.1,
+     "gemms": 1,
+     "tflops": 35.8,
+     "rounds_ms": [
+      0.33,
+      0.441,
+      0.368,
+      0.514
+     ]
+    },
+    "flash_dq": {
+     "ms": 1.479,
+     "ms_per_step": 37.0,
+     "gemms": 3,
+     "tflops": 29.4,
+     "rounds_ms": [
+      1.21,
+      1.616,
+      1.343,
+      1.82
+     ]
+    },
+    "flash_dkdv": {
+     "ms": 2.149,
+     "ms_per_step": 53.7,
+     "gemms": 4,
+     "tflops": 27.0,
+     "rounds_ms": [
+      1.789,
+      2.283,
+      2.015,
+      2.581
+     ]
+    },
+    "flash_bwd": {
+     "ms": 4.297,
+     "ms_per_step": 107.4,
+     "gemms": 8,
+     "tflops": 27.0,
+     "rounds_ms": [
+      3.844,
+      4.204,
+      4.39,
+      4.805
+     ]
+    },
+    "mlx_bwd": {
+     "ms": 4.158,
+     "ms_per_step": 104.0,
+     "gemms": 5,
+     "tflops": 17.4
+    }
+   }
+  }
+ },
+ "parts_note": "benchmark/bench_attn_bwd_parts.py, one process per MLX_SDPA_VJP_BLOCK setting (queue order 2048, 512, default), 60 s heat, batched 4 rounds x 10; ~1040-1050 MHz in the last 3 s of each; cross-process, so the block comparison is from block_abba",
+ "block_abba": [
+  {
+   "arm": "A",
+   "start": "00:10:48.553",
+   "end": "00:10:49.156",
+   "fwd_ms": 0.7520687475334853,
+   "fwd_bwd_ms": 4.266537498915568,
+   "bwd_ms": 3.5144687513820827
+  },
+  {
+   "arm": "B",
+   "start": "00:10:49.327",
+   "end": "00:10:49.893",
+   "fwd_ms": 0.7473229023162276,
+   "fwd_bwd_ms": 3.9684874995145942,
+   "bwd_ms": 3.2211645971983667
+  },
+  {
+   "arm": "B",
+   "start": "00:10:50.051",
+   "end": "00:10:50.618",
+   "fwd_ms": 0.7533479481935501,
+   "fwd_bwd_ms": 3.9500125043559815,
+   "bwd_ms": 3.1966645561624314
+  },
+  {
+   "arm": "A",
+   "start": "00:10:50.787",
+   "end": "00:10:51.385",
+   "fwd_ms": 0.7487312483135611,
+   "fwd_bwd_ms": 4.238462500507012,
+   "bwd_ms": 3.489731252193451
+  },
+  {
+   "arm": "A",
+   "start": "00:10:51.553",
+   "end": "00:10:52.150",
+   "fwd_ms": 0.7417583488859236,
+   "fwd_bwd_ms": 4.238154151244089,
+   "bwd_ms": 3.4963958023581654
+  },
+  {
+   "arm": "B",
+   "start": "00:10:52.305",
+   "end": "00:10:52.870",
+   "fwd_ms": 0.7437479041982442,
+   "fwd_bwd_ms": 3.944812499685213,
+   "bwd_ms": 3.2010645954869688
+  },
+  {
+   "arm": "B",
+   "start": "00:10:53.028",
+   "end": "00:10:53.596",
+   "fwd_ms": 0.7571291469503194,
+   "fwd_bwd_ms": 3.9721562468912452,
+   "bwd_ms": 3.215027099940926
+  },
+  {
+   "arm": "A",
+   "start": "00:10:53.765",
+   "end": "00:10:54.363",
+   "fwd_ms": 0.7477624982129782,
+   "fwd_bwd_ms": 4.204518749611452,
+   "bwd_ms": 3.456756251398474
+  }
+ ],
+ "block_abba_note": "same process A B B A x2, A = MLX_SDPA_VJP_BLOCK unset (1024), B = 2048; 60 s heat, batched x20, median of 3; window 1106 MHz, A/B segments 1095-1119 MHz; script work/K2/attnparts/block_abba.py; MLX reads the variable per call",
+ "commit": "6c7032d",
+ "mlx_version": "0.32.4"
+}
