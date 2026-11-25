@@ -1,0 +1,114 @@
+{
+ "args": {
+  "size": "512",
+  "steps": "28",
+  "guidance": "4.0",
+  "prompt": "a dog in the snow",
+  "seed": "0",
+  "eval_steps": "[0, 14]",
+  "calib_prompts": "benchmark/infer_prompts.txt",
+  "calib_count": "3",
+  "calib_seed": "1",
+  "can_calib": "results/sq/calib_can.safetensors",
+  "alphas": "[0.5, 0.8]",
+  "only": "['O', 'only:single.attn.to_qkv_mlp_proj', 'splice:*', 'noise:*']",
+  "out": "/Users/Shared/dev/scratch/inkling/work/K2/infer/splice512.json"
+ },
+ "calib_prompts": [
+  "a red vintage bicycle leaning on a brick wall at sunset",
+  "a bowl of ramen on a wooden table, steam rising",
+  "a lighthouse on a rocky coast during a storm"
+ ],
+ "results": {
+  "O": {
+   "int8_linears": 100,
+   "cond@0": 0.1600549817085266,
+   "cfg@0": 0.6207212209701538,
+   "cond@14": 0.16299141943454742,
+   "cfg@14": 0.6175210475921631
+  },
+  "only:single.attn.to_qkv_mlp_proj": {
+   "int8_linears": 20,
+   "cond@0": 0.14553523063659668,
+   "cfg@0": 0.47244951128959656,
+   "cond@14": 0.14938482642173767,
+   "cfg@14": 0.46394914388656616
+  },
+  "splice:q": {
+   "int8_linears": 20,
+   "cond@0": 0.013253223150968552,
+   "cfg@0": 0.06277070939540863,
+   "cond@14": 0.012871501967310905,
+   "cfg@14": 0.06030420586466789
+  },
+  "splice:k": {
+   "int8_linears": 20,
+   "cond@0": 0.01290670596063137,
+   "cfg@0": 0.06100229546427727,
+   "cond@14": 0.012677658349275589,
+   "cfg@14": 0.0593324676156044
+  },
+  "splice:v": {
+   "int8_linears": 20,
+   "cond@0": 0.01888519898056984,
+   "cfg@0": 0.08182018995285034,
+   "cond@14": 0.017867036163806915,
+   "cfg@14": 0.07446662336587906
+  },
+  "splice:qk": {
+   "int8_linears": 20,
+   "cond@0": 0.013729603961110115,
+   "cfg@0": 0.06460025161504745,
+   "cond@14": 0.013257884420454502,
+   "cfg@14": 0.06177622079849243
+  },
+  "splice:mlp": {
+   "int8_linears": 20,
+   "cond@0": 0.14437420666217804,
+   "cfg@0": 0.46268174052238464,
+   "cond@14": 0.1475117802619934,
+   "cfg@14": 0.4470329284667969
+  },
+  "noise:q": {
+   "int8_linears": 20,
+   "cond@0": 0.013167462311685085,
+   "cfg@0": 0.06324770301580429,
+   "cond@14": 0.012782602570950985,
+   "cfg@14": 0.06102626770734787
+  },
+  "noise:k": {
+   "int8_linears": 20,
+   "cond@0": 0.012964491732418537,
+   "cfg@0": 0.06252565234899521,
+   "cond@14": 0.012734482996165752,
+   "cfg@14": 0.06072669103741646
+  },
+  "noise:v": {
+   "int8_linears": 20,
+   "cond@0": 0.016154207289218903,
+   "cfg@0": 0.07889466732740402,
+   "cond@14": 0.015226231887936592,
+   "cfg@14": 0.07396642118692398
+  },
+  "noise:qk": {
+   "int8_linears": 20,
+   "cond@0": 0.01377013884484768,
+   "cfg@0": 0.06707432121038437,
+   "cond@14": 0.013388537801802158,
+   "cfg@14": 0.06401078402996063
+  },
+  "noise:mlp": {
+   "int8_linears": 20,
+   "cond@0": 0.047493986785411835,
+   "cfg@0": 0.23814813792705536,
+   "cond@14": 0.04720433056354523,
+   "cfg@14": 0.23505665361881256
+  },
+  "fusions_only": {
+   "cond@0": 0.012292406521737576,
+   "cfg@0": 0.058731839060783386,
+   "cond@14": 0.01204842608422041,
+   "cfg@14": 0.05725719407200813
+  }
+ }
+}

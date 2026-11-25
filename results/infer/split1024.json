@@ -1,0 +1,104 @@
+{
+ "status": "single ops x count per forward (estimates)",
+ "size": 1024,
+ "window": [
+  "04:32:12",
+  "04:32:20"
+ ],
+ "classes_ms_per_forward": {
+  "A/linears": 635.0561661529355,
+  "O/linears": 475.46612459700555,
+  "A/attention": 174.80348877143115,
+  "O/attention": 167.47953137382865
+ },
+ "items": {
+  "A/linears/double.qkv.img": {
+   "ms": 1.5967375540640205,
+   "count": 15
+  },
+  "O/linears/double.qkv.img": {
+   "ms": 1.138970797182992,
+   "count": 15
+  },
+  "A/linears/double.out.img": {
+   "ms": 1.6216958465520293,
+   "count": 5
+  },
+  "O/linears/double.out.img": {
+   "ms": 1.1508000432513654,
+   "count": 5
+  },
+  "A/linears/double.ff_in.img": {
+   "ms": 9.637522947741672,
+   "count": 5
+  },
+  "O/linears/double.ff_in.img": {
+   "ms": 7.500985398655757,
+   "count": 5
+  },
+  "A/linears/double.ff_out.img": {
+   "ms": 5.7019062514882535,
+   "count": 5
+  },
+  "O/linears/double.ff_out.img": {
+   "ms": 3.580891649471596,
+   "count": 5
+  },
+  "A/linears/double.qkv.txt": {
+   "ms": 0.22527914843522012,
+   "count": 15
+  },
+  "O/linears/double.qkv.txt": {
+   "ms": 0.17772914725355804,
+   "count": 15
+  },
+  "A/linears/double.out.txt": {
+   "ms": 0.22388955112546682,
+   "count": 5
+  },
+  "O/linears/double.out.txt": {
+   "ms": 0.1749749993905425,
+   "count": 5
+  },
+  "A/linears/double.ff_in.txt": {
+   "ms": 1.2347104027867317,
+   "count": 5
+  },
+  "O/linears/double.ff_in.txt": {
+   "ms": 0.8418666548095644,
+   "count": 5
+  },
+  "A/linears/double.ff_out.txt": {
+   "ms": 0.7275332987774163,
+   "count": 5
+  },
+  "O/linears/double.ff_out.txt": {
+   "ms": 0.4544229479506612,
+   "count": 5
+  },
+  "A/linears/single.qkv_mlp": {
+   "ms": 16.131766652688384,
+   "count": 20
+  },
+  "O/linears/single.qkv_mlp": {
+   "ms": 13.854743749834597,
+   "count": 20
+  },
+  "A/linears/single.out": {
+   "ms": 9.467714553466067,
+   "count": 20
+  },
+  "O/linears/single.out": {
+   "ms": 5.505052098305896,
+   "count": 20
+  },
+  "A/attention/sdpa": {
+   "ms": 6.992139550857246,
+   "count": 25
+  },
+  "O/attention/sdpa": {
+   "ms": 6.699181254953146,
+   "count": 25
+  }
+ }
+}
