@@ -124,9 +124,7 @@
         forward GEMM incl. quantization).
       - *Own flash-attention backward:* 1.00–1.01× vs MLX; not used.
       - *24 GB co-residence:* LLM needs ≥ 17.67 GiB, only 15.1 left.
-      - *Training during decode:* normalized rates sum ≈ 1.05 — both
-        kernels fill all GPU cores; a 1-core kernel pair does run
-        concurrently (sum 2.00), so it is not process time-slicing.
+      - *Training during decode:* normalized rates sum ≈ 1.05.
         *ANE prefill offload:* cold TTFT 9% slower.
       - *SIGSTOP* beats our yield at 48 GB (ours 0.70–0.95×) but frees no
         memory: 94 / 325 samples over 24 GB.
