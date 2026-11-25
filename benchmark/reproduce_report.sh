@@ -62,9 +62,13 @@ run fig_montage "$py_fig" -m benchmark.report_figures montage --root "$gate1" \
   --out "$out/report/montage.png"
 run fig_delta "$py_fig" -m benchmark.report_figures delta --root "$gate1" \
   --m4 "${scores[@]}" --out "$out/report/quality_delta.png"
+# Preemption tables: M5 measurements already in results/*.json; the script
+# re-derives every multiple from per-request TTFTs and asserts the stored ones.
+run preempt_table "$py" benchmark/preempt_table.py \
+  --out "$out/report/preempt_tables.md"
 files=(gate1p/naive.json gate1p/sensitivity.json report/quality_table.md
   m4/quality_table.md m4/stats.json m4/loss.json report/gate1p_paired.png
-  report/montage.png report/quality_delta.png)
+  report/montage.png report/quality_delta.png report/preempt_tables.md)
 
 if [ -n "$gpu" ]; then
   export CUDA_VISIBLE_DEVICES=$gpu

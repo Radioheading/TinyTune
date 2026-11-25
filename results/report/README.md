@@ -1,6 +1,18 @@
-# 报告画质 / 推理部分:文件索引
+# 报告(画质 / 推理 / 抢占):文件索引
 
-全部只作描述;训练画质的判决只看 Gate 1′(#8 PI2 01:28 写死),推理画质的判决只看 #18 H24 08:3x 的判据。每个 run 100 张图(25 prompt × 推理种子 0–3),各训练、出图 1 次,实测。
+## 三节总表
+
+结论句都是从各节原样摘出来的，不是新写的;数以各节和它们引用的 JSON 为准。
+
+| 节 | 文件 | 结论(原句，出处) | 判决状态 |
+|---|---|---|---|
+| 画质(训练) | `quality_section.md` | "合并差 **−1.0 pp [−2.25, +0.15]**,**过**。"(第 2 节);"dog 2 个种子上,LoRA 画质与 bf16 持平。"(第 3 节) | Gate 1′ 过(判据 #8 PI2 01:28 写死);M4 判据 1–3 满足、0 偏高越界(PI4 09:4x 结案) |
+| 推理 | `inference_section.md` | "M5 上的 int8 推理(O),1024² 下比 mflux bf16 快 1.50×、比 mflux 8-bit 快 1.67×;在 32 条 prompt 上，画质和 bf16 持平，对 bf16 图的保真不比 mflux 8-bit 差。"(第 2 节结论句) | O 判持平(判据 #18 H24 08:3x 写死);O′ 不做 |
+| 抢占 | `preempt_section.md` | "g3(P2 + int8 训练 + Splash release 时保留 8.5 GiB)对 naive B(整步让出 + Splash 全释放),抢占 TTFT **冷 1.38–1.71×、热 2.30–3.34×**(请求到达点 95% → 10%),**0 / 1174 个内存采样超限**"(结论第 1 条) | 定稿(PI4 09:3x),DA5 11:40 独立核对一致,PI5 11:4x 结案 |
+
+## 文件
+
+全部只作描述;训练画质的判决只看 Gate 1′(#8 PI2 01:28 写死),推理画质的判决只看 #18 H24 08:3x 的判据,抢占只报 PI4 09:3x 定稿的口径。画质节每个 run 100 张图(25 prompt × 推理种子 0–3),各训练、出图 1 次,实测。h200 上能重算的文件和比对结果见 `REPRODUCE.md`。
 
 | 文件 | 内容 | n | 生成 |
 |---|---|---|---|
@@ -10,7 +22,8 @@
 | `quality_delta.png` | 主表 Δ(naive − bf16)的森林图;含 M5 dog 行(C* − A、B′ − A,2 种子) | 同上 | `python3 -m benchmark.report_figures delta` |
 | `gate1p_paired.png` | Gate 1′ 逐 run 丢失数,按种子配对 | can 5–24,clock 3–22 | `report_figures paired` |
 | `montage.png` | 5 主体 × {base, bf16, naive} 示例图(选图规则看图前写死) | 训练种子 0,prompt 0 / 5 / 10 | `report_figures montage` |
-| `preempt_section.md` | 报告抢占一节草稿(24 GB 主表 + 消融、48 GB 对 naive、负结果、方法) | 每格 3 次;g3 / B 每格 6 次 | 手写,表由 `python3 benchmark/preempt_table.py` 从 `results/preempt_*.json` 出 |
+| `preempt_section.md` | 报告抢占一节(24 GB 主表 + 消融、48 GB 对 naive、负结果、方法) | 每格 3 次;g3 / B 每格 6 次 | 手写,表由 `python3 benchmark/preempt_table.py` 从 `results/preempt_*.json` 出 |
+| `preempt_tables.md` | 抢占一节全部表格的脚本输出(24 GB / 48 GB 倍数从逐请求 TTFT 重算并 assert 与 JSON 一致;负结果表) | 同上 | `python3 benchmark/preempt_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
 | `infer_montage.png` | #18 M5 1024² 并排图:A / Q / O × prompt 0 / 13 / 29 / 31,种子 0;选图在判决后按数据挑最低值 + 文字招牌(PI5 12:0x),只作描述 | 12 张 | `python3 -m benchmark.report_figures infer` |
 | `criteria_table.md` | 新旧判据对照,为什么改、什么时候改 | — | 手写 |
 | `runs.csv` | DB3 的逐 run 汇总,已逐行复核 | 119 run | DB3 |

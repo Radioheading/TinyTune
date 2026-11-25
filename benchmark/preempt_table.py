@@ -19,6 +19,7 @@ Reads three files already on main and prints the markdown tables of
 from __future__ import annotations
 
 import argparse
+import contextlib
 import itertools
 import json
 import statistics as st
@@ -51,6 +52,9 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--share",
                         type=Path,
                         default=Path("results/preempt_share_negative.json"))
+    parser.add_argument("--out",
+                        type=Path,
+                        help="Write the tables here instead of stdout.")
     return parser.parse_args()
 
 
@@ -226,9 +230,14 @@ def table_share(path: Path) -> None:
 
 def main() -> None:
     args = _parse_args()
-    table_24gb(args.final)
-    table_48gb(args.naive)
-    table_share(args.share)
+    with contextlib.ExitStack() as stack:
+        if args.out:
+            stack.enter_context(
+                contextlib.redirect_stdout(
+                    stack.enter_context(args.out.open("w"))))
+        table_24gb(args.final)
+        table_48gb(args.naive)
+        table_share(args.share)
 
 
 if __name__ == "__main__":
