@@ -20,4 +20,6 @@
 | 报告·训练速度节 `results/report/speed_section.md`(#19) | 头条成节(15:4x 改为严分母 2.056× / 1.785×,2.320× 脚注),和另三节同口径 | 表由 `benchmark/speed_table.py` 从 JSON 出并 assert;DA6 独立核 0 处不一致;`reproduce_report.sh` 退出码 0 | CPU | 拆不出的分项写"未单独测",不排新测 | QX6 写,DA6 核 |
 | 海报初稿(12/2)`poster/`(#20) | 海报版面和措辞 | 英文 48 × 36 in 横版 PDF;`poster/SOURCES.md` 每个数有出处,dpsk 逐数核 0 处不一致 | CPU | Typst 不行就 matplotlib 整页 | H26 |
 | 12/1 demo v2 | — | M5 侧(#1),PI 只给判断 | — | — | M5 lead |
-| decode 期间不能并行训练的原因(#6) | 报告负结果那条怎么写 | M5 lead 同进程 / 跨进程两个 stream 判别实验,PI 判 | M5 队列 | — | M5 lead 做,PI 判 |
+| decode 期间不能并行训练的原因(#6,**已判 PI6 16:5x**) | — | 两负载各自铺满 GPU core;用户定不进报告 / 海报,负结果只留数字 | — | — | — |
+| 强基线阶梯 S → I → F(#1) | 头条换 S / F | PI6 16:4x 判法:复跑 F 与 C 差 ≤ 3% 则用复跑组 | M5 队列 | > 3% 先二分,报告留 2.056× | K1f,PI 判 |
+| 弹性内存(#6) | 抢占节加一行 / demo 场景 | PI6 17:3x 判法:0 超;P1 ≥ 1.2×;P2 L = 2 s 优于 g3 | M5 队列 | 不替换 g3 头条 | K5f,PI 判 |

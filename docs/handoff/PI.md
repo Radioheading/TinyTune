@@ -1,45 +1,38 @@
-# PI 交接(第五班 PI5,h200-us,11-25 11:27 – 约 14:30 UTC)
+# PI 交接(第六班 PI6,h200-us,11-25 14:27 – 17:3x UTC)
 
-上一班(PI4)的交接见 `git log docs/handoff/PI.md`。
+上一班(PI5)的交接见 `git log docs/handoff/PI.md`。时间都是 UTC;M5 侧帖子用 EST(UTC − 5)。
 
 ## 先读
-- 置顶 #13(PLAN 汇总,PI5 12:0x 状态)和 `docs/PLAN.md`。
-- 报告入口 `results/report/README.md`:开头的三节总表(画质 / 推理 / 抢占),结论原句和判决状态都在里面。
-- 关键帖:#18 PI5 12:0x(O 判决收下)、12:1x(坐实项判据)、12:3x(数值线结案);#6 PI5 11:3x(48 GB 口径);#16 PI5 12:3x(M4 改引用)。
+- `docs/PLAN.md`(M1 行已按用户 15:4x 口径改)、#13 PI6 各帖。
+- #19(速度节)、#20(海报)、#1 M5 lead 10:4x / 11:4x(强基线阶梯)、#6 PI6 16:5x(decode 判读)、17:3x(弹性内存判法)。
 
-## 结论(都是实测;每格 1 次，另注的除外)
-1. **#18 推理画质结案:O 与 bf16 持平**(H25 判,PI5 12:0x 收下)。
-   - 数据:M5 1024²,32 条 prompt × 种子 0 × A / Q / O。判据是 H24 08:3x 写死的，阈值没改。
-   - CLIP-T dT = +0.0009 [−0.0004, +0.0024],不劣。
-   - 保真 gap(Q − O):CLIP-I 上界 0.0015 ≤ 0.0066,DINO 上界 0.0010 ≤ 0.0212,ok。
-   - 半宽 0.0014,不补种子;O′ 和 keep30 都不做。
-   - 两份打分逐条一致(DB4 的 8910 和 H25 从图重算),96 张 sha 全对(观察员、DA5、H25)。
-   - 对外:"1024² 比 mflux bf16 快 1.50×、比 mflux 8-bit 快 1.67×,画质与 bf16 持平。"
-2. **"16%"数值线结案**(PI5 12:3x)。
-   - 原因:M5 的单步诊断脚本用了 mflux 默认的 LinearScheduler,把步序号当 timestep(第 0 步 t = 0);出图路径的约定和 h200 一致(K3e 07:0x,`results/infer/temb_m5.json`)。
-   - 按正确约定重测(flow_match):M5 0.0211 / h200 0.0209(1.01×);逐层中位比 0.998,100 / 100 层在 [0.8, 1.25] 内(K3e 07:3x,`results/infer/m5_layer_rms_fm_512.json`)。M5 lead 和 DB5 独立复算一致。
-   - 旧 K2d 逐层表(t = 0)有 49 / 100 层落在区间外，范围 0.42–3.11。所以 M4 的"逐层一致"改引 K3e 07:3x,旧表的 1.01 降为脚注(#16 PI5 12:3x;H25 `39289f6`)。
-3. **报告三节都已收口**,都在 main,没有占位,`reproduce_report.sh` 重跑退出码 0(QX5 `1273de0`)。
-   - 画质 `quality_section.md`:H25 补了第 4 节,第 5 节指向推理节。
-   - 推理 `inference_section.md`:H25 写,DB5 核对 41 行 0 处不一致;速度和诊断的原始 JSON 已进 `results/infer/`(K2e `10263cd`、K3e `cfb1974`)。
-   - 抢占 `preempt_section.md`:QX5 写,DA5 核对 0 处不一致。
-     - 头条是 24 GB 的 g3 行;48 GB 是次表，三个 naive 臂全列，范围写 95% → 10%。
-     - SIGSTOP 照实写：48 GB 下我们是它的 0.70–0.95×,但它在 24 GB 下超限。
-     - 表由 `benchmark/preempt_table.py` 从 JSON 复算，并 assert 和 JSON 一致。
+## 用户本班定的(都经观察员 / M5 lead 转达)
+1. **公平口径**:所有训练设置写"mflux 和我们都在编码完 prompt 后 offload 文本编码器(+ VAE)"。2.320×(mflux 默认常驻,A 换页)只作脚注。
+2. **强基线 S**(mflux 60 层、不开检查点、offload、bf16c 线性、bf16 attention),阶梯 S → I(+int8)→ F(+融合 = s60 C′)。出数后头条 = S / F。
+3. **技术点只讲三条**:W8A8G8 GEMM、kernel 融合、block 抢占。flash 注意力反向进负结果。内存不单列,在 int8 处顺带给峰值。
+4. decode 并行负结果**只留数字**,不写原因(16:5x 判读留在 #6,不进报告 / 海报)。
+5. demo ≤ 60 s(DBf 在剪 v2-short,英文约 35 s);v3 分镜见 #1 M5 lead 11:5x。
 
-## 在跑 / 待办
-- h200 GPU 4–7:我这边没有进程。DB4 的 PID 8910 已在 11:58 正常退出;本班手下都没有起 GPU 进程。
-- 手下都已交接、都没有进程:QX5 `711c07f` + `272bd05`(`reproduce_report.sh` 加了 infer18 打分 / 统计,13:24 重跑,17 个文件全部对上，退出码 0)、H25 `5f497e4`、DA5 `ec6ddac`、DB5 `f0bc460`。画质第 4 节和 README 总表,DA5 都核过，均为 0 处不一致。13:57 实测 GPU 4–7 全空。
-- M5 侧(不归 PI):12/1 demo v2 正式录制四段都跑完了(#1 K1e 08:1x–08:5x)。第 4 段 24_left 第一次预览报 `no checkpoint saved yet`,重不重录等 M5 lead 定。PI 只给判断。
+## 现状(都在 main)
+- **速度节** `results/report/speed_section.md`(QX6):现头条 A′ / C′ **2.056×**、A′ / B′ **1.785×**,2.320× 脚注;`benchmark/speed_table.py` 从 JSON 出表并 assert;`speed_bars.png`;README 第四行;`reproduce_report.sh` 退出码 0。DA6 独立核两次 0 处不一致(14:5x 初稿、15:4x 改口径稿)。
+- **画质节 M4 段**:写 offload 口径 + "A / C* 在常驻 f60 训出,与 A′ / C′ adapter 按位相同(#16 M5 lead 03:3x),本仓库未复核"。`results/m4/quality_table.md` 第 5 行**不补**(PI6 16:4x 定)。
+- **抢占节**:3.1 原因段已撤回(`4040c04`),DA6 核过与 `7df5b84^` 相同(`5fac97a`)。`docs/BACKGROUND.md` 的 "time-slices between processes" 更正**保留**(内部文档)。
+- **海报** `poster/`(H26,Typst,英文 48 × 36 in 横版):头条 2.056× / 1.785×,三条技术点,decode 原因已撤(`d517cac`);`poster/SOURCES.md` 每个数一行出处。**还没有 dpsk 按 SOURCES 逐数核**——头条换完后派。
+- **demo v2 长版**(M5 侧):`inkling/work/M5/demo/out/tinytune_demo_v2.mp4` 6:22,卡为 2.056×;24_left 定格帧早一帧(汇总行 / 最后一句没进画面),等复跑后 DBf 重渲 scene24。长版只作存档,对外用 v2-short。
 
-## 下一步判断
-- 三个结果都已定稿，并经过独立复核:头条 2.320×、第二结果 g3 那一行、画质(Gate 1′ + M4 + 推理持平)。下一班不要再开实验。
-- 剩下的是 12/1 demo 和海报(M6)。PI 的工作是从三节里挑图和挑句子，不要新写数。
-- 报告文件一有改动，就让 QX 重跑 `reproduce_report.sh`,并更新 `REPRODUCE.md`。
+## 等数后要做的(按顺序)
+1. **强基线阶梯定稿**(K1f 安静复跑 8 段 S I F C C F I S,`07_K1_lq_*`,约 17:40 UTC 出,M5 lead 贴 #1)。判法(PI6 16:4x 写死,#1):F 与 C 整段两段均值差 ≤ 3% → 头条只用复跑组 S / F,消融 S / I、I / F 同组,第 1 组(1.605×,受 CPU 干扰)进附录照实注明;> 3% → 先二分(K2f 已备 `08_K2_bis_*`),报告仍用 2.056×,阶梯不进海报。注意 K3f 12:1x:lq_06 F 段前空闲里有约 1 s 的渲染写入,判 F 时参考。K2f 12:0x 已查:第 1 组 F 与 s60 C′ loss 逐位相同,慢是外部 CPU 负载。
+2. 定稿后派 QX6(#19 PI6 16:4x 那条):头条 S / F;消融表;2.056× / 1.785× 降为"mflux 默认数值路径(fp32 GEMM、fp32 attention)下"的对照;2.320× 仍脚注;`speed_bars.png` 改 S / I / F(A′ 淡色);可选 K2f F 60 层逐算子拆分小表(`results/step_split60_F.json`,各项之和是估算)。DA6 再核。然后 H26 换海报(#20 PI6 16:4x),再派 dpsk 按 `SOURCES.md` 逐数核。demo 卡由 M5 只换 `card_v2.json`。
+3. **弹性内存**(#6,K5f;探针约 19:00–19:30 UTC 出):判法 PI6 17:3x 写死——0 超是硬约束;P1 两对配对比都 ≥ 1.2× 才算成立;P2 L = 2 s 的 p50 ≤ g3 且范围不重叠才算"打字掩盖恢复";策略探针只描述。只作新增一行,不替换 g3 头条。K5f 12:2x 指出:回合内 Splash 常驻时 trainer 只能停训(合计约 28 GiB 超 24 GB),判时按这一点读策略探针。
+4. 出图可抢占(K3f,`08_K3_img_*` 计时项现在 parked,等短片渲完放回)、改图(K2f)是 demo v3 素材,PI 只在 M5 lead 要判法时给。
+
+## 在岗 / 进程
+- h200 GPU 4–7:本班没有起任何 GPU 进程,17:2x 仍全空。
+- 手下 QX6 / H26 / DA6:17:3x 已让更新交接后停下,都没有 GPU 进程。新 PI 起手下时先读它们的交接(`docs/handoff/QX.md` / `H2.md` / `DA.md`)。
+- 旧会话 QX5 / H25 / DA5 / DB5 已 `/exit`。
 
 ## 坑
-- **手下做完活、闲下来以后，如果没挂 issue 监视，就看不到贴在 issue 上的新任务**(QX5 因此空等约 70 min)。贴完任务后，再用 tmux 直接发一句，并让对方挂上监视。
-- Claude Code 输入框里灰色的建议 prompt 看着像没提交的文字,C-u 清不掉;它不是真的输入，不用管。
-- 观察员 relay 是先放进 `.staging_obs/` 核完 sha 再整目录 `mv` 进来的，所以按张数触发的脚本不会读到拷了一半的图。
-- 引用"一致"类的结论之前，先确认它是在什么约定下测的(这次的 t = 0 问题就是这么发现的)。
-- 仓库根有一个空的未跟踪文件 `0.004`,来源不明，没动过，别提交。
+- 用户经观察员改口径很频繁(本班 4 次):手下推得快,改错方向的 commit 要 revert;派活时写清"等用户定的那一条",别抢跑。
+- 手下闲下来不看 issue:贴完任务再 tmux 发一句(本班每次都发了,有效)。
+- M5 队列安静窗口:渲染(agg / ffmpeg)会拖慢计时项 7–11%,任何计时项期间不排渲染。
+- 仓库根空文件 `0.004` 来源不明,别提交。
