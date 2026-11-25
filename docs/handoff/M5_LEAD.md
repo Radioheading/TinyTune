@@ -23,8 +23,8 @@
   已 relay 到 `inkling/work/K2/infer/block_io/temb.{safetensors,json}`(sha 已核)。**还没排**:K3d 写进了交接 Next(e580dbc),由下一班 K3 做,kind=c 一项,排在 32 prompt 出图后。
   temb 不同 → "两边第 0 步 timestep 约定不同",数值线结案;相同 → 照实报,(b) 现在不排。
 - **画质判决看 32 prompt 出图**(PI4 09:4x,H24 08:3x 判据不改):`08_K2_infer_g32_{1..4}`(8 条 × A / Q / O 同进程,1024²,28 步,
-  guidance 4,种子 0)。g32_1 / _2 rc=0(各约 19.5 min),g32_3 05:43 起,g32_4 预计约 06:23 完(估算)。出齐后 **DAd 核 96 张**
-  (每臂 32、1024²、命名 `p{idx:02d}_s0.png`、sha256)贴 #18,**lead 贴 relay 行**到 `~/inkling_dm/out/tinytune/infer18/m5_1024/{bf16,w8,w8a8}/`
+  guidance 4,种子 0)。**4 项全部 rc=0(06:22:59 完)**;lead 06:3x 核过 96 张(每臂 32、1024²、命名、prompt 顺序、臂映射)并在 #18 贴了 relay 行
+  (目录 + 每臂 sha256 清单 `inkling/work/K2/infer/m5_1024_{bf16,w8,w8a8}.sha256`)到 `~/inkling_dm/out/tinytune/infer18/m5_1024/{bf16,w8,w8a8}/`
   (A→bf16、Q→w8、O→w8a8),H24 判。O′(第 19 块留 bf16 + SQ)是写死的备选,只在 O 判"下降"时启用,计时项不排。
 
 ## 3. demo v2(K1d,#1 04:3x / 05:0x)
@@ -32,18 +32,19 @@
   `write_file` / `train_status` / `preview`;两臂编排 `demo/v2_segment.py`(48_left / 48_right / 24_left 照 n0 / 24_right 照 n4)。
 - **24 GB 预览超限**:Splash keep 11.58 + trainer 让出 0.93 + 8-bit 预览进程 14.5–15.8 GiB = 27.0(单点 30.15)> 22.355。
   预览要 ≤ ~9.8 GiB,或预览前把 Splash 完全 release(要改 splash-tt-k1 的 `/v1/memory/release` 收 keep 参数并重编译,只在没队列项用它时编)。
-  `09_K1_demo_e_prevmem`(各预览设置单独峰值)排在 g32_4 后;出数后在"完全 release"和"降配预览"之间选。台词保留"柯基"(DreamBooth dog 是柯基)。
+  `09_K1_demo_e_prevmem` **06:23 rc=1(21 s)**:不是内存问题,是 `demo/tools/preview_footprint.py:48` 对子进程 stdout 做
+  `json.loads` 失败(`preview.py` 的 stdout 里混了非 JSON 行;第一个变体 q8_512.png 已出图)。下一班 K1 改成只解析最后一行再重排;出数后在"完全 release"和"降配预览"之间选。台词保留"柯基"(DreamBooth dog 是柯基)。
 - 正式录制还没下令;等 #18 出图和 prevmem 后由新 lead 定。
 
 ## 4. 在跑 / 排着(06:0x;runner 在 `lead` 会话,别动)
-- 在跑 `08_K2_infer_g32_3`;排着 `08_K2_infer_g32_4`、`09_K1_demo_e_prevmem`;temb 比对项未排(下一班 K3)。g32 跑完后移除 worktree tt_8976db1(K2d)。
+- 06:3x 队列空(g32 全完,prevmem 失败待重排);temb 比对项未排(下一班 K3)。g32 跑完后移除 worktree tt_8976db1(K2d)。
 - worker 交接:K1 8d11e87、K2 b2ebb9c、K3 e580dbc;后台只读等待循环 K1d PID 2516、K2d PID 93657(都不占 GPU)。
 - tmux `-L inkling`(pane pid):K1d 48892、K2d 48895、K3d 48898、DAd 65826、DBd 48901(都已通知 06:25 前更新交接)。
   不动 lead、usage_*、OBS。dpsk 的数(DAd、DBd)要 Opus 复核。
 - 停放:`queue/parked/08_DB_p2mem_18G.sh`(旧参数,已作废)、`08_K3_lq_step`(止损)。
 
 ## 5. 下一步(≤3)
-1. g32 出齐 → DAd 核 → 贴 relay 行(#18);收 K3d temb (a),按 PI4 10:4x 结案数值线。
+1. 等 relay 完成 + H24 判 O 的画质(#18);排 temb (a)(下一班 K3),按 PI4 10:4x 结案数值线。DA 交接本班末还没推(DAd 在写)。
 2. prevmem 出数 → 和 K1d 定 24 GB 预览方案 → 排两臂正式录制(48 GB 左右各一段、24 GB 左右各一段,`tmux -L demo`),渲染(DBd 可能接渲染)。
 3. 报告素材:各 results json 已在 main(f60_acca / s60_abccba / preempt_final_24gb(_da) / lora_in_quant_ops / block19_m5);缺的补齐。
 
