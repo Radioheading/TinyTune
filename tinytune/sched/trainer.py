@@ -115,6 +115,7 @@ class Trainer:
 
     def _build(self, config, stash_dir, base, fused):
         t0 = time.time()
+        mx.reset_peak_memory()
         spec = TrainingSpec.resolve(config_path=config, resume_path=None)
         mx.random.seed(spec.seed)
         self.spec = spec
@@ -127,6 +128,12 @@ class Trainer:
             TrainingRunner._apply_low_ram_tiling(self.adapter.model())
         inject_lora_targets(self.adapter.transformer(),
                             spec.lora_layers.targets)
+        self._stage("load")
+        # Freed encoder activations would otherwise stay in MLX's buffer cache
+        # on top of the encoder weights: 5.6 GB, the trainer's start-up peak
+        # (12.3 GB footprint, #6). Encoding runs once, so going without the
+        # cache costs little.
+        cache_limit = mx.set_cache_limit(0)
         self.items = []
         for i, data in enumerate(spec.data[:4]):
             # pylint: disable-next=protected-access
@@ -148,6 +155,8 @@ class Trainer:
                          cond=cond,
                          width=width,
                          height=height))
+        mx.set_cache_limit(cache_limit)
+        self._stage("encode")
         self.base = self.adapter.create_config(self.spec,
                                                width=self.items[0].width,
                                                height=self.items[0].height)
@@ -162,17 +171,20 @@ class Trainer:
         model = self.adapter.model()
         for encoder in (model.text_encoder, model.vae):
             drop_weights(encoder, list(frozen_parameters(encoder)))
+        self._stage("drop_encoders")
         if base == "int8":
             # After the encoders are gone, so that the bf16 and int8 copies of
             # the base never meet them in memory (24 GB budget at start-up).
             mx.clear_cache()
             lora.convert_base_linears(self.transformer, "int8")
             lora.set_fusions(self.transformer, fused)
+            self._stage("convert")
         self.stash = None
         if stash_dir:
             self.stash = WeightStash(
                 model.transformer,
                 str(Path(stash_dir) / "transformer.safetensors"))
+        self._stage("stash")
         mx.clear_cache()
         self.event("setup",
                    s=time.time() - t0,
@@ -190,6 +202,17 @@ class Trainer:
             model=self.adapter.model(),
             fn=lambda item, key: TrainingTrainer._single_example_loss(  # pylint: disable=protected-access
                 self.adapter, self.spec, self.base, item, random.Random(key)))
+
+    def _stage(self, name):
+        """Log footprint and MLX peak of one start-up stage, then reset it."""
+        mx.synchronize()
+        self.event("setup_stage",
+                   stage=name,
+                   footprint_gb=self._footprint(),
+                   active_gb=mx.get_active_memory() / GB,
+                   cache_gb=mx.get_cache_memory() / GB,
+                   mlx_peak_gb=mx.get_peak_memory() / GB)
+        mx.reset_peak_memory()
 
     def _footprint(self):
         footprint = phys_footprint() / GB
