@@ -30,6 +30,8 @@ replacing the blocks' leaf-module trees:
      ``int8_baseline.py --fused --bf16-attention``),
   Q: P with ``h = x @ A`` of each LoRA linear kept from the forward
      instead of recomputed in the backward (``tinytune.lora.set_keep_lora_h``).
+  R: Q with ``x @ A`` / ``dY @ B.T`` computed in the quantize kernels
+     (``tinytune.lora.set_lora_in_quant``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -86,6 +88,8 @@ ARMS = {
     "P": ("int8", _ALL + ("lora_linear", "bf16_attention", "unpack")),
     "Q": ("int8",
           _ALL + ("lora_linear", "bf16_attention", "unpack", "keep_lora_h")),
+    "R": ("int8", _ALL + ("lora_linear", "bf16_attention", "unpack",
+                          "keep_lora_h", "lora_in_quant")),
 }
 
 
@@ -110,6 +114,7 @@ def set_arm_fusions(transformer, fusions):
     lora.set_fused_lora_linears(transformer, "lora_linear" in fusions)
     lora.set_lora_epilogue(transformer, "lora_epilogue" in fusions)
     lora.set_keep_lora_h(transformer, "keep_lora_h" in fusions)
+    lora.set_lora_in_quant(transformer, "lora_in_quant" in fusions)
 
 
 def _stamp():
