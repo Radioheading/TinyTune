@@ -298,8 +298,8 @@ def test_int8_base_linear_smooth_sr(smooth, stochastic):
         assert _mean_rel(dx, dx_other) > 1e-2
 
 
-def test_convert_base_linears_smooth_sr_by_name():
-    """Each layer gets the s of its diffusers name and its layer number."""
+def _fake_klein(n_double, n_single):
+    """Blocks with klein's base-linear paths (128 x 128); one LoRALinear."""
 
     def linears(*names):
         holder = nn.Module()
@@ -324,8 +324,28 @@ def test_convert_base_linears_smooth_sr_by_name():
             self.attn = linears("to_qkv_mlp_proj", "to_out")
 
     model = nn.Module()
-    model.transformer_blocks = [Double(), Double()]
-    model.single_transformer_blocks = [Single()]
+    model.transformer_blocks = [Double() for _ in range(n_double)]
+    model.single_transformer_blocks = [Single() for _ in range(n_single)]
+    return model
+
+
+def _base_modules(model):
+    """{diffusers name: base module} via ``base_linear_table``."""
+    table = lora.base_linear_table(len(model.transformer_blocks),
+                                   len(model.single_transformer_blocks))
+    found = {}
+    for (root, block, path), (_, name) in table.items():
+        module = getattr(model, root)[block]
+        for part in path.split("."):
+            module = getattr(module, part)
+        found[name] = module.linear if isinstance(module,
+                                                  LoRALinear) else module
+    return found
+
+
+def test_convert_base_linears_smooth_sr_by_name():
+    """Each layer gets the s of its diffusers name and its layer number."""
+    model = _fake_klein(2, 1)
     table = lora.base_linear_table(2, 1)
     smooth = {
         name: np.full(128, 1.0 + layer, np.float32)
@@ -334,11 +354,22 @@ def test_convert_base_linears_smooth_sr_by_name():
     seeds = lora.StepSeed(0)
     assert lora.convert_base_linears(model, "int8", smooth=smooth,
                                      seeds=seeds) == 26
-    for (root, block, path), (layer, _) in table.items():
-        module = getattr(model, root)[block]
-        for part in path.split("."):
-            module = getattr(module, part)
-        if isinstance(module, LoRALinear):
-            module = module.linear
+    layers = dict(table.values())
+    for name, module in _base_modules(model).items():
+        layer = {n: l for l, n in layers.items()}[name]
         assert module._layer == layer  # pylint: disable=protected-access
         np.testing.assert_allclose(np.array(module.inv_s), 1 / (1.0 + layer))
+
+
+def test_convert_base_linears_keeps_bf16_layers():
+    """``KEEP_BF16`` layers skip int8 and a second pass makes them bf16c."""
+    model = _fake_klein(2, 3)
+    assert lora.convert_base_linears(model, "int8", keep=lora.KEEP_BF16) == 23
+    assert lora.convert_base_linears(model, "bf16c") == 7
+    for name, module in _base_modules(model).items():
+        kept = name.endswith(
+            ("ff.linear_out",
+             "ff_context.linear_out")) or (name.startswith("single") and
+                                           name.endswith("attn.to_out"))
+        assert isinstance(
+            module, lora.Bf16BaseLinear if kept else lora.Int8BaseLinear), name

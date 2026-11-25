@@ -24,6 +24,7 @@ q / k RMSNorm + RoPE and their feed-forward SwiGLUs.
 ``set_fused_norm_mod`` fuses every block's LayerNorm + modulation and gated
 residual adds. ``set_fusions`` switches all of the above at once.
 """
+import fnmatch
 import functools
 
 import mlx.core as mx
@@ -65,6 +66,11 @@ DOUBLE_LINEARS = (("attn.to_q", "attn.to_q"), ("attn.to_k", "attn.to_k"),
                                              "ff_context.linear_out"))
 SINGLE_LINEARS = (("attn.to_qkv_mlp_proj", "attn.to_qkv_mlp_proj"),
                   ("attn.to_out", "attn.to_out"))
+# Linears left in bf16 by the "keep" arm (#10 PI2 01:29): the three types
+# with the largest W8A8 error; as ``emulation.int8_linear.KEEP_BF16``.
+KEEP_BF16 = ("transformer_blocks.*.ff.linear_out",
+             "transformer_blocks.*.ff_context.linear_out",
+             "single_transformer_blocks.*.attn.to_out")
 # Per-layer seed step of ``tinytune.quant.sr_seed``.
 _SR_LAYER_MUL = 0xC2B2AE3D
 
@@ -229,13 +235,16 @@ def convert_base_linears(transformer,
                          select=lambda root, path: True,
                          *,
                          smooth=None,
-                         seeds=None):
+                         seeds=None,
+                         keep=()):
     """Replace selected block linears by ``KINDS[kind]``; returns the count.
 
-    int8 only: ``smooth`` maps diffusers names to SmoothQuant vectors (every
-    replaced layer needs one); ``seeds`` (a ``StepSeed``) turns on
-    stochastic dY rounding with each layer's number from
-    ``base_linear_table``.
+    Linears whose diffusers name matches an fnmatch pattern in ``keep``
+    stay as they are (e.g. ``KEEP_BF16``; a second call with ``"bf16c"``
+    then converts just those). int8 only: ``smooth`` maps diffusers names
+    to SmoothQuant vectors (every replaced layer needs one); ``seeds`` (a
+    ``StepSeed``) turns on stochastic dY rounding with each layer's number
+    from ``base_linear_table``.
     """
     cls = KINDS[kind]
     assert kind == "int8" or (smooth is None and seeds is None), kind
@@ -247,6 +256,13 @@ def convert_base_linears(transformer,
         nonlocal count
         if not isinstance(module, nn.Linear) or not select(root, path):
             return module
+        # An mflux LoRALinear keeps the base layer as ``.linear``.
+        layer, name = table.get((root, block, path.removesuffix(".linear")),
+                                (None, None))
+        if keep:
+            assert name is not None, f"{root}.{block}.{path} not in the table"
+            if any(fnmatch.fnmatchcase(name, p) for p in keep):
+                return module
         n, k = module.weight.shape
         tile = int8_gemm.TILE
         assert n % tile["BN"] == 0 and k % tile["BK"] == 0, (
@@ -254,9 +270,7 @@ def convert_base_linears(transformer,
         count += 1
         if smooth is None and seeds is None:
             return cls(module)
-        # An mflux LoRALinear keeps the base layer as ``.linear``.
-        base_path = path.removesuffix(".linear")
-        layer, name = table[(root, block, base_path)]
+        assert name is not None, f"{root}.{block}.{path} not in the table"
         s = None if smooth is None else mx.array(smooth[name])
         return cls(module, s=s, seeds=seeds, layer=layer)
 
