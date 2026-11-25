@@ -11,7 +11,8 @@ the demo code:
 
 Per take: the workflow (the opening request entered, or its typing begun,
 to ``finale_done``: the page's last tools and the product picture put in),
-``web_done`` and the LoRA's 500th step from t0, LLM call time and first
+``web_done`` and the LoRA's ``done`` / 500th step from t0 and from the
+opening's enter (the card's origin, M5 lead 15:5x), LLM call time and first
 token (median / p90, p90 by linear interpolation), thinking tokens, the
 share of replayed calls whose live answer matched the reference, and the
 trainer's ack wait: all of them, and per call (the one between the call's
@@ -100,8 +101,8 @@ def check_take(take, steps):
     ]
     reasoning = [c.get("reasoning_tokens") for c in calls]
 
-    def rel(event):
-        return event["wall"] - t0 if event else None
+    def rel(event, origin=t0):
+        return event["wall"] - origin if event else None
 
     return {
         "take":
@@ -112,6 +113,12 @@ def check_take(take, steps):
             finale["wall"] - enter["wall"] if finale else None,
         "workflow_from_typing_s":
             finale["wall"] - opening["wall"] if finale else None,
+        "enter_after_t0_s":
+            enter["wall"] - t0,
+        "lora_done_from_enter_s":
+            rel(done, enter["wall"]),
+        "web_done_from_enter_s":
+            rel(web, enter["wall"]),
         "web_done_s":
             rel(web),
         "finale_done_s":
@@ -164,6 +171,8 @@ def main():
         print(f"{r['take']} {r['arm']}: "
               f"workflow {_fmt(r['workflow_from_enter_s'])} s "
               f"(typing {_fmt(r['workflow_from_typing_s'])}), "
+              f"lora_done from enter {_fmt(r['lora_done_from_enter_s'])} "
+              f"(enter at t0 + {_fmt(r['enter_after_t0_s'])}), "
               f"web_done {_fmt(r['web_done_s'])}, "
               f"lora step {args.steps} {_fmt(r['lora_step_s'])} "
               f"(done {_fmt(r['lora_done_event_s'])}), "
