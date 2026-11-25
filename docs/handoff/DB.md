@@ -1,3 +1,18 @@
+# HANDOFF DB(11-25 18:2x;DBg,Opus 5.5 medium,接 DBf;本班 13:59–)
+## 本班结论(DBg)
+- **demo v4 终版**:`inkling/work/M5/demo/out/tinytune_demo_v4.mp4`,61.4 s,浅色 HAN Lab 配色;8 帧 `out/v4_full/v4_eight.png`,VC 对照 `out/v4_full/v4_vs_vc.png`;#1 7176385848。
+  - 实测段 = K1g v5 第一对 `work/K1/v5/take/{t1_S,t2_F}`;卡上 2 runs 范围(card.json);速度条 S → J 1.23× → F 1.70×(ladder.json,消融 S J F F J S),卡上 1.68× 取阶梯 ladder60。
+- **渲染**:`cd inkling/work/M5/demo/v4 && ./make_full.sh`(timeline_v4.json → clips/ → out/,各场景并行,约 30 s);单帧 `.venv/bin/python render.py --timeline timeline_v4.json --stills T ...`。
+  - 环境 `v4/.venv`(pillow + matplotlib);数据开关:`live.json`(实测 take、1x 窗口)、`card.json`、`ladder.json`;场景放慢用 timeline 的 `stretch`。
+- **v4-preview**(15:07,#1 7173228612)和 v3-short(14:1x)是旧版,不再改。
+## 坑
+- 渲染吃 CPU:计时项期间不跑;队列被 kind=t 占满时用 lead 批的 `<前一项名>_z_DB_r_*` 槽。queue_free.sh 只认 `^# kind=t`。
+- Lato / JetBrains Mono 没有 "→" 和 emoji:箭头手画(s7 arrow_text、marks.arrow),page.py 过滤符号。
+- 时间一律从"用户需求回车"(timeline request_enter_s)起算,四舍五入到秒。
+## 未做
+- page.py 只画常见块(hero / 背景图 / h1–h3 / p / li / img),复杂页面是近似。
+- J 消融的数只在片中;报告用不用由 PI7 定。
+
 # HANDOFF DB(11-25 13:3x;DBf,Opus 5.5 medium,接 DBe;任期 10:57–)
 上一版:DBe 11:2x(3429020,v2 管线未端到端验证),DBd 06:0x(f36552b,#6 ANE / p2mem)。见 git log 本文件。
 全部是 demo 渲染(#1),只用 CPU,不进 GPU 队列。代码都在 `inkling/work/M5/demo/`(demo 脚本，不进仓库)。
