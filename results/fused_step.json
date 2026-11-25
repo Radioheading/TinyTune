@@ -7,7 +7,8 @@
   "G": "F + double-block q/k norm_rope + FF SwiGLU",
   "H": "G + LayerNorm-modulation + gated residuals",
   "I": "H + bf16 attention (lora.set_bf16_attention; opt-in, numerics change)",
-  "J": "H + base-linear cast / LoRA-sum glue in the int8 kernels (lora.set_fusions = int8_baseline --fused, from 3d3cae2)"
+  "J": "H + base-linear cast / LoRA-sum glue in the int8 kernels (lora.set_fusions = int8_baseline --fused, from 3d3cae2)",
+  "M": "J + bf16 attention (= int8_baseline --fused --bf16-attention, headline int8 arm)"
  },
  "items": {
   "CGGC": {
@@ -527,6 +528,80 @@
    },
    "queue_item": "08_K2_glue_step_CJJC",
    "commit": "3d3cae2"
+  },
+  "CMMC": {
+   "phases": [
+    {
+     "arm": "C",
+     "median_s": 0.8469339369912632,
+     "peak_gb": 25.034823458,
+     "swap_mb": [
+      1788.56,
+      1788.56
+     ],
+     "first_loss": 0.5606094598770142,
+     "mhz": 1274.5333333333333,
+     "watts": 26.13233333333333,
+     "temp_max": 70.4,
+     "samples": 30
+    },
+    {
+     "arm": "M",
+     "median_s": 0.5625660000368953,
+     "peak_gb": 20.727705212,
+     "swap_mb": [
+      1788.56,
+      1788.56
+     ],
+     "first_loss": 0.5604256391525269,
+     "mhz": 1190.5714285714287,
+     "watts": 30.79809523809524,
+     "temp_max": 69.1,
+     "samples": 21
+    },
+    {
+     "arm": "M",
+     "median_s": 0.5653143954696134,
+     "peak_gb": 20.727705212,
+     "swap_mb": [
+      1788.56,
+      1788.56
+     ],
+     "first_loss": 0.5604256391525269,
+     "mhz": 1182.95,
+     "watts": 30.526,
+     "temp_max": 68.0,
+     "samples": 20
+    },
+    {
+     "arm": "C",
+     "median_s": 0.849081187567208,
+     "peak_gb": 25.034823458,
+     "swap_mb": [
+      1788.56,
+      1788.56
+     ],
+     "first_loss": 0.5606094598770142,
+     "mhz": 1261.032258064516,
+     "watts": 25.381612903225808,
+     "temp_max": 71.0,
+     "samples": 31
+    }
+   ],
+   "ratios": {
+    "C": {
+     "measured": 1.0,
+     "equal_freq": 1.0,
+     "mean_mhz": 1267.7827956989247
+    },
+    "M": {
+     "measured": 1.5037189504449402,
+     "equal_freq": 1.606380285420851,
+     "mean_mhz": 1186.7607142857144
+    }
+   },
+   "queue_item": "08_K2_glue_step_CMMC",
+   "commit": "d19881d"
   }
  },
  "elementwise_split": {
