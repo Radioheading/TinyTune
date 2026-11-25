@@ -1,24 +1,26 @@
-# QX handoff (h200-us; QX3, updated 2026-11-25 05:46 UTC)
+# QX handoff (h200-us; QX3, updated 2026-11-25 07:38 UTC)
 
 ## Conclusions (M4 h200 side, #16; measured, 1 run each unless stated)
-- **mflux -> diffusers converter is done and exonerated.** `examples/dreambooth/mflux_lora.py` + `tests/test_mflux_lora.py` (main `25cfeab`, 7 passed): h200 dog none_s0 LoRA -> mflux zip -> diffusers is bit-identical; klein forward bit-identical (also B/2 + alpha=2r); extra / missing layer, adapter-vs-config mismatch, untransposed factor all fail.
-- **M5 final LoRAs are 100 layers, not the recipe's 60** (config = mflux README targets: recipe + double-stream add_*_proj, to_add_out, ff.*, ff_context.*). The default converter refuses them, as specified. All 6 zips: mflux 0.24.0, fp32, r 16, no alpha (scale 1).
-- **A_s0 images are broken in diffusers (merged / duplicated dogs) and equally broken in mflux itself** (M5 lead #16 05:44; no-LoRA base clean). So it is the LoRA, not the conversion. Ablations in diffusers (8 imgs): only the 60 recipe layers still broken; x0.5 cleaner but loses the corgi. Nothing handed to DA3.
-- **Loss** (`results/m4/loss.json`, `7c7cba7`): M5 C-A 500-step mean +0.00282 / -0.00257 (s0/s1), B-A +0.00075 / -0.00225; h200 dog naive-none +0.00147 / +0.00217 / +0.00228.
-- `quant.sr_uniform` alignment closed (#10, PI3 task book).
+- **Converter done and verified** (`examples/dreambooth/mflux_lora.py`, tests 10 passed): round trip bit-identical, klein forward bit-identical, any layer-set mismatch fails. `--layers mflux100` exists only for the old 100-layer M5 LoRAs.
+- **Old M5 LoRAs (final_01-06) are bad in mflux itself** (merged / duplicated dogs). Cause on M5: 100 layers together with mflux's 500-step sigma grid (median 0.18); K2c E1 (60 layers) and E2 (sigma fix) each remove it. On h200's diffusers trainer none of 100 layers / mflux sigma / both reproduces the merging (`results/m4/h200_sigma_diag.jpg`); mflux sigma mainly weakens identity there.
+- **M5 final config = 60 layers + `--sigma-grid-steps 290`** (KS to U(0,1) 0.00345; QX3 rechecked K2c's 290 with `mflux_sigma.py`). E3 (that config, seed 0) converted on h200: default recipe check passes, 8 images all a single corgi (`results/m4/E3_check.jpg`). Converted file: `~/inkling_dm/out/tinytune/m4/E3_l60g290_s0/`.
+- **Loss** on the old LoRAs (`results/m4/loss.json`): M5 C-A +0.00282 / -0.00257, h200 dog naive-none +0.00147 / +0.00217 / +0.00228. Mean-loss level gap (0.836 vs 0.655) comes from the sigma grid (h200 with mflux sigma 0.80-0.82).
+- Side finding: h200 trains with Qwen3 layers (10, 20, 30) but infers with (9, 18, 27) (upstream defaults); PI3 says note it in the report only.
+- `quant.sr_uniform` alignment closed (#10).
 
 ## Where things are
-- mflux source read-only at the session scratchpad (`pip download mflux==0.24.0 --no-deps`); key facts in the docstring of `mflux_lora.py`.
-- M5 files: `~/inkling_dm/out/tinytune/m4/{bf16,w8a8g8,w8a8g8_fp32attn}_s{0,1}/` (zip + loss csv; A=bf16, B=fp32attn, C=w8a8g8). Converted outputs go to `m4/{A,B,C}_s{seed}/pytorch_lora_weights.safetensors`.
-- Unpushed in worktree `~/inkling_dm/tinytune_qx3` (branch `qx3`): `--layers mflux100` option + test (8 passed). Push only if PI3 wants the existing 100-layer LoRAs converted.
+- `examples/dreambooth/mflux_sigma.py` + trainer `--sigma_grid mflux500` (diagnostic, default off). h200 diag runs: `~/inkling_dm/out/tinytune/m4/h200diag/`.
+- Old M5 files: `m4/{bf16,w8a8g8,w8a8g8_fp32attn}_s{0,1}/` (do not use for M4).
+- mflux 0.24.0 source read-only in the session scratchpad; facts are in the module docstrings.
 
 ## Running now
-- Nothing of mine; GPU 4 free.
+- Nothing of mine; GPU 4 free (GPU 5 returned to DA3).
+- M5 DAc queued `07_DA_f60_01..04` (A C C A) and `07_DA_s60_01..06` (A B C C B A) at 07:27, ~80 min after the current item; LoRAs expected on h200 ~09:00 (estimate).
 
 ## Next
-1. Waiting for PI3 on the M5 lead proposal: retrain A (one seed) with the recipe's 60-layer config, render 4 imgs in mflux. When the zip lands: `python -m examples.dreambooth.mflux_lora ZIP m4/A_s0` (default recipe check), 8 imgs in diffusers (first 4 dog prompts x seeds 0,1, compare with gate1/dog/none_s0), then @DA3 for the full set (A `--base bf16`, B/C `--base w8a8`, `--seeds 0,1,2,3`).
-2. Rerun `benchmark/m4_loss.py` on the new loss csvs.
-3. Earlier QX material (E1, Gate 1, E6a, keep-bf16 arm, low-rank screen): see `git log docs/handoff/QX.md`.
+1. When the 8 f60/s60 zips land: `python -m examples.dreambooth.mflux_lora ZIP m4/<A|B|C>_s<seed>/` (strict group in separate dirs), check A_s0 with 8 images (first 4 dog prompts x seeds 0,1 vs gate1/dog/none_s0), then @DA3 in #16: `generate.py`, A `--base bf16`, B/C `--base w8a8`, `--seeds 0,1,2,3`.
+2. Rerun `benchmark/m4_loss.py` on the new loss csvs (edit `M5_ARMS` dir names to the relay layout) and post to #16.
+3. Earlier QX material: `git log docs/handoff/QX.md`.
 
 ## Pitfalls
 - mflux `steps` in the train config is the sigma-grid length (t is drawn uniformly over its indices), not only the step count; its adapter has no alpha (scale = alpha/rank from config, 1 if absent); double-stream `attn.to_out` = diffusers `attn.to_out.0`.
@@ -26,5 +28,6 @@
 - `KEEP_BF16` patterns are fnmatch on the full name: `single_transformer_blocks.*.attn.to_out` must not match double-stream `attn.to_out.0`; a test pins exactly 30 klein layers.
 - CUDA turns `tensor / python_scalar` into a multiply by the rounded reciprocal; divide by a tensor (scales would otherwise be 1 ulp off).
 - The trainer casts the model to bf16 at the end; train with `--skip_final_inference` (train.sh does) and generate with `generate.py`.
+- A relayed zip can still be copying when the watch fires: check `testzip` / size again before trusting it.
 - Others leave untracked files in `~/inkling_dm/tinytune`; commit from your own worktree of origin/main (mine: `~/inkling_dm/tinytune_qx2`, branch `qx2`). `format.sh` skips untracked new files, so run yapf/pylint on them by hand.
 - GPU rule: <= 4 processes per card; check `nvidia-smi --query-compute-apps` first.
