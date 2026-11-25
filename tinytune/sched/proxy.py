@@ -97,6 +97,11 @@ class YieldProxy:
         with self._lock:
             self._inflight += 1
             first = self._inflight == 1
+        # Counted before waiting, so the request whose release is settling
+        # sees this one and keeps the flag up (back-to-back agent turns).
+        with self._release_idle:
+            while self._releases:
+                self._release_idle.wait()
         if not first:
             return
         self.gate.raise_flag()
@@ -116,8 +121,13 @@ class YieldProxy:
                 if self.release_upstream_after:
                     self._release_upstream(rid)
             finally:
-                self.gate.clear_flag()
-                self._emit("flag_down", rid=rid, why=why)
+                with self._lock:
+                    idle = self._inflight == 0
+                    if idle:
+                        self.gate.clear_flag()
+                self._emit("flag_down" if idle else "flag_kept",
+                           rid=rid,
+                           why=why)
 
     def _release_upstream(self, rid):
         """Ask the upstream to drop its weights before the trainer resumes."""

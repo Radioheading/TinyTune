@@ -268,3 +268,48 @@ def test_proxy_close_waits_for_a_settling_release(tmp_path):
     assert not worker.is_alive() and not errors
     with open(tmp_path / "proxy.jsonl") as log:
         assert any(json.loads(line)["kind"] == "llm_release" for line in log)
+
+
+def test_proxy_keeps_the_flag_for_a_request_arriving_during_a_release(tmp_path):
+    """The next request starting while Splash settles keeps the trainer held.
+
+    The demo agent sends its next completion right after a tool round, within
+    the release and settle of the previous one; clearing the flag then let the
+    trainer restore its base beside a serving Splash (24.6 / 27.6 GiB).
+    """
+    gib = 2**30
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), _ReleaseUpstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    settled_at = []
+
+    def footprint():
+        # 20 GiB until 0.3 s after the release starts, then 8 GiB.
+        if not settled_at:
+            settled_at.append(time.time() + 0.3)
+        return (8 if time.time() > settled_at[0] else 20) * gib
+
+    proxy = YieldProxy(f"127.0.0.1:{upstream.server_address[1]}",
+                       tmp_path,
+                       port=0,
+                       ack_timeout=0.01,
+                       release_upstream_after=True,
+                       upstream_footprint=footprint,
+                       release_drop=4 * gib)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    # pylint: disable=protected-access
+    proxy._begin(1)
+    first_end = threading.Thread(target=proxy._end, args=(1, "done"))
+    first_end.start()
+    time.sleep(0.1)
+    proxy._begin(2)
+    first_end.join(2.0)
+    assert (tmp_path / "REQ_FLAG").exists(), "flag dropped under request 2"
+    settled_at.clear()
+    proxy._end(2, "done")
+    assert not (tmp_path / "REQ_FLAG").exists()
+    proxy.close()
+    upstream.shutdown()
+    upstream.server_close()
+    with open(tmp_path / "proxy.jsonl") as log:
+        kinds = [json.loads(line)["kind"] for line in log]
+    assert kinds.count("flag_kept") == 1 and kinds[-1] == "flag_down", kinds
