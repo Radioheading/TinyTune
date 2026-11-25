@@ -53,8 +53,13 @@ LINEARS = [
 # never evaluates their dX.
 DX_SKIPPED = {"double.qkv.img": 3, "double.qkv.txt": 3}
 # Elementwise groups of bench_block_elementwise that the fusions left; the
-# per-linear glue groups are fused into int8_fwd / int8_dx now.
-ELEMENTWISE_SKIP = ("linear_glue",)
+# per-linear glue groups are fused into int8_fwd / int8_dx now, and with the
+# projection unpacked (``--fused`` since 6d30bfc) the single block's split,
+# norm + RoPE and SwiGLU + concat are the one unpack_concat group
+# (attn_core would count its SDPA twice).
+ELEMENTWISE_SKIP = ("linear_glue", "single.qk_norm_rope",
+                    "single.swiglu_concat", "single.proj_split",
+                    "single.attn_core")
 
 
 def _normal(shape, dtype=F32):

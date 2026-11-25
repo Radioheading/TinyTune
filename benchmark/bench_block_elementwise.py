@@ -22,6 +22,8 @@ left after the fusions of ``tinytune.lora.set_fusions``. Groups:
                 bf16 attention: split + norm_rope + SDPA + swiglu_concat
                 (stock column: the swiglu_norm_rope path) vs
                 unpack_single_proj + SDPA + attn_concat (fused column)
+  unpack_concat attn_core's fused column without the SDPA (the
+                elementwise part of the current single-block attention)
   linear_glue   per base linear with LoRA: x fp32 -> bf16 for the int8
                 GEMM, its bf16 output -> fp32, ``base + scale * lora``, and
                 in the backward the casts back and the dX sum (not fused;
@@ -192,6 +194,28 @@ def _attn_core(m):
     return split_path, unpack_path, [proj]
 
 
+def _unpack_concat(m):
+    """unpack_single_proj + attn_concat without the SDPA (v stands in for
+    the attention output; q / k get their own cotangents)."""
+    proj = _normal((1, m, 3 * DIM + 2 * FF))
+    weight = mx.ones((HEAD_DIM,))
+    cos, sin = _rope(m)
+
+    def fn(proj):
+        q, k, v, gated = fused.unpack_single_proj(proj,
+                                                  weight,
+                                                  weight,
+                                                  cos,
+                                                  sin,
+                                                  heads=HEADS,
+                                                  eps=EPS_RMS,
+                                                  qk_dtype=mx.bfloat16,
+                                                  v_dtype=mx.bfloat16)
+        return fused.attn_concat(v, gated), q, k
+
+    return fn, None, [proj]
+
+
 def _swiglu(m):
     return fused.swiglu_reference, fused.swiglu, [3 * _normal((1, m, 2 * FF))]
 
@@ -233,6 +257,7 @@ def groups(m_img, m_txt):
         "single.swiglu_concat": (s, _swiglu_concat(m)),
         "single.proj_split": (s, _proj_split(m)),
         "single.attn_core": (s, _attn_core(m)),
+        "single.unpack_concat": (s, _unpack_concat(m)),
         "single.gated_resid": (s, _gated(m)),
         "single.linear_glue.qkv_mlp": (s, _linear_glue(m, DIM,
                                                        3 * DIM + 2 * FF)),
