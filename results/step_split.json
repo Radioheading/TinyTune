@@ -1,0 +1,253 @@
+{
+ "status": "ops: measured single ops x count per step (estimate, no overlap); step: measured",
+ "arm": "headline int8 arm: int8 gc0 --fused --bf16-attention, dog512, no checkpointing, encoders dropped",
+ "ops": {
+  "queue_item": "08_K2_split_ops",
+  "commit": "6bfde9c",
+  "mean_mhz_window": 1370,
+  "classes_ms_per_step": {
+   "int8_fwd": 144.1334784612991,
+   "int8_dx": 148.47400446305983,
+   "lora": 89.58141622133553,
+   "attn_fwd": 22.821146267233416,
+   "elementwise": 94.57356273196638,
+   "optimizer": 6.062589603243396,
+   "attn_bwd": 84.19942620093934
+  },
+  "sum_ms_per_step": 589.845623949077,
+  "items": {
+   "int8_fwd/double.qkv.img": {
+    "ms": 0.5269729008432478,
+    "count": 15
+   },
+   "int8_dx/double.qkv.img": {
+    "ms": 0.5393833038397133,
+    "count": 12
+   },
+   "lora/double.qkv.img": {
+    "ms": 0.5405832955148071,
+    "count": 15
+   },
+   "int8_fwd/double.out.img": {
+    "ms": 0.4992187488824129,
+    "count": 5
+   },
+   "int8_dx/double.out.img": {
+    "ms": 0.5071729014161974,
+    "count": 5
+   },
+   "lora/double.out.img": {
+    "ms": 0.31193330069072545,
+    "count": 5
+   },
+   "int8_fwd/double.ff_in.img": {
+    "ms": 1.69545829994604,
+    "count": 5
+   },
+   "int8_dx/double.ff_in.img": {
+    "ms": 1.88836875022389,
+    "count": 5
+   },
+   "lora/double.ff_in.img": {
+    "ms": 1.0477979434654117,
+    "count": 5
+   },
+   "int8_fwd/double.ff_out.img": {
+    "ms": 1.0870083468034863,
+    "count": 5
+   },
+   "int8_dx/double.ff_out.img": {
+    "ms": 1.0777187533676624,
+    "count": 5
+   },
+   "lora/double.ff_out.img": {
+    "ms": 0.876127096125856,
+    "count": 5
+   },
+   "int8_fwd/double.qkv.txt": {
+    "ms": 0.43798540136776865,
+    "count": 15
+   },
+   "int8_dx/double.qkv.txt": {
+    "ms": 0.42328544659540057,
+    "count": 12
+   },
+   "lora/double.qkv.txt": {
+    "ms": 0.47136249486356974,
+    "count": 15
+   },
+   "int8_fwd/double.out.txt": {
+    "ms": 0.391241698525846,
+    "count": 5
+   },
+   "int8_dx/double.out.txt": {
+    "ms": 0.3867208492010832,
+    "count": 5
+   },
+   "lora/double.out.txt": {
+    "ms": 0.2706832950934768,
+    "count": 5
+   },
+   "int8_fwd/double.ff_in.txt": {
+    "ms": 1.0392916505225003,
+    "count": 5
+   },
+   "int8_dx/double.ff_in.txt": {
+    "ms": 1.2135084019973874,
+    "count": 5
+   },
+   "lora/double.ff_in.txt": {
+    "ms": 0.7139813038520515,
+    "count": 5
+   },
+   "int8_fwd/double.ff_out.txt": {
+    "ms": 0.7396104512736201,
+    "count": 5
+   },
+   "int8_dx/double.ff_out.txt": {
+    "ms": 0.7401062466669828,
+    "count": 5
+   },
+   "lora/double.ff_out.txt": {
+    "ms": 0.6131895526777953,
+    "count": 5
+   },
+   "int8_fwd/single.qkv_mlp": {
+    "ms": 3.3477312477771193,
+    "count": 20
+   },
+   "int8_dx/single.qkv_mlp": {
+    "ms": 3.6151937500108033,
+    "count": 20
+   },
+   "lora/single.qkv_mlp": {
+    "ms": 1.57434789580293,
+    "count": 20
+   },
+   "int8_fwd/single.out": {
+    "ms": 1.7722666496410966,
+    "count": 20
+   },
+   "int8_dx/single.out": {
+    "ms": 1.777506247162819,
+    "count": 20
+   },
+   "lora/single.out": {
+    "ms": 1.1873354495037347,
+    "count": 20
+   },
+   "attn_fwd/sdpa": {
+    "ms": 0.9128458506893367,
+    "count": 25
+   },
+   "attn_fwd_bwd/sdpa": {
+    "ms": 4.28082289872691,
+    "count": 25
+   },
+   "elementwise/single.ln_mod": {
+    "ms": 0.3795021038968116,
+    "count": 20
+   },
+   "elementwise/single.qk_norm_rope": {
+    "ms": 1.2150666443631053,
+    "count": 20
+   },
+   "elementwise/single.swiglu_concat": {
+    "ms": 1.25293749733828,
+    "count": 20
+   },
+   "elementwise/single.gated_resid": {
+    "ms": 0.4231020517181605,
+    "count": 20
+   },
+   "elementwise/double.ln_mod.img": {
+    "ms": 0.30617505544796586,
+    "count": 10
+   },
+   "elementwise/double.ln_mod.txt": {
+    "ms": 0.26125209988094866,
+    "count": 10
+   },
+   "elementwise/double.qk_norm_rope": {
+    "ms": 1.574135449482128,
+    "count": 5
+   },
+   "elementwise/double.swiglu.img": {
+    "ms": 0.8493937493767589,
+    "count": 5
+   },
+   "elementwise/double.swiglu.txt": {
+    "ms": 0.521281297551468,
+    "count": 5
+   },
+   "elementwise/double.gated_resid.img": {
+    "ms": 0.3519874997437,
+    "count": 10
+   },
+   "elementwise/double.gated_resid.txt": {
+    "ms": 0.26291455142199993,
+    "count": 10
+   },
+   "elementwise/double.joint_concat": {
+    "ms": 0.5228104477282614,
+    "count": 5
+   },
+   "optimizer/adamw": {
+    "ms": 6.062589603243396,
+    "count": 1
+   }
+  }
+ },
+ "step": {
+  "queue_item": "08_K2_split_step",
+  "commit": "6bfde9c",
+  "phases": [
+   {
+    "arm": "M",
+    "median_s": 0.5589390414534137,
+    "peak_gb": 20.727705212,
+    "swap_mb": [
+     2509.19,
+     2509.19
+    ],
+    "first_loss": 0.5604256391525269,
+    "mhz": 1203.3,
+    "watts": 31.7105,
+    "temp_max": 70.0,
+    "samples": 20
+   },
+   {
+    "arm": "M",
+    "median_s": 0.5600766665302217,
+    "peak_gb": 20.727705212,
+    "swap_mb": [
+     2509.19,
+     2509.19
+    ],
+    "first_loss": 0.5604256391525269,
+    "mhz": 1198.1,
+    "watts": 31.491500000000002,
+    "temp_max": 70.2,
+    "samples": 20
+   }
+  ],
+  "median_parts_s": [
+   {
+    "total_s": 0.5589390414534137,
+    "fwd_s": 0.2117465625051409,
+    "bwd_s": 0.3394103129976429,
+    "opt_s": 0.007713625498581678
+   },
+   {
+    "total_s": 0.5600766665302217,
+    "fwd_s": 0.2123305419809185,
+    "bwd_s": 0.34057316702092066,
+    "opt_s": 0.007824792002793401
+   }
+  ]
+ },
+ "bytes_estimate": {
+  "lora_removable_gb_per_step": 19.49,
+  "implied_bandwidth_gb_s_from_lora_single_qkv_mlp": 372
+ }
+}
