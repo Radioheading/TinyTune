@@ -78,7 +78,8 @@ class Trainer:
                  checkpoint_every=0,
                  resume=False,
                  base="stock",
-                 fused=False):
+                 fused=False,
+                 cache_limit_gb=None):
         assert base in ("stock", "int8"), f"unknown base {base}"
         assert base == "int8" or not fused, "the fusions need the int8 base"
         self.run_dir = Path(run_dir)
@@ -97,6 +98,10 @@ class Trainer:
         self.peak_footprint = 0
         self.step_s = []
         self._build(config, stash_dir, base, fused)
+        if cache_limit_gb is not None:
+            # Freed step buffers otherwise stay in MLX's cache between steps
+            # (3.6-4.1 GB at the int8 step, #6), counted in the footprint.
+            mx.set_cache_limit(int(cache_limit_gb * GB))
         if self.resume:
             started = time.time()
             assert self.ckpt_path.exists(), f"no checkpoint at {self.ckpt_path}"
@@ -490,7 +495,9 @@ class Trainer:
                        median_s=statistics.median(self.step_s[-20:]),
                        active_gb=mx.get_active_memory() / GB,
                        cache_gb=mx.get_cache_memory() / GB,
+                       mlx_peak_gb=mx.get_peak_memory() / GB,
                        footprint_gb=self._footprint())
+            mx.reset_peak_memory()
             k += 1
             self.step_index += 1
             if (self.checkpoint_every and
@@ -522,6 +529,10 @@ def main():
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--base", choices=("stock", "int8"), default="stock")
     ap.add_argument("--fused", action="store_true")
+    ap.add_argument("--cache-limit-gb",
+                    type=float,
+                    default=None,
+                    help="MLX buffer cache limit after setup (default: MLX's)")
     args = ap.parse_args()
     Trainer(args.config,
             args.run_dir,
@@ -531,7 +542,8 @@ def main():
             checkpoint_every=args.checkpoint_every,
             resume=args.resume,
             base=args.base,
-            fused=args.fused).run(args.seconds)
+            fused=args.fused,
+            cache_limit_gb=args.cache_limit_gb).run(args.seconds)
 
 
 if __name__ == "__main__":
