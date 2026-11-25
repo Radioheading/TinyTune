@@ -12,6 +12,11 @@ Subcommands
   delta    Main-table Delta (naive - bf16, paired-t 95% CI across train
            seeds) per subject and metric, from quality_table.py; with --m4
            the M5 dog rows (C* - A, B' - A; 2 seeds, df 1) are added.
+  infer    #18 M5 1024^2 inference, 3 arms (A bf16 / Q mflux 8-bit / O int8)
+           x 4 prompts, seed 0, from --root (m5_1024) and --scores. Selection
+           (PI5 12:0x, after the verdict, descriptive only): prompts 0 / 13 /
+           29 are the lowest fidelity values picked from the data (Q DINO,
+           O DINO, O CLIP-I), 31 is the text sign.
 
 Usage (from the repo root):
   python -m benchmark.report_figures paired --root ~/inkling_dm/out/tinytune/gate1 \
@@ -221,11 +226,54 @@ def plot_delta(root, m4_specs, out):
     fig.savefig(out, dpi=110)
 
 
+INFER_ARMS = (('bf16', 'A: mflux bf16'), ('w8', 'Q: mflux 8-bit'),
+              ('w8a8', 'O: int8 + fused + bf16 attn'))
+INFER_PROMPTS = ((0, 'lowest Q DINO'), (13, 'lowest O DINO'),
+                 (29, 'lowest O CLIP-I'), (31, 'text sign'))
+
+
+def plot_infer(root, scores, out):
+    """Rows = prompts; columns = arms; tiles captioned with the scores."""
+    with open(scores, encoding='utf-8') as f:
+        rec = json.load(f)['records']
+    by = {a: {(r['prompt'], r['seed']): r for r in rs} for a, rs in rec.items()}
+    fig, axes = plt.subplots(len(INFER_PROMPTS),
+                             len(INFER_ARMS),
+                             figsize=(len(INFER_ARMS) * 2.6,
+                                      len(INFER_PROMPTS) * 2.9))
+    for i, (p, why) in enumerate(INFER_PROMPTS):
+        for j, (arm, label) in enumerate(INFER_ARMS):
+            img = Image.open(os.path.join(root, arm, f'p{p:02d}_s0.png'))
+            ax = axes[i, j]
+            ax.imshow(np.asarray(img.convert('RGB').resize((320, 320))))
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.spines[:].set_visible(False)
+            r = by[arm][(p, 0)]
+            cap = f'CLIP-T {r["clip_t"]:.3f}'
+            if arm != 'bf16':
+                cap += (f'\nvs A: CLIP-I {r["clip_i_ref"]:.3f}'
+                        f' DINO {r["dino_ref"]:.3f}')
+            ax.set_xlabel(cap, fontsize=7, color=INK)
+            if i == 0:
+                ax.set_title(label, fontsize=8, color=INK)
+            if j == 0:
+                ax.set_ylabel(f'prompt {p}\n({why})', fontsize=8, color=INK)
+    fig.suptitle(
+        'M5 1024^2, seed 0. Prompts picked after the verdict: 0/13/29 '
+        'lowest fidelity, 31 text sign (descriptive)',
+        fontsize=8,
+        color=INK)
+    fig.tight_layout()
+    fig.savefig(out, dpi=110)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n', maxsplit=1)[0])
-    ap.add_argument('cmd', choices=('paired', 'montage', 'delta'))
-    ap.add_argument('--root', required=True, help='gate1 tree root')
+    ap.add_argument('cmd', choices=('paired', 'montage', 'delta', 'infer'))
+    ap.add_argument('--root', required=True, help='gate1 tree root (infer: m5_1024)')
     ap.add_argument('--m4', nargs='+', help='delta: ARM:SEED:PATH M5 runs')
+    ap.add_argument('--scores', help='infer: infer_quality scores.json')
     ap.add_argument('--out', required=True)
     args = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -233,6 +281,8 @@ def main():
         plot_paired(args.root, args.out)
     elif args.cmd == 'montage':
         plot_montage(args.root, args.out)
+    elif args.cmd == 'infer':
+        plot_infer(args.root, args.scores, args.out)
     else:
         plot_delta(args.root, args.m4, args.out)
 

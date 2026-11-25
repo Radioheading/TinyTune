@@ -70,6 +70,14 @@
   - O 的 DINO 最低是 prompt 13,0.855;
   - O 的 CLIP-I 最低是 prompt 29,0.953。
 - 文字招牌那条(prompt 31,"OPEN")的 CLIP-T:bf16 0.338、Q 0.330、O 0.347。只有 1 张图;CLIP 看不出字拼得对不对。
+- **并排图** `results/report/infer_montage.png`:3 臂 × 4 条 prompt,种子 0。
+  - 选图规则(PI5 12:0x,在判决之后定，只作描述):prompt 0 / 13 / 29 是按数据挑的最低值(依次是 Q 的 DINO、O 的 DINO、O 的 CLIP-I),31 是文字招牌。所以这张图偏向展示最差的情况，不代表平均水平。
+  - 生成命令:`python3 -m benchmark.report_figures infer --root <m5_1024> --scores results/infer18/scores.json`。
+  - 目视(H25,只作描述):
+    - 4 条 prompt 三臂都画出了主体;"OPEN" 三臂都拼对了,Q 的霓虹灯换成了红色;
+    - prompt 29 里 A 和 Q 带画框边,O 没有画框;
+    - prompt 13 里 O 的猫露出了前爪，姿势略有变化;
+    - prompt 0 里 Q 的狗换了姿势。
 - 先期信号(没进判决):512² gallery,8 条 prompt × 2 个种子，用 CLIP ViT-L/14 打分。O 对 A 的 CLIP-I 0.991、PSNR 28.6 dB;Q 是 0.979、23.6 dB(#18 K2d 04:3x)。这 8 条 prompt 和上面的 32 条有重叠，方向一致。
 
 ## 3. 单步误差 16% 的解释
