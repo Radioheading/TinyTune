@@ -137,19 +137,19 @@ def main():
     rows = [check_take(take, args.steps) for take in args.takes]
     Path(args.out).write_text(json.dumps(rows, indent=1))
     for r in rows:
-        print(
-            f"{r['take']} {r['arm']}: workflow "
-            f"{_fmt(r['workflow_from_enter_s'])} s (typing {_fmt(r['workflow_from_typing_s'])}), web_done "
-            f"{_fmt(r['web_done_s'])}, lora step {args.steps} "
-            f"{_fmt(r['lora_step_s'])} (done {_fmt(r['lora_done_event_s'])})"
-            f", calls {r['calls']} total med "
-            f"{_fmt(r['call_total_s']['median'])} p90 "
-            f"{_fmt(r['call_total_s']['p90'])}, ttft med "
-            f"{_fmt(r['call_ttft_s']['median'], 3)} p90 "
-            f"{_fmt(r['call_ttft_s']['p90'], 3)}, thinking "
-            f"{r['reasoning_tokens_sum']}, replay {r['replay_same']}/"
-            f"{r['replay_calls']}, ack med "
-            f"{_fmt(r['trainer_ack_wait_s']['median'], 3)}")
+        calls, ttft = r["call_total_s"], r["call_ttft_s"]
+        print(f"{r['take']} {r['arm']}: "
+              f"workflow {_fmt(r['workflow_from_enter_s'])} s "
+              f"(typing {_fmt(r['workflow_from_typing_s'])}), "
+              f"web_done {_fmt(r['web_done_s'])}, "
+              f"lora step {args.steps} {_fmt(r['lora_step_s'])} "
+              f"(done {_fmt(r['lora_done_event_s'])}), "
+              f"calls {r['calls']} total med {_fmt(calls['median'])} "
+              f"p90 {_fmt(calls['p90'])}, "
+              f"ttft med {_fmt(ttft['median'], 3)} p90 {_fmt(ttft['p90'], 3)}, "
+              f"thinking {r['reasoning_tokens_sum']}, "
+              f"replay {r['replay_same']}/{r['replay_calls']}, "
+              f"ack med {_fmt(r['trainer_ack_wait_s']['median'], 3)}")
 
 
 if __name__ == "__main__":
