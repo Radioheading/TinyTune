@@ -11,8 +11,8 @@ D = 128
 def _inputs(n, heads=2, seed=0):
     mx.random.seed(seed)
     shape = (1, heads, n, D)
-    q, k = ((mx.random.normal(shape) * 0.5).astype(mx.bfloat16)
-            for _ in range(2))
+    q, k = (
+        (mx.random.normal(shape) * 0.5).astype(mx.bfloat16) for _ in range(2))
     v, do = (mx.random.normal(shape).astype(mx.bfloat16) for _ in range(2))
     return q, k, v, do
 
@@ -28,6 +28,11 @@ def _ref_grads(q, k, v, do, scale):
     return mx.vjp(f, f32, [do.astype(mx.float32)])[1]
 
 
+def f(x):
+    """fp32 copy."""
+    return x.astype(mx.float32)
+
+
 def _rel(a, b):
     a, b = np.array(a.astype(mx.float32)), np.array(b.astype(mx.float32))
     return float(np.abs(a - b).max() / np.abs(b).max())
@@ -41,8 +46,7 @@ def test_probs_and_dscores(n):
     l2 = flash_attn.row_logsumexp2(q, k, scale)
     o = mx.fast.scaled_dot_product_attention(q, k, v, scale=scale)
     delta = (do.astype(mx.float32) * o.astype(mx.float32)).sum(-1)
-    p, ds = attn_bwd.probs_and_dscores(q, k, v, do, l2, delta, scale)
-    f = lambda x: x.astype(mx.float32)
+    p, ds = attn_bwd.probs_and_dscores(q, k, v, do, l2, delta, scale=scale)
     s = f(q) @ f(k).swapaxes(-1, -2)
     p_ref = mx.power(2.0, s * (scale * attn_bwd.LOG2E) - l2[..., None])
     ds_ref = scale * p_ref * (f(do) @ f(v).swapaxes(-1, -2) - delta[..., None])
@@ -61,8 +65,9 @@ def test_attention_bwd_vs_mlx(n):
         return mx.fast.scaled_dot_product_attention(q, k, v, scale=scale)
 
     mlx_g = mx.vjp(mlx_sdpa, [q, k, v], [do])[1]
-    ours = mx.vjp(lambda q, k, v: attn_bwd.scaled_dot_product_attention(
-        q, k, v, scale), [q, k, v], [do])
+    ours = mx.vjp(
+        lambda q, k, v: attn_bwd.scaled_dot_product_attention(q, k, v, scale),
+        [q, k, v], [do])
     assert _rel(ours[0][0], mlx_sdpa(q, k, v)) < 2**-7
     for name, g, m, r in zip("qkv", ours[1], mlx_g, ref):
         e_ours, e_mlx = _rel(g, r), _rel(m, r)

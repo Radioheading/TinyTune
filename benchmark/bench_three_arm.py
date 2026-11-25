@@ -32,6 +32,8 @@ replacing the blocks' leaf-module trees:
      instead of recomputed in the backward (``tinytune.lora.set_keep_lora_h``).
   R: Q with ``x @ A`` / ``dY @ B.T`` computed in the quantize kernels
      (``tinytune.lora.set_lora_in_quant``).
+  T: Q with the attention forward / backward of ``tinytune.ops.attn_bwd``
+     (``tinytune.lora.set_own_attention_bwd``; bf16-level numerics change).
   S: Q with mflux's step loop pipelined (``tinytune.pipeline``: the next
      step's graph is built while the GPU runs the last one; a step-loop
      change, use with ``--trainer-loop``).
@@ -132,6 +134,7 @@ def set_arm_fusions(transformer, fusions):
     lora.set_lora_epilogue(transformer, "lora_epilogue" in fusions)
     lora.set_keep_lora_h(transformer, "keep_lora_h" in fusions)
     lora.set_lora_in_quant(transformer, "lora_in_quant" in fusions)
+    lora.set_own_attention_bwd(transformer, "own_attn_bwd" in fusions)
     pipeline.pipeline_mflux_trainer("pipeline" in fusions)
 
 

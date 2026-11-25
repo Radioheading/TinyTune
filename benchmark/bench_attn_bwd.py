@@ -32,8 +32,8 @@ def _stamp():
 def _inputs(tokens):
     mx.random.seed(0)
     shape = (1, HEADS, tokens, HEAD_DIM)
-    q, k = ((mx.random.normal(shape) * 0.5).astype(mx.bfloat16)
-            for _ in range(2))
+    q, k = (
+        (mx.random.normal(shape) * 0.5).astype(mx.bfloat16) for _ in range(2))
     v, do = (mx.random.normal(shape).astype(mx.bfloat16) for _ in range(2))
     mx.eval(q, k, v, do)
     return q, k, v, do
@@ -50,8 +50,10 @@ def main():
     parser.add_argument("--tokens", type=int, default=1536)
     parser.add_argument("--tiles",
                         nargs="+",
-                        default=["64x64x64x4", "64x64x128x4", "128x64x64x8",
-                                 "64x128x64x8", "128x128x64x8", "32x64x128x2"],
+                        default=[
+                            "64x64x64x4", "64x64x128x4", "128x64x64x8",
+                            "64x128x64x8", "128x128x64x8", "32x64x128x2"
+                        ],
                         help="BMxBNxBKxNSG of the fused S / dP kernel.")
     parser.add_argument("--sweep-rounds", type=int, default=3)
     parser.add_argument("--rounds", type=int, default=4)
@@ -78,29 +80,42 @@ def main():
         for text in args.tiles:
             tile = _parse_tile(text)
             sweep.setdefault(text, []).append(
-                batched_ms(
-                    lambda tile=tile: attn_bwd.probs_and_dscores(
-                        q, k, v, do, l2, delta, scale, tile), args.reps))
+                batched_ms(lambda tile=tile: attn_bwd.probs_and_dscores(
+                    q, k, v, do, l2, delta, scale=scale, tile=tile),
+                           args.reps))
     sweep_wall.append(_stamp())
     sweep_ms = {t: statistics.median(v) for t, v in sweep.items()}
     best = min(sweep_ms, key=sweep_ms.get)
     tile = _parse_tile(best)
-    p, ds = attn_bwd.probs_and_dscores(q, k, v, do, l2, delta, scale, tile)
+    p, ds = attn_bwd.probs_and_dscores(q,
+                                       k,
+                                       v,
+                                       do,
+                                       l2,
+                                       delta,
+                                       scale=scale,
+                                       tile=tile)
     mx.eval(p, ds)
 
     def ours(a, b, c):
-        return attn_bwd.scaled_dot_product_attention(a, b, c, scale, tile)
+        return attn_bwd.scaled_dot_product_attention(a, b, c, scale, tile=tile)
 
     calls = {
-        "mlx_fwd": lambda: mlx_sdpa(q, k, v),
-        "mlx_fwd_bwd": lambda: mx.vjp(mlx_sdpa, [q, k, v], [do]),
-        "ours_fwd": lambda: flash_attn.flash_attention_fwd(q, k, v, scale),
-        "ours_fwd_bwd": lambda: mx.vjp(ours, [q, k, v], [do]),
-        "sdp": lambda: attn_bwd.probs_and_dscores(q, k, v, do, l2, delta,
-                                                  scale, tile),
-        "delta": lambda: (do.astype(mx.float32) * o.astype(mx.float32)).sum(-1),
-        "gemm3": lambda: (p.swapaxes(-1, -2) @ do, ds.swapaxes(-1, -2) @ q,
-                          ds @ k),
+        "mlx_fwd":
+            lambda: mlx_sdpa(q, k, v),
+        "mlx_fwd_bwd":
+            lambda: mx.vjp(mlx_sdpa, [q, k, v], [do]),
+        "ours_fwd":
+            lambda: flash_attn.flash_attention_fwd(q, k, v, scale),
+        "ours_fwd_bwd":
+            lambda: mx.vjp(ours, [q, k, v], [do]),
+        "sdp":
+            lambda: attn_bwd.probs_and_dscores(
+                q, k, v, do, l2, delta, scale=scale, tile=tile),
+        "delta":
+            lambda: (do.astype(mx.float32) * o.astype(mx.float32)).sum(-1),
+        "gemm3":
+            lambda: (p.swapaxes(-1, -2) @ do, ds.swapaxes(-1, -2) @ q, ds @ k),
     }
     keys = list(calls)
     times = {key: [] for key in keys}
@@ -127,7 +142,9 @@ def main():
         "sweep_window": sweep_wall,
         "best_tile": best,
         "ms": ms,
-        "ms_per_step": {key: value * BLOCKS for key, value in ms.items()},
+        "ms_per_step": {
+            key: value * BLOCKS for key, value in ms.items()
+        },
         "rounds_ms": times,
         "window": wall,
     }

@@ -24,7 +24,8 @@ import mlx.core as mx
 from tinytune.ops import flash_attn
 
 LOG2E = 1.4426950408889634
-TILE = {"BM": 64, "BN": 64, "BK": 64, "NSG": 4, "SWZ": 4}
+# Fastest of six tiles at N = 1536 (07_K4_attn_1_ops, #3 K4f).
+TILE = {"BM": 32, "BN": 64, "BK": 128, "NSG": 2, "SWZ": 4}
 
 _HEADER = r"""
 #include <MetalPerformancePrimitives/MetalPerformancePrimitives.h>
@@ -96,7 +97,10 @@ _SOURCE = r"""
 
 @functools.lru_cache(maxsize=None)
 def _kernel(dtype, tile):
-    src = _SOURCE.replace("IN_T", {mx.bfloat16: "bfloat", mx.float16: "half"}[dtype])
+    src = _SOURCE.replace("IN_T", {
+        mx.bfloat16: "bfloat",
+        mx.float16: "half"
+    }[dtype])
     for key, value in tile:
         src = src.replace(key, str(value))
     return mx.fast.metal_kernel(
@@ -107,13 +111,13 @@ def _kernel(dtype, tile):
         header=_HEADER)
 
 
-def probs_and_dscores(q, k, v, do, l2, delta, scale, tile=None):
-    """``(P, dS)``, ``[B, H, N, N]`` in the input dtype (dS includes ``scale``)."""
+def probs_and_dscores(q, k, v, do, l2, delta, *, scale, tile=None):
+    """``(P, dS)``, ``[B, H, N, N]`` in the input dtype (dS has ``scale``)."""
     tile = dict(TILE, **(tile or {}))
     b, h, n, d = q.shape
-    assert q.shape == k.shape == v.shape == do.shape, "no GQA / cross attention"
-    assert n % tile["BM"] == 0 and n % tile["BN"] == 0 and d % tile["BK"] == 0, (
-        f"N = {n} and D = {d} must be multiples of the tile {tile}")
+    assert q.shape == k.shape == v.shape == do.shape, "no GQA / cross attn"
+    assert (n % tile["BM"] == 0 and n % tile["BN"] == 0 and
+            d % tile["BK"] == 0), f"N = {n}, D = {d} must fit the tile {tile}"
     threads = 32 * tile["NSG"]
     tiles = (n // tile["BM"]) * (n // tile["BN"])
     scl = mx.array([scale * LOG2E, scale], mx.float32)
@@ -125,10 +129,10 @@ def probs_and_dscores(q, k, v, do, l2, delta, scale, tile=None):
         threadgroup=(threads, 1, 1))
 
 
-def attention_bwd(q, k, v, o, do, l2, scale, tile=None):
-    """``(dq, dk, dv)`` of ``o = sdpa(q, k, v, scale)`` given ``do`` and ``l2``."""
+def attention_bwd(q, k, v, o, do, l2, *, scale, tile=None):
+    """``(dq, dk, dv)`` of ``o = sdpa(q, k, v, scale)`` from ``do``, ``l2``."""
     delta = (do.astype(mx.float32) * o.astype(mx.float32)).sum(-1)
-    p, ds = probs_and_dscores(q, k, v, do, l2, delta, scale, tile)
+    p, ds = probs_and_dscores(q, k, v, do, l2, delta, scale=scale, tile=tile)
     dv = p.swapaxes(-1, -2) @ do
     dk = ds.swapaxes(-1, -2) @ q
     dq = ds @ k
@@ -146,8 +150,14 @@ def _sdpa(scale, tile):
     def sdpa_vjp(primals, cotangents, outputs):
         q, k, v = primals
         o, l2 = outputs
-        return attention_bwd(q, k, v, o, cotangents[0], l2, scale,
-                             dict(tile) if tile else None)
+        return attention_bwd(q,
+                             k,
+                             v,
+                             o,
+                             cotangents[0],
+                             l2,
+                             scale=scale,
+                             tile=dict(tile) if tile else None)
 
     return sdpa
 
