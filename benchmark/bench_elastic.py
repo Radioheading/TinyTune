@@ -14,6 +14,12 @@ runs one experiment (#6, M5 lead 11:5x):
   the signal reaches the proxy (``POST /tinytune/signal``) and the request
   ``s`` seconds later, ``L0`` is the request alone. The signal (or the
   request) arrives ``--position`` x (median step) after a step ends.
+* ``agent`` (P3): one agent round (``--tools`` from ``sample_tool_rounds.py``)
+  per strategy of ``--strategies``, big tier, keep 0. ``every`` releases the
+  server after every answer; ``linger`` keeps it ``--linger-s`` after an
+  answer, so only longer tool calls release it; ``resident`` keeps it for the
+  whole round. The trainer is held while the server is resident (both do not
+  fit in 24 GB), so the strategies trade restores against training time.
 
 Events: ``switch.jsonl`` (segments, signals, requests), ``trainer/proxy.jsonl``
 (flag, ack, restore, release), ``trainer/trainer.jsonl`` (steps with their
@@ -141,20 +147,59 @@ class ElasticRunner(Runner):
                 pass
             time.sleep(0.002)
 
+    def start_proxy(self):
+        self.proxy = YieldProxy(
+            f"127.0.0.1:{self.args.upstream_port}", self.trainer_dir, port=self.args.proxy_port, ack_timeout=1.0,
+            release="done", release_upstream_after=True, upstream_footprint=self.upstream_footprint,
+            release_drop=int(self.args.release_settle_gib * GIB), release_keep_bytes=0, misfire_s=self.args.misfire_s,
+            restore_model=self.args.model,
+            on_release=lambda **fields: self.event("release_settle", **fields))
+        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
+        wait_http(self.args.proxy_port, path="/v1/models")
+
+    def run_agent(self):
+        """Each strategy replays the same agent round: a cold first turn, then
+        one hot turn after each tool call of ``--tools`` (seconds)."""
+        tools = [float(s) for s in self.args.tools.split(",")]
+        linger = {"every": 0.0, "linger": self.args.linger_s, "resident": 1e9}
+        self.go("big", first=True)
+        self.tier = "big"
+        self.start_trainer()
+        self.start_proxy()
+        gate = YieldGate(self.trainer_dir)
+        for strategy in self.args.strategies.split(","):
+            self.proxy.linger_s = linger[strategy]
+            self.wait_tier_steps("big", self.args.wait_steps)
+            begin = time.time()
+            self.event("round_begin", strategy=strategy, linger_s=linger[strategy], tools_s=tools)
+            messages = [
+                {"role": "system", "content": "You are a coding agent supervising a LoRA training job on this Mac."},
+                {"role": "user", "content": f"[{strategy} round {begin}]\n" + self.context + "\n\nHow is the training going?"},
+            ]
+            for turn in range(len(tools) + 1):
+                meta = dict(strategy=strategy, turn=turn, tool_before_s=tools[turn - 1] if turn else None)
+                record = self.request(self.args.proxy_port, "agent", "cold" if turn == 0 else "hot", "", "", meta, messages=messages)
+                if turn == len(tools):
+                    break
+                messages = messages + [{"role": "assistant", "content": record["text"]},
+                                       {"role": "user", "content": f"[tool output {turn}] ok. Next step?"}]
+                time.sleep(tools[turn])
+            answered = time.time()
+            # The round is over: a lingering (or resident) server goes now.
+            self.proxy.cancel()
+            while gate.flagged():
+                time.sleep(0.01)
+            self.event("round_end", strategy=strategy, answered_s=answered - begin, s=time.time() - begin)
+        self.proxy.close()
+        self.proxy = None
+
     def run_signal(self):
         cells = self.args.cells.split(",")
         tiers = ["small" if cell == "g3" else "big" for cell in cells]
         self.go(tiers[0], first=True)
         self.tier = tiers[0]
         self.start_trainer()
-        self.proxy = YieldProxy(
-            f"127.0.0.1:{self.args.upstream_port}", self.trainer_dir, port=self.args.proxy_port, ack_timeout=1.0,
-            release="done", release_upstream_after=True, upstream_footprint=self.upstream_footprint,
-            release_drop=int(self.args.release_settle_gib * GIB), misfire_s=self.args.misfire_s,
-            restore_model=self.args.model,
-            on_release=lambda **fields: self.event("release_settle", **fields))
-        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
-        wait_http(self.args.proxy_port, path="/v1/models")
+        self.start_proxy()
         gate = YieldGate(self.trainer_dir)
         tag, question = COLD_HOT[0]
         for i, cell in enumerate(cells):
@@ -207,6 +252,8 @@ class ElasticRunner(Runner):
         self.request(self.args.upstream_port, "warm", "warm", "[warm]\n" + self.context[:2000], "Say hi.", {})
         if self.args.experiment == "tiers":
             self.run_tiers()
+        elif self.args.experiment == "agent":
+            self.run_agent()
         else:
             self.run_signal()
         self.stop_trainer()
@@ -214,12 +261,15 @@ class ElasticRunner(Runner):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("experiment", choices=("tiers", "signal"))
+    ap.add_argument("experiment", choices=("tiers", "signal", "agent"))
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--plan", default="small,big", help="tiers: segment order")
     ap.add_argument("--seg-steps", type=int, default=60)
     ap.add_argument("--cells", default="g3,L0,L1,L2,L3", help="signal: cell order")
     ap.add_argument("--position", type=float, default=0.4)
+    ap.add_argument("--tools", default="", help="agent: tool seconds of the round (sample_tool_rounds.py)")
+    ap.add_argument("--strategies", default="every,linger,resident", help="agent: release after every answer / after linger-s / at round end")
+    ap.add_argument("--linger-s", type=float, default=2.0)
     ap.add_argument("--wait-steps", type=int, default=1)
     ap.add_argument("--misfire-s", type=float, default=10.0)
     ap.add_argument("--keep-bytes", type=int, default=9126805504, help="small tier's server keep (g3: 8.5 GiB)")

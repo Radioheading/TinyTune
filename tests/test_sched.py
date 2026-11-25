@@ -335,7 +335,7 @@ class _RecordingUpstream(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
 
-def _signal_proxy(tmp_path, misfire_s):
+def _signal_proxy(tmp_path, misfire_s, linger_s=0.0):
     _RecordingUpstream.posts = []
     upstream = ThreadingHTTPServer(("127.0.0.1", 0), _RecordingUpstream)
     threading.Thread(target=upstream.serve_forever, daemon=True).start()
@@ -345,7 +345,8 @@ def _signal_proxy(tmp_path, misfire_s):
                        ack_timeout=1.0,
                        release_upstream_after=True,
                        release_keep_bytes=0,
-                       misfire_s=misfire_s)
+                       misfire_s=misfire_s,
+                       linger_s=linger_s)
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
     return proxy, upstream
 
@@ -386,7 +387,7 @@ def test_signal_holds_the_trainer_and_restores_before_the_request(tmp_path):
     assert _RecordingUpstream.posts[-1][1] == {"keep_bytes": 0}
     with open(tmp_path / "proxy.jsonl") as log:
         kinds = [json.loads(line)["kind"] for line in log]
-    assert kinds.count("flag_up") == 1 and "signal_taken" in kinds, kinds
+    assert kinds.count("flag_up") == 1 and "hold_taken" in kinds, kinds
     assert kinds.index("ack") < kinds.index("llm_restore"), kinds
 
 
@@ -406,4 +407,62 @@ def test_signal_without_a_request_releases_after_misfire_s(tmp_path):
         upstream.server_close()
     with open(tmp_path / "proxy.jsonl") as log:
         kinds = [json.loads(line)["kind"] for line in log]
-    assert "signal_misfire" in kinds and kinds[-1] == "flag_down", kinds
+    assert "hold_expired" in kinds and kinds[-1] == "flag_down", kinds
+
+
+def _kinds(tmp_path):
+    with open(tmp_path / "proxy.jsonl") as log:
+        return [json.loads(line)["kind"] for line in log]
+
+
+def test_key_presses_move_the_misfire_deadline_and_cancel_ends_it(tmp_path):
+    """Keys every 0.1 s keep a 0.2 s hold up; clearing the box ends it."""
+    proxy, upstream = _signal_proxy(tmp_path, misfire_s=0.2)
+    trainer = threading.Thread(target=_ack_when_flagged, args=(tmp_path,))
+    trainer.start()
+    try:
+        proxy.signal()
+        trainer.join(1.0)
+        for _ in range(5):
+            time.sleep(0.1)
+            proxy.signal()
+        assert (tmp_path / "REQ_FLAG").exists(), "hold expired under typing"
+        proxy.cancel()
+        time.sleep(0.3)
+        assert not (tmp_path / "REQ_FLAG").exists()
+    finally:
+        proxy.close()
+        upstream.shutdown()
+        upstream.server_close()
+    kinds = _kinds(tmp_path)
+    assert kinds.count("signal_key") == 5 and "signal_cancel" in kinds, kinds
+    assert kinds[-1] == "flag_down", kinds
+
+
+def test_linger_keeps_the_upstream_for_the_next_turn(tmp_path):
+    """An answer lingers; the next turn takes it with no flag, no restore and
+    no release; the last answer releases once the linger runs out."""
+    proxy, upstream = _signal_proxy(tmp_path, misfire_s=1.0, linger_s=0.3)
+    trainer = threading.Thread(target=_ack_when_flagged, args=(tmp_path,))
+    trainer.start()
+    try:
+        # pylint: disable=protected-access
+        proxy._begin(1)
+        trainer.join(1.0)
+        proxy._end(1, "done")
+        time.sleep(0.1)
+        assert (tmp_path / "REQ_FLAG").exists()
+        proxy._begin(2)
+        proxy._end(2, "done")
+        assert (tmp_path / "REQ_FLAG").exists()
+        time.sleep(0.6)
+        assert not (tmp_path / "REQ_FLAG").exists()
+    finally:
+        proxy.close()
+        upstream.shutdown()
+        upstream.server_close()
+    kinds = _kinds(tmp_path)
+    assert kinds.count("flag_up") == 1 and kinds.count("linger") == 2, kinds
+    assert kinds.count("hold_taken") == 1 and kinds[-1] == "flag_down", kinds
+    assert [p for p, _ in _RecordingUpstream.posts
+           ].count("/v1/chat/completions") == 0

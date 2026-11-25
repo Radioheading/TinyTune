@@ -10,6 +10,10 @@ ended relative to the request (``restore_begin`` / ``restore_end`` of
 SPLASH_RESTORE_TIMING), the trainer's ack after the signal or request, the
 training lost to a dropped big step, and budget overruns in the cell.
 
+P3 (``agent`` runs): per strategy the round's wall time, its TTFTs, the
+server's restores and releases, and the training steps finished inside the
+round (steps / s of round wall time), with budget overruns.
+
 usage: summarize_elastic.py RUN_DIR... [--out JSON]
 """
 import argparse
@@ -198,6 +202,66 @@ def signal(run):
     }
 
 
+def agent(run):
+    switch = read_jsonl(run / "switch.jsonl")
+    trainer = read_jsonl(run / "trainer" / "trainer.jsonl")
+    proxy = read_jsonl(run / "trainer" / "proxy.jsonl")
+    budget = read_jsonl(run / "budget.jsonl")
+    pid = trainer_pid(budget)
+    gpu = gpustat(run, datetime.date.fromtimestamp(switch[0]["wall"]))
+    restores = restore_events(run)
+    rounds = []
+    for begin, end in zip([e for e in switch if e["kind"] == "round_begin"],
+                          [e for e in switch if e["kind"] == "round_end"]):
+        t0, t1 = begin["wall"], end["wall"]
+        ttft = [
+            e["ttft_s"] for e in switch if e["kind"] == "request" and
+            e.get("strategy") == begin["strategy"] and t0 <= e["t0"] <= t1
+        ]
+        steps = [
+            e for e in trainer if e["kind"] == "step" and t0 <= e["wall"] <= t1
+        ]
+        rounds.append({
+            "strategy":
+                begin["strategy"],
+            "linger_s":
+                begin["linger_s"],
+            "tools_s":
+                begin["tools_s"],
+            "round_s":
+                end["s"],
+            "answered_s":
+                end["answered_s"],
+            "turns":
+                len(ttft),
+            "ttft_s":
+                ttft,
+            "ttft_median_s":
+                statistics.median(ttft),
+            "ttft_sum_s":
+                sum(ttft),
+            "restores":
+                sum(kind == "restore_begin" and t0 <= t <= t1
+                    for kind, t in restores),
+            "releases":
+                sum(e["kind"] == "llm_release" and t0 <= e["wall"] <= t1
+                    for e in proxy),
+            "steps":
+                len(steps),
+            "steps_per_s":
+                len(steps) / end["s"],
+            "dropped_steps":
+                sum(e["kind"] == "abort" and t0 <= e["wall"] <= t1
+                    for e in trainer),
+            "window": [t0, t1],
+            **window_stats(budget, pid, gpu, t0, t1),
+        })
+    return {
+        "rounds": rounds,
+        "run_budget": json.loads((run / "budget_summary.json").read_text()),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("runs", nargs="+")
@@ -208,8 +272,12 @@ def main():
     for name in args.runs:
         run = Path(name)
         kinds = {e["kind"] for e in read_jsonl(run / "switch.jsonl")}
-        out[run.name] = (tiers(run, args.skip)
-                         if "seg_begin" in kinds else signal(run))
+        if "seg_begin" in kinds:
+            out[run.name] = tiers(run, args.skip)
+        elif "round_begin" in kinds:
+            out[run.name] = agent(run)
+        else:
+            out[run.name] = signal(run)
         out[run.name]["tt_commit"] = (run /
                                       "tt_commit.txt").read_text().split()[0]
         print(run.name, json.dumps(out[run.name], indent=1))
