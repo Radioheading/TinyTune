@@ -43,6 +43,7 @@
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
 | 100 GEMMs;weight per output channel;activation per token;forward / backward 公式;LoRA sees bf16 x, dY | `tinytune/quant.py` 模块 docstring;`results/sq/base_linears.json`(100 项) | 格式定义 |
+| Memory: peak 13.7 GB (int8 arm C′) vs 35.4 GB (mflux bf16 A′), neither swaps | `speed_section.md` 1.1 节表(峰值 GB、swap 增量 MB);`results/s60_abccba.json` segments `peak_metal_gb` | 实测，每臂 2 段 |
 | SwiGLU and q/k norm + RoPE within 1 bf16 ulp of an fp32 reference;LayerNorm + modulation, gated residual | `speed_section.md` 第 3 节"数值";`results/fused_ops.json` tests 字段 | 单测 |
 | linear glue / proj unpack / LoRA reuses h: bit-identical | `speed_section.md` 第 3 节"数值"(#3 K2b 21:1x;`keep_lora_h.json` `first_loss_equal`) | — |
 | bf16 attention changes numerics, not lossless | `speed_section.md` 第 3 节"数值"、第 6 节 | — |

@@ -148,7 +148,8 @@
         [*LoRA*], [sees unquantized bf16 $x$ and $d Y$],
       )
       Symmetric, round-to-nearest-even. Base weights are frozen: no weight
-      gradient.
+      gradient. *Memory:* peak 13.7 GB for our int8 arm vs 35.4 GB for
+      mflux bf16 (both offloading the encoders, neither swaps).
     ])
     #v(0.18in)
     #panel([Method 2 · Fused non-GEMM kernels], [
@@ -164,7 +165,7 @@
         (1.00–1.01×) and is not used in training.]
     ])
     #v(0.18in)
-    #panel([Method 3 · Yielding the GPU to the LLM], [
+    #panel([Method 3 · Block-granular preemption for the LLM], [
       - *Block-granular yield (P2):* the trainer checks for a pending request
         after every transformer block, drops the base weights while
         yielded and reloads them on resume.
