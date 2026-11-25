@@ -64,7 +64,8 @@ class CountingGate:
     def __init__(self):
         self.checks = 0
 
-    def checkpoint(self):
+    def checkpoint(self, on_yield=None, on_resume=None):
+        del on_yield, on_resume
         self.checks += 1
 
 
@@ -143,3 +144,25 @@ def test_block_pause_waits_for_the_flag_and_keeps_the_output(tmp_path):
     assert len(yielder.pauses) == 1
     assert yielder.paused_s() >= 0.05
     assert mx.array_equal(result[0], expected).item()
+
+
+def test_yield_and_resume_hooks_run_around_the_pause(tmp_path):
+    """on_yield runs before the ack, on_resume after the flag clears."""
+    patched = model()
+    gate = YieldGate(tmp_path)
+    calls = []
+    DenoiseYield(patched,
+                 gate,
+                 "block",
+                 on_yield=lambda: calls.append(
+                     ("yield", gate.ack_path.exists())),
+                 on_resume=lambda: calls.append(
+                     ("resume", gate.flag_path.exists())))
+    gate.raise_flag()
+    worker = threading.Thread(target=lambda: mx.eval(
+        patched._predict(patched.transformer)(**inputs())))  # pylint: disable=protected-access
+    worker.start()
+    assert gate.wait_ack(5.0) is not None
+    gate.clear_flag()
+    worker.join(5.0)
+    assert calls == [("yield", False), ("resume", False)]

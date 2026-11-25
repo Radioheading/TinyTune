@@ -72,7 +72,10 @@ def generate(args):
         log_event(log, "step", at=wall, **current)
         current["step"] += 1
 
-    yielder = DenoiseYield(model, YieldGate(gen_dir), args.mode, on_step)
+    yielder = DenoiseYield(model,
+                           YieldGate(gen_dir),
+                           args.mode,
+                           on_step=on_step)
     (gen_dir / "GEN_READY").write_text(str(time.time()))
     for index in range(args.images):
         current.update(image=index, step=0)

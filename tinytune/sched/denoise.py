@@ -13,7 +13,10 @@ continues where it stopped once the flag clears.
   uncompiled and every block's output is evaluated before the check.
 
 ``DenoiseYield`` patches one ``Flux2Klein`` instance (mflux itself is not
-changed) and records when every step started and every pause.
+changed) and records when every step started and every pause. ``on_yield`` /
+``on_resume`` run around every pause (``YieldGate.checkpoint``), e.g. to drop
+the transformer weights while the LLM answers; only ``block`` mode should drop
+them, since the compiled predict of ``step`` mode may keep the old arrays.
 """
 import time
 
@@ -67,13 +70,22 @@ class YieldingBlock(nn.Module):
 class DenoiseYield:
     """Yield points and step / pause records for one ``Flux2Klein``."""
 
-    def __init__(self, model, gate, mode, on_step=None):
+    def __init__(self,
+                 model,
+                 gate,
+                 mode,
+                 *,
+                 on_step=None,
+                 on_yield=None,
+                 on_resume=None):
         assert mode in MODES, f"mode must be one of {MODES}, got {mode}"
         self.gate = gate
         self.mode = mode
         # Called with the wall time at which each denoising step starts, that
         # is, when the previous step's latents have been evaluated.
         self.on_step = on_step
+        self.on_yield = on_yield
+        self.on_resume = on_resume
         self.pauses = []
         predict = Flux2Klein._predict  # pylint: disable=protected-access
         if mode == "block":
@@ -104,7 +116,8 @@ class DenoiseYield:
 
     def checkpoint(self):
         """Stop here while the proxy's flag is up; keep the pause."""
-        record = self.gate.checkpoint()
+        record = self.gate.checkpoint(on_yield=self.on_yield,
+                                      on_resume=self.on_resume)
         if record is not None:
             self.pauses.append(record)
 
