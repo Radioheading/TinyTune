@@ -97,6 +97,12 @@ def _parse_args() -> argparse.Namespace:
         help="Leading steps excluded from the timed statistics.")
     parser.add_argument("--seed", type=int, help="Override the training seed.")
     parser.add_argument(
+        "--sigma-grid-steps",
+        type=int,
+        help="Steps of the scheduler grid the training sigmas are drawn from "
+        "(index uniform on it); default --steps. mflux shifts the Flux2 grid "
+        "by its step count, so 500 puts the median sigma at 0.18 (#16).")
+    parser.add_argument(
         "--loss-out",
         type=Path,
         help="Write per-step loss and seconds-since-start to this CSV.")
@@ -140,12 +146,13 @@ def _make_config(args: argparse.Namespace) -> tuple[dict, int]:
         raise ValueError(
             f"steps={args.steps} is not a multiple of {n_images} images")
     config["data"] = str(Path(args.data).resolve())
-    config["steps"] = args.steps
+    grid = args.sigma_grid_steps or args.steps
+    config["steps"] = grid
     if args.seed is not None:
         config["seed"] = args.seed
     config["training_loop"]["num_epochs"] = args.steps // n_images
     config["training_loop"]["timestep_low"] = 0
-    config["training_loop"]["timestep_high"] = args.steps
+    config["training_loop"]["timestep_high"] = grid
     config["checkpoint"]["output_path"] = str(args.run_root / args.tag)
     config["checkpoint"]["save_frequency"] = args.steps + 1
     # Monitoring would add validation forwards and preview generations to the
