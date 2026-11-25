@@ -6,7 +6,9 @@ final LoRA under ``--run-root``). The only change: when mflux enters
 ``TrainingTrainer.train`` (data encoded, LoRA injected), every linear in
 the double- and single-stream blocks becomes an ``Int8BaseLinear``; the
 LoRA branch, attention and elementwise ops stay stock unless ``--fused``
-switches on every elementwise fusion (``tinytune.lora.set_fusions``).
+switches on every elementwise fusion (``tinytune.lora.set_fusions``);
+``--bf16-attention`` (needs ``--fused``) runs the attention in bf16
+(``tinytune.lora.set_bf16_attention``, a numerics change; off by default).
 ``--smooth-calib`` / ``--smooth-alpha`` turn on SmoothQuant and
 ``--grad-rounding stochastic`` the SR dY of #10 (both off by default). The
 conversion time is printed; it falls before the first step, so it is in the
@@ -48,9 +50,11 @@ def _install_int8_base(args):
                                    kwargs["training_spec"].seed)
         count = lora.convert_base_linears(transformer, "int8", **variants)
         lora.set_fusions(transformer, args.fused)
+        lora.set_bf16_attention(transformer, args.bf16_attention)
         print(
             f"int8_baseline: {count} block linears converted in "
             f"{time.monotonic() - start:.1f} s, fusions {args.fused}, "
+            f"bf16 attention {args.bf16_attention}, "
             f"smooth {args.smooth_calib} alpha {args.smooth_alpha}, "
             f"dY rounding {args.grad_rounding}",
             flush=True)
@@ -74,6 +78,9 @@ if __name__ == "__main__":
     parser.add_argument("--fused",
                         action="store_true",
                         help="Turn on every elementwise fusion.")
+    parser.add_argument("--bf16-attention",
+                        action="store_true",
+                        help="Run the attention in bf16 (needs --fused).")
     parser.add_argument("--smooth-calib",
                         help="SmoothQuant: h200 calib_*.safetensors (#10).")
     parser.add_argument("--smooth-alpha", type=float, default=0.5)
@@ -83,6 +90,7 @@ if __name__ == "__main__":
                         help="dY rounding; stochastic seeds from the "
                         "training seed, step and layer (quant.sr_seed).")
     own, rest = parser.parse_known_args()
+    assert own.fused or not own.bf16_attention, "--bf16-attention needs --fused"
     sys.argv[1:] = rest
     _install_int8_base(own)
     mflux_baseline.main()
