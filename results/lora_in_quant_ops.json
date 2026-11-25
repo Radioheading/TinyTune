@@ -1,0 +1,331 @@
+{
+ "what": "LoRA x@A / dY@B^T in the quantize pass vs separate, single ops, 60-layer set (#3). Stop-loss: saved < 10 ms/step.",
+ "commit": "80194cb",
+ "queue_items": [
+  "08_K3_lq_ops_a",
+  "08_K3_lq_ops_b"
+ ],
+ "gpu_mhz": 1500,
+ "runs": {
+  "a": {
+   "rows": [
+    {
+     "linear": "double.qkv.img",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.0942,
+     "count": 15,
+     "ms_per_step": 1.414,
+     "gbps": 133.5
+    },
+    {
+     "linear": "double.qkv.img",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.0488,
+     "count": 15,
+     "ms_per_step": 0.733,
+     "gbps": 257.6
+    },
+    {
+     "linear": "double.qkv.img",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.0814,
+     "count": 15,
+     "ms_per_step": 1.221,
+     "gbps": 154.6
+    },
+    {
+     "linear": "double.qkv.img",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.0619,
+     "count": 15,
+     "ms_per_step": 0.928,
+     "gbps": 203.4
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.0367,
+     "count": 5,
+     "ms_per_step": 0.184,
+     "gbps": 171.2
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.0442,
+     "count": 5,
+     "ms_per_step": 0.221,
+     "gbps": 142.4
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.0359,
+     "count": 5,
+     "ms_per_step": 0.179,
+     "gbps": 175.5
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.0463,
+     "count": 5,
+     "ms_per_step": 0.231,
+     "gbps": 136.0
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.0773,
+     "count": 20,
+     "ms_per_step": 1.547,
+     "gbps": 244.0
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.058,
+     "count": 20,
+     "ms_per_step": 1.161,
+     "gbps": 325.2
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.6797,
+     "count": 20,
+     "ms_per_step": 13.593,
+     "gbps": 249.9
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.7221,
+     "count": 20,
+     "ms_per_step": 14.443,
+     "gbps": 235.2
+    },
+    {
+     "linear": "single.out",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.4013,
+     "count": 20,
+     "ms_per_step": 8.025,
+     "gbps": 188.1
+    },
+    {
+     "linear": "single.out",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.2206,
+     "count": 20,
+     "ms_per_step": 4.413,
+     "gbps": 342.2
+    },
+    {
+     "linear": "single.out",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.0646,
+     "count": 20,
+     "ms_per_step": 1.293,
+     "gbps": 292.0
+    },
+    {
+     "linear": "single.out",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.0809,
+     "count": 20,
+     "ms_per_step": 1.618,
+     "gbps": 233.3
+    }
+   ],
+   "totals_ms_per_step": {
+    "fwd.sep": 11.17,
+    "fwd.fused": 6.528,
+    "bwd.sep": 16.286,
+    "bwd.fused": 17.22
+   },
+   "saved_ms_per_step": 3.708,
+   "max_regs": 48,
+   "window": [
+    1795599200.3430269,
+    1795599200.786633
+   ]
+  },
+  "b": {
+   "rows": [
+    {
+     "linear": "double.qkv.img",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.0864,
+     "count": 15,
+     "ms_per_step": 1.297,
+     "gbps": 145.6
+    },
+    {
+     "linear": "double.qkv.img",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.0513,
+     "count": 15,
+     "ms_per_step": 0.769,
+     "gbps": 245.4
+    },
+    {
+     "linear": "double.qkv.img",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.0805,
+     "count": 15,
+     "ms_per_step": 1.207,
+     "gbps": 156.3
+    },
+    {
+     "linear": "double.qkv.img",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.0561,
+     "count": 15,
+     "ms_per_step": 0.842,
+     "gbps": 224.2
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.0373,
+     "count": 5,
+     "ms_per_step": 0.186,
+     "gbps": 168.8
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.0398,
+     "count": 5,
+     "ms_per_step": 0.199,
+     "gbps": 158.2
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.0341,
+     "count": 5,
+     "ms_per_step": 0.17,
+     "gbps": 184.7
+    },
+    {
+     "linear": "double.out.img",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.0462,
+     "count": 5,
+     "ms_per_step": 0.231,
+     "gbps": 136.3
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.0725,
+     "count": 20,
+     "ms_per_step": 1.451,
+     "gbps": 260.2
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.0608,
+     "count": 20,
+     "ms_per_step": 1.217,
+     "gbps": 310.2
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.7012,
+     "count": 20,
+     "ms_per_step": 14.024,
+     "gbps": 242.3
+    },
+    {
+     "linear": "single.qkv_mlp",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.714,
+     "count": 20,
+     "ms_per_step": 14.28,
+     "gbps": 237.9
+    },
+    {
+     "linear": "single.out",
+     "dir": "fwd",
+     "arm": "sep",
+     "ms": 0.4128,
+     "count": 20,
+     "ms_per_step": 8.255,
+     "gbps": 182.9
+    },
+    {
+     "linear": "single.out",
+     "dir": "fwd",
+     "arm": "fused",
+     "ms": 0.2654,
+     "count": 20,
+     "ms_per_step": 5.308,
+     "gbps": 284.4
+    },
+    {
+     "linear": "single.out",
+     "dir": "bwd",
+     "arm": "sep",
+     "ms": 0.065,
+     "count": 20,
+     "ms_per_step": 1.301,
+     "gbps": 290.2
+    },
+    {
+     "linear": "single.out",
+     "dir": "bwd",
+     "arm": "fused",
+     "ms": 0.0665,
+     "count": 20,
+     "ms_per_step": 1.33,
+     "gbps": 283.9
+    }
+   ],
+   "totals_ms_per_step": {
+    "fwd.sep": 11.189,
+    "fwd.fused": 7.493,
+    "bwd.sep": 16.702,
+    "bwd.fused": 16.683
+   },
+   "saved_ms_per_step": 3.715,
+   "max_regs": 0,
+   "window": [
+    1795599261.057276,
+    1795599261.509124
+   ]
+  }
+ }
+}
