@@ -31,6 +31,12 @@ one CFG denoising step from the same latents for each arm and reports
 O - A and Q - A (max abs, max abs / max |A|, RMS / RMS of A), then saves
 one image per arm with the same prompt and seed.
 
+``--reference IMAGE`` switches every arm to klein-base-4B edit mode
+(``Flux2KleinEdit``: the reference is VAE-encoded at its own size, at most
+1024^2 and cut to multiples of 16, and its tokens are concatenated to the
+image tokens at every step; klein-base has no reference KV cache). The
+scheduler is always passed explicitly (``--scheduler``).
+
 Example: python benchmark/bench_infer.py --pattern AQOOQA --out infer.json
 """
 import argparse
@@ -46,6 +52,7 @@ from mflux.models.common.config.config import Config
 from mflux.models.common.config.model_config import ModelConfig
 from mflux.models.flux2.latent_creator.flux2_latent_creator import (
     Flux2LatentCreator,)
+from mflux.models.flux2.variants.edit.flux2_klein_edit import Flux2KleinEdit
 from mflux.models.flux2.variants.txt2img.flux2_klein import Flux2Klein
 
 from tinytune import lora
@@ -107,9 +114,9 @@ class Arms:
 
     def __init__(self, need_q, args):
         config = ModelConfig.flux2_klein_base_4b()
-        self.bf16 = Flux2Klein(model_config=config)
-        self.q8 = Flux2Klein(model_config=config,
-                             quantize=8) if need_q else None
+        cls = Flux2KleinEdit if args.reference else Flux2Klein
+        self.bf16 = cls(model_config=config)
+        self.q8 = cls(model_config=config, quantize=8) if need_q else None
         transformer = self.bf16.transformer
         p_kwargs = (p_arm_kwargs(transformer, args)
                     if "P" in args.pattern else None)
@@ -137,13 +144,17 @@ class Arms:
         return self.bf16
 
 
-def _generate(model, args, seed):
+def _generate(model, args, seed, prompt=None):
+    """One image; edit mode when ``--reference`` is set."""
+    extra = {"image_paths": [args.reference]} if args.reference else {}
     return model.generate_image(seed=seed,
-                                prompt=args.prompt,
+                                prompt=prompt or args.prompt,
                                 num_inference_steps=args.steps,
                                 height=args.size,
                                 width=args.size,
-                                guidance=args.guidance)
+                                guidance=args.guidance,
+                                scheduler=args.scheduler,
+                                **extra)
 
 
 def _timed_image(model, clock, args, seed):
@@ -295,12 +306,7 @@ def gallery(arms, args, out_dir):
         for i in range(first, first + count):
             prompt = prompts[i]
             for seed in args.gallery_seeds:
-                image = model.generate_image(seed=seed,
-                                             prompt=prompt,
-                                             num_inference_steps=args.steps,
-                                             height=args.size,
-                                             width=args.size,
-                                             guidance=args.guidance)
+                image = _generate(model, args, seed, prompt)
                 name = (f"{ARM_DIRS[arm]}/p{i:02d}_s{seed}.png"
                         if args.arm_dirs else f"{arm}_p{i:02d}_s{seed}.png")
                 (out_dir / name).parent.mkdir(parents=True, exist_ok=True)
@@ -348,8 +354,11 @@ def main():
     parser.add_argument("--p-smooth-calib",
                         help="SmoothQuant calibration of P (safetensors)")
     parser.add_argument("--p-smooth-alpha", type=float, default=0.5)
+    parser.add_argument("--reference", help="edit mode: the reference image")
+    parser.add_argument("--scheduler", default="flow_match_euler_discrete")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    assert not (args.check and args.reference), "--check is text-to-image"
     assert set(args.pattern) <= set("AQOP"), args.pattern
     assert args.gallery or "A" in args.pattern, "timing needs the A arm"
     arms = Arms("Q" in args.pattern, args)
@@ -363,6 +372,8 @@ def main():
         "steps": args.steps,
         "guidance": args.guidance,
         "prompt": args.prompt,
+        "reference": args.reference,
+        "scheduler": args.scheduler,
         "converted_linears": arms.converted,
         "p_keep": args.p_keep,
         "p_smooth_calib": args.p_smooth_calib,
