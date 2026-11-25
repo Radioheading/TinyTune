@@ -39,6 +39,10 @@ one image per arm with the same prompt and seed.
 image tokens at every step; klein-base has no reference KV cache). The
 scheduler is always passed explicitly (``--scheduler``).
 
+``--model distilled`` loads the 4-step distilled FLUX.2-klein-4B instead of
+klein-base-4B (same architecture; run it with ``--steps 4 --guidance 1``,
+where mflux skips CFG).
+
 Example: python benchmark/bench_infer.py --pattern AQOOQA --out infer.json
 """
 import argparse
@@ -59,6 +63,12 @@ from mflux.models.flux2.variants.txt2img.flux2_klein import Flux2Klein
 
 from tinytune import lora
 from tinytune import smooth
+
+# mflux configs of ``--model``.
+MODELS = {
+    "base": ModelConfig.flux2_klein_base_4b,
+    "distilled": ModelConfig.flux2_klein_4b,
+}
 
 # Directory names of the arms in ``benchmark/infer_quality.py`` (#18).
 ARM_DIRS = {"A": "bf16", "Q": "w8", "O": "w8a8", "P": "w8a8_p"}
@@ -130,7 +140,7 @@ class Arms:
     """The two model instances and the A / O switch."""
 
     def __init__(self, need_q, args):
-        config = ModelConfig.flux2_klein_base_4b()
+        config = MODELS[args.model]()
         cls = Flux2KleinEdit if args.reference else Flux2Klein
         self.bf16 = cls(model_config=config)
         self.q8 = cls(model_config=config, quantize=8) if need_q else None
@@ -354,6 +364,7 @@ def gallery(arms, args, out_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", choices=sorted(MODELS), default="base")
     parser.add_argument("--pattern", default="AQOOQA")
     parser.add_argument("--size", type=int, default=512)
     parser.add_argument("--steps", type=int, default=28)
@@ -405,6 +416,7 @@ def main():
                             text=True,
                             check=True).stdout.strip()
     result = {
+        "model": args.model,
         "pattern": args.pattern,
         "size": args.size,
         "steps": args.steps,
