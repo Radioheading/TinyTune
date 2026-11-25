@@ -472,7 +472,7 @@ def main():
     args = parser.parse_args()
     assert not (args.check and args.reference), "--check is text-to-image"
     assert set(args.pattern) <= set("AQOP"), args.pattern
-    assert args.gallery or "A" in args.pattern, "timing needs the A arm"
+    assert not args.check or "A" in args.pattern, "--check compares with A"
     arms = Arms("Q" in args.pattern, args)
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
                             capture_output=True,
