@@ -6,7 +6,9 @@ prompt). All seeds of a prompt run as one batch; each image still draws its
 latents from its own seeded generator. The base
 transformer runs in bf16 or with W8A8 base linears (the forward numerics of
 ``emulation/int8_linear.py``; the LoRA branch stays bf16); ``w8a8_keep`` keeps
-the layers of ``int8_linear.KEEP_BF16`` in bf16.
+the layers of ``int8_linear.KEEP_BF16`` in bf16, and ``w8`` quantizes only the
+weights (8-bit affine, group 64, bf16 activations; an approximation of mflux
+``--quantize 8``, see ``int8_linear.WeightOnlyLinear``).
 """
 import argparse
 import os
@@ -51,7 +53,7 @@ def load_pipeline(model, lora, base):
         pipe.load_lora_weights(lora)
     if base != "bf16":
         # Inference has no backward, so only the W8A8 part of the arm acts.
-        int8_linear.patch_arm(pipe.transformer, int8_linear.BASES[base])
+        int8_linear.patch_base(pipe.transformer, base)
     return pipe
 
 

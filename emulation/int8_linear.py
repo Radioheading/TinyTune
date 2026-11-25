@@ -29,8 +29,13 @@ KEEP_BF16 = {
                     "transformer_blocks.*.ff_context.linear_out",
                     "single_transformer_blocks.*.attn.to_out"),
 }
-# Quantized inference bases and the arm whose forward each one runs.
-BASES = {"w8a8": "w8a8g8", "w8a8_keep": "w8a8g8_keep"}
+# Quantized inference bases and the arm whose forward each one runs;
+# ``WEIGHT_ONLY`` marks the weight-only base (``WeightOnlyLinear``).
+WEIGHT_ONLY = "weight_only"
+BASES = {"w8a8": "w8a8g8", "w8a8_keep": "w8a8g8_keep", "w8": WEIGHT_ONLY}
+# mlx ``nn.quantize`` defaults, which mflux ``--quantize 8`` uses.
+W8_GROUP = 64
+W8_BITS = 8
 
 
 def quantize_rows(x, rounding="nearest"):
@@ -134,8 +139,69 @@ class Int8Linear(nn.Module):
                 f"smooth={self.s_in is not None}")
 
 
+def quantize_affine(w, group=W8_GROUP, bits=W8_BITS):
+    """Dequantized weight of mlx's affine group quantization (``mx.quantize``).
+
+    Each group of ``group`` consecutive input channels gets a scale and a
+    bias stored in ``w``'s dtype, chosen so that the end of the range with the
+    larger magnitude is hit exactly; codes are ``round((w - bias) / scale)``
+    clipped to ``[0, 2^bits - 1]``. Returns ``scale * q + bias`` in ``w``'s
+    dtype.
+    """
+    n_out, n_in = w.shape
+    assert n_in % group == 0, (w.shape, group)
+    n_bins = 2**bits - 1
+    wg = w.float().reshape(n_out, n_in // group, group)
+    w_max = wg.amax(dim=-1, keepdim=True)
+    w_min = wg.amin(dim=-1, keepdim=True)
+    mask = w_min.abs() > w_max.abs()
+    scale = ((w_max - w_min) / n_bins).clamp_min(1e-7)
+    scale = torch.where(mask, scale, -scale)
+    edge = torch.where(mask, w_min, w_max)
+    q0 = torch.round(edge / scale)
+    scale = torch.where(q0 != 0, edge / q0, scale)
+    bias = torch.where(q0 == 0, torch.zeros_like(edge), edge)
+    scale, bias = scale.to(w.dtype).float(), bias.to(w.dtype).float()
+    q = torch.round((wg - bias) / scale).clamp(0, n_bins)
+    return (scale * q + bias).reshape(n_out, n_in).to(w.dtype)
+
+
+class WeightOnlyLinear(nn.Module):
+    """Frozen linear with an 8-bit weight and bf16 activations (inference).
+
+    An approximation of mflux ``--quantize 8`` (mlx ``QuantizedLinear``,
+    affine, group 64): the weight is quantized as ``quantize_affine`` and
+    kept dequantized in its dtype; the matmul is the plain bf16 ``F.linear``.
+    Differences from mflux: mlx dequantizes inside ``quantized_matmul`` with
+    its own accumulation order; mflux also quantizes linears outside the
+    transformer blocks (embedders, ``proj_out``, the text encoder), here only
+    the base linears of the blocks are replaced; the rounding formula follows
+    mlx's ``affine`` mode but was not compared bit for bit with Metal.
+    """
+
+    def __init__(self, linear):
+        super().__init__()
+        self.in_features = linear.in_features
+        self.out_features = linear.out_features
+        self.register_buffer("weight", quantize_affine(linear.weight.detach()))
+        self.bias = linear.bias
+        if self.bias is not None:
+            self.bias.requires_grad_(False)
+
+    def forward(self, x):
+        return nn.functional.linear(x, self.weight, self.bias)
+
+    def extra_repr(self):
+        return (f"in_features={self.in_features}, "
+                f"out_features={self.out_features}, "
+                f"group={W8_GROUP}, bits={W8_BITS}")
+
+
 def patch_linears(module, config, scales=None, prefix="", keep=()):
     """Replace every ``nn.Linear`` under ``module`` except LoRA layers.
+
+    ``config`` is a ``QuantConfig`` (``Int8Linear``) or ``WEIGHT_ONLY``
+    (``WeightOnlyLinear``, no ``scales``).
 
     ``scales`` maps ``prefix + name`` (without peft's ``.base_layer``) to a
     SmoothQuant vector; every replaced layer must have one if it is given.
@@ -153,8 +219,9 @@ def patch_linears(module, config, scales=None, prefix="", keep=()):
         if scales is not None:
             in_scale = scales[key]
         parent_name, _, attr = name.rpartition(".")
-        setattr(module.get_submodule(parent_name), attr,
-                Int8Linear(linear, config, in_scale))
+        new = (WeightOnlyLinear(linear) if config == WEIGHT_ONLY else
+               Int8Linear(linear, config, in_scale))
+        setattr(module.get_submodule(parent_name), attr, new)
     return len(targets)
 
 
@@ -180,3 +247,11 @@ def patch_arm(transformer, arm, scales=None):
     """Quantize the base linears as the training arm ``arm`` (``CONFIGS``)."""
     return patch_base_linears(transformer, CONFIGS[arm], scales,
                               KEEP_BF16.get(arm, ()))
+
+
+def patch_base(transformer, base):
+    """Quantize the base linears for the inference base ``base`` (``BASES``)."""
+    arm = BASES[base]
+    if arm == WEIGHT_ONLY:
+        return patch_base_linears(transformer, WEIGHT_ONLY)
+    return patch_arm(transformer, arm)

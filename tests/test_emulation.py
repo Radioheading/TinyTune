@@ -293,3 +293,48 @@ def test_klein_block_error():
         print(f"klein {name} block: out rel err {out_err}, "
               f"dX rel err {dx_err}")
         assert max(out_err + list(dx_err.values())) < 0.25
+
+
+def test_quantize_affine_error_and_edges():
+    """8-bit affine group-64 weights: error within half a step, the larger
+    magnitude end of each group exact, a grid on the codes reproduced."""
+    w = torch.randn(48, 256, device="cuda", dtype=torch.bfloat16)
+    w[3, 64:128] = 0  # all-zero group
+    w[5, 7] = 40.0  # outlier
+    dq = int8_linear.quantize_affine(w)
+    assert dq.dtype == w.dtype and dq.shape == w.shape
+    wg = w.float().reshape(48, 4, 64)
+    dg = dq.float().reshape(48, 4, 64)
+    step = (wg.amax(-1) - wg.amin(-1)) / 255
+    # Half a step, the bf16 rounding of the scale times up to 255 codes
+    # (<= step / 2), and the bf16 rounding of scale * q + bias.
+    bound = step + wg.abs().amax(-1) * 2.0**-8
+    assert bool(((wg - dg).abs().amax(-1) <= bound).all())
+    assert not dg[3, 1].any()
+    big = wg.abs().argmax(-1, keepdim=True)
+    assert torch.equal(wg.gather(-1, big), dg.gather(-1, big))
+    # Values on the code grid (step 1/8, both ends present) come back
+    # unchanged.
+    codes = torch.cat([torch.tensor([0, 255]), torch.randperm(254)[:62] + 1])
+    grid = (codes.cuda() - 255).float() / 8
+    exact = grid.repeat(2, 1).to(torch.bfloat16)
+    assert torch.equal(int8_linear.quantize_affine(exact), exact)
+
+
+def test_weight_only_base():
+    """``w8`` replaces all 18 toy linears with bf16-activation layers whose
+    output is ``F.linear`` with the dequantized weight."""
+    base = _toy_transformer()
+    w8 = copy.deepcopy(base)
+    assert int8_linear.patch_base(w8, "w8") == 18
+    x = torch.randn(32, 64, device="cuda", dtype=torch.bfloat16)
+    for name, m in base.named_modules():
+        if type(m) is not torch.nn.Linear:  # pylint: disable=unidiomatic-typecheck
+            continue
+        got = w8.get_submodule(name)
+        assert isinstance(got, int8_linear.WeightOnlyLinear), name
+        ref = torch.nn.functional.linear(
+            x, int8_linear.quantize_affine(m.weight.detach()), m.bias)
+        assert torch.equal(got(x), ref), name
+        diff = (got(x) - m(x)).float().norm() / m(x).float().norm()
+        assert diff < 0.01, (name, diff)
