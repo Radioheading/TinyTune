@@ -19,8 +19,9 @@ recording can be cut per phase.
 
 ``--gallery`` saves every prompt x seed for each arm
 (``benchmark/score_infer_clip.py`` scores them). ``--check`` instead runs
-one CFG denoising step from the same latents for each arm and reports O - A and Q - A (max abs, max abs / max |A|, RMS / RMS
-of A), then saves one image per arm with the same prompt and seed.
+one CFG denoising step from the same latents for each arm and reports
+O - A and Q - A (max abs, max abs / max |A|, RMS / RMS of A), then saves
+one image per arm with the same prompt and seed.
 
 Example: python benchmark/bench_infer.py --pattern AQOOQA --out infer.json
 """
