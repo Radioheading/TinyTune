@@ -18,6 +18,8 @@ fused path (``tinytune.ops.fused``): ``"swiglu"`` fuses the ``to_out``
 input, ``"swiglu_norm_rope"`` also the q / k RMSNorm + RoPE.
 ``set_fused_double_blocks`` fuses the double-stream blocks' image and text
 q / k RMSNorm + RoPE and their feed-forward SwiGLUs.
+``set_fused_norm_mod`` fuses every block's LayerNorm + modulation and gated
+residual adds. ``set_fusions`` switches all of the above at once.
 """
 import mlx.core as mx
 from mlx import nn
@@ -29,6 +31,10 @@ from mflux.models.flux2.model.flux2_transformer.attention import Flux2Attention
 from mflux.models.flux2.model.flux2_transformer.feed_forward import Flux2SwiGLU
 from mflux.models.flux2.model.flux2_transformer.parallel_self_attention import (
     Flux2ParallelSelfAttention)
+from mflux.models.flux2.model.flux2_transformer.single_transformer_block import (
+    Flux2SingleTransformerBlock)
+from mflux.models.flux2.model.flux2_transformer.transformer_block import (
+    Flux2TransformerBlock)
 
 from tinytune.ops import fused
 from tinytune.ops import int8_gemm
@@ -300,3 +306,94 @@ def set_fused_double_blocks(transformer, enabled):
         for ff in (block.ff, block.ff_context):
             assert isinstance(ff.act, Flux2SwiGLU)
             ff.act.__class__ = act_cls
+
+
+class FusedNormModSingleBlock(Flux2SingleTransformerBlock):
+    """Single-stream block with ``ln_modulate`` and ``gated_residual``."""
+
+    def __call__(  # pylint: disable=too-many-positional-arguments
+            self,
+            hidden_states,
+            temb_mod_params,
+            image_rotary_emb,
+            kv_cache=None,
+            kv_cache_layer_idx=None):
+        shift, scale, gate = temb_mod_params
+        attn_output = self.attn(fused.ln_modulate(hidden_states,
+                                                  shift,
+                                                  scale,
+                                                  eps=self.norm.eps),
+                                image_rotary_emb,
+                                kv_cache=kv_cache,
+                                kv_cache_layer_idx=kv_cache_layer_idx)
+        return fused.gated_residual(hidden_states, gate, attn_output)
+
+
+class FusedNormModDoubleBlock(Flux2TransformerBlock):
+    """Double-stream block with ``ln_modulate`` and ``gated_residual``."""
+
+    def __call__(  # pylint: disable=too-many-positional-arguments
+            self,
+            hidden_states,
+            encoder_hidden_states,
+            temb_mod_params_img,
+            temb_mod_params_txt,
+            image_rotary_emb,
+            kv_cache=None,
+            kv_cache_layer_idx=None):
+        (shift, scale, gate), (shift_ff, scale_ff,
+                               gate_ff) = temb_mod_params_img
+        ((c_shift, c_scale, c_gate), (c_shift_ff, c_scale_ff,
+                                      c_gate_ff)) = temb_mod_params_txt
+        attn_output, encoder_attn_output = self.attn(
+            hidden_states=fused.ln_modulate(hidden_states,
+                                            shift,
+                                            scale,
+                                            eps=self.norm1.eps),
+            encoder_hidden_states=fused.ln_modulate(encoder_hidden_states,
+                                                    c_shift,
+                                                    c_scale,
+                                                    eps=self.norm1_context.eps),
+            image_rotary_emb=image_rotary_emb,
+            kv_cache=kv_cache,
+            kv_cache_layer_idx=kv_cache_layer_idx)
+        hidden_states = fused.gated_residual(hidden_states, gate, attn_output)
+        encoder_hidden_states = fused.gated_residual(encoder_hidden_states,
+                                                     c_gate,
+                                                     encoder_attn_output)
+        hidden_states = fused.gated_residual(
+            hidden_states, gate_ff,
+            self.ff(
+                fused.ln_modulate(hidden_states,
+                                  shift_ff,
+                                  scale_ff,
+                                  eps=self.norm2.eps)))
+        encoder_hidden_states = fused.gated_residual(
+            encoder_hidden_states, c_gate_ff,
+            self.ff_context(
+                fused.ln_modulate(encoder_hidden_states,
+                                  c_shift_ff,
+                                  c_scale_ff,
+                                  eps=self.norm2_context.eps)))
+        return encoder_hidden_states, hidden_states
+
+
+def set_fused_norm_mod(transformer, enabled):
+    """Switch every block's LayerNorm + modulation and gated residuals."""
+    for blocks, stock, fused_cls in (
+        (transformer.transformer_blocks, Flux2TransformerBlock,
+         FusedNormModDoubleBlock),
+        (transformer.single_transformer_blocks, Flux2SingleTransformerBlock,
+         FusedNormModSingleBlock),
+    ):
+        for block in blocks:
+            assert isinstance(block, stock)
+            block.__class__ = fused_cls if enabled else stock
+
+
+def set_fusions(transformer, enabled):
+    """All elementwise fusions on (``enabled``) or all stock."""
+    set_fused_single_attention(transformer,
+                               "swiglu_norm_rope" if enabled else None)
+    set_fused_double_blocks(transformer, enabled)
+    set_fused_norm_mod(transformer, enabled)

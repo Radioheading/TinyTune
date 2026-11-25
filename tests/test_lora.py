@@ -151,6 +151,46 @@ def test_fused_double_blocks_match_stock():
         assert np.abs(got - ref).max() <= 1e-4 * np.abs(ref).max()
 
 
+def test_fused_norm_mod_blocks_match_stock():
+    """Fused LayerNorm + modulation and gated residuals match stock blocks.
+
+    With fp32 residuals and modulation stock rounds nothing in between, so
+    the bound is fp32-level, as in ``test_fused_double_blocks_match_stock``.
+    """
+    mx.random.seed(6)
+    double = lora.Flux2TransformerBlock(dim=64,
+                                        num_attention_heads=2,
+                                        attention_head_dim=32)
+    single = lora.Flux2SingleTransformerBlock(dim=64,
+                                              num_attention_heads=2,
+                                              attention_head_dim=32)
+    img, txt = mx.random.normal((1, 24, 64)), mx.random.normal((1, 8, 64))
+    cots = [mx.random.normal((1, 8, 64)), mx.random.normal((1, 24, 64))]
+    rope = _rope_tables(32, 16)
+
+    def mods(n):
+        return tuple(0.3 * mx.random.normal((1, 1, 64)) for _ in range(n))
+
+    mod_img, mod_txt, mod_single = (mods(3), mods(3)), (mods(3),
+                                                        mods(3)), mods(3)
+
+    def run():
+        outs, grads = mx.vjp(
+            lambda img, txt: double(img, txt, mod_img, mod_txt, rope) +
+            (single(mx.concatenate([txt, img], axis=1), mod_single, rope),),
+            [img, txt], cots + [mx.concatenate(cots, axis=1)])
+        return [np.array(a) for a in list(outs) + list(grads)]
+
+    refs = run()
+    model = nn.Module()
+    model.transformer_blocks = [double]
+    model.single_transformer_blocks = [single]
+    lora.set_fused_norm_mod(model, True)
+    assert isinstance(single, lora.FusedNormModSingleBlock)
+    for got, ref in zip(run(), refs):
+        assert np.abs(got - ref).max() <= 1e-4 * np.abs(ref).max()
+
+
 def _rope_tables(seq, half_dim):
     angles = mx.random.uniform(0, 6.28, (seq, half_dim))
     return mx.cos(angles), mx.sin(angles)
