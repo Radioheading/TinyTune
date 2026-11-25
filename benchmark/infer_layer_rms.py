@@ -10,6 +10,10 @@ transformer blocks, gives RMS(y_q - y_bf16) / RMS(y_bf16):
   against the same layer in the bf16 transformer, so errors of earlier layers
   are included (where the two paths drift apart).
 
+``tail`` gives the cumulative error and the bf16 RMS at the ``norm_out``
+input (image tokens after the last block), the ``norm_out`` output and the
+``proj_out`` output (= transformer output); neither module is quantized.
+
 Layer names are diffusers names with the mflux name next to them. Only the
 100 base linears of ``transformer_blocks`` / ``single_transformer_blocks`` are
 quantized. Writes one JSON.
@@ -97,6 +101,34 @@ def layer_io(transformer, kwargs, names, keep_input):
     return io
 
 
+def tail_io(transformer, kwargs):
+    """The three tail points of one forward: ``norm_out`` input (image
+    tokens after the last block), ``norm_out`` output, ``proj_out`` output."""
+    io = {}
+
+    def norm_hook(module, inputs, output):  # pylint: disable=unused-argument
+        io["norm_out_in"] = inputs[0].detach()
+        io["norm_out_out"] = output.detach()
+
+    def proj_hook(module, inputs, output):  # pylint: disable=unused-argument
+        io["proj_out_out"] = output.detach()
+
+    handles = [
+        transformer.norm_out.register_forward_hook(norm_hook),
+        transformer.proj_out.register_forward_hook(proj_hook)
+    ]
+    with torch.no_grad():
+        transformer(**kwargs)
+    for h in handles:
+        h.remove()
+    return io
+
+
+def rms(x):
+    """RMS of a tensor in fp32."""
+    return x.float().pow(2).mean().sqrt().item()
+
+
 def quantized_layer(linear, base):
     """One base linear as the inference base ``base`` would replace it."""
     arm = int8_linear.BASES[base]
@@ -115,6 +147,8 @@ def main():
     bf16 = pipe.transformer
     linears = base_linears(bf16)
     ref = layer_io(bf16, kwargs, linears, keep_input=True)
+    ref_tail = tail_io(bf16, kwargs)
+    tail = {k: {"ref_rms": rms(v)} for k, v in ref_tail.items()}
     rows = {
         name: {
             "mflux": mflux_lora.to_mflux_path(name),
@@ -134,12 +168,15 @@ def main():
         for name in linears:
             rows[name][f"{base}_cumulative"] = rms_ratio(
                 got[name][1], ref[name][1])
+        for k, v in tail_io(transformer, kwargs).items():
+            tail[k][f"{base}_cumulative"] = rms_ratio(v, ref_tail[k])
         del transformer
         torch.cuda.empty_cache()
     result = {
         "args": vars(args),
         "quantized": "the 100 base linears of the transformer blocks only",
         "min_amax": quant.MIN_AMAX,
+        "tail": tail,
         "layers": rows,
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)

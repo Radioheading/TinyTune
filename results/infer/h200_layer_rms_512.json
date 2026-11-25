@@ -11,6 +11,23 @@
  },
  "quantized": "the 100 base linears of the transformer blocks only",
  "min_amax": 1e-30,
+ "tail": {
+  "norm_out_in": {
+   "ref_rms": 149.17422485351562,
+   "w8a8_cumulative": 0.03649662062525749,
+   "w8_cumulative": 0.008531770668923855
+  },
+  "norm_out_out": {
+   "ref_rms": 0.3556419610977173,
+   "w8a8_cumulative": 0.04286464676260948,
+   "w8_cumulative": 0.010618988424539566
+  },
+  "proj_out_out": {
+   "ref_rms": 1.0505621433258057,
+   "w8a8_cumulative": 0.02088135853409767,
+   "w8_cumulative": 0.005825347267091274
+  }
+ },
  "layers": {
   "transformer_blocks.0.attn.to_q": {
    "mflux": "transformer_blocks.0.attn.to_q",
