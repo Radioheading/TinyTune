@@ -12,9 +12,9 @@ reads the single-stream projection in place
 ``--no-unpack-proj`` keeps the unpacked path off, as in the 346e117 headline
 arm; ``--fused`` also keeps ``h = x @ A`` of each LoRA linear from the
 forward for the backward (``tinytune.lora.set_keep_lora_h``, bit-identical),
-off with ``--no-keep-lora-h``; ``--bf16-attention`` (needs ``--fused``)
-runs the attention in bf16 (``tinytune.lora.set_bf16_attention``, a
-numerics change; off by default);
+off with ``--no-keep-lora-h``; ``--bf16-attention`` runs the attention in
+bf16 (``tinytune.lora.set_bf16_attention``, a numerics change; off by
+default), with or without ``--fused``;
 ``--lora-epilogue`` (needs ``--fused``) runs the LoRA rank-16 products in
 the int8 GEMM epilogues (``tinytune.lora.set_lora_epilogue``; off by
 default).
@@ -109,7 +109,7 @@ if __name__ == "__main__":
                         "(needs --fused).")
     parser.add_argument("--bf16-attention",
                         action="store_true",
-                        help="Run the attention in bf16 (needs --fused).")
+                        help="Run the attention in bf16.")
     parser.add_argument("--smooth-calib",
                         help="SmoothQuant: h200 calib_*.safetensors (#10).")
     parser.add_argument("--smooth-alpha", type=float, default=0.5)
@@ -119,10 +119,19 @@ if __name__ == "__main__":
                         help="dY rounding; stochastic seeds from the "
                         "training seed, step and layer (quant.sr_seed).")
     own, rest = parser.parse_known_args()
-    assert own.fused or not own.bf16_attention, "--bf16-attention needs --fused"
     assert own.fused or not own.lora_epilogue, "--lora-epilogue needs --fused"
     assert own.fused or not own.no_unpack_proj, "--no-unpack-proj needs --fused"
     assert own.fused or not own.no_keep_lora_h, "--no-keep-lora-h needs --fused"
     sys.argv[1:] = rest
     _install_int8_base(own)
-    mflux_baseline.main()
+    mflux_baseline.main(
+        arm={
+            "base_linears": "int8",
+            "fused": own.fused,
+            "bf16_attention": own.bf16_attention,
+            "lora_epilogue": own.lora_epilogue,
+            "unpack_proj": own.fused and not own.no_unpack_proj,
+            "keep_lora_h": own.fused and not own.no_keep_lora_h,
+            "smooth_calib": own.smooth_calib,
+            "grad_rounding": own.grad_rounding,
+        })

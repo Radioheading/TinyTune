@@ -13,6 +13,7 @@ import json
 import pathlib
 
 from mflux.models.common.lora.layer.linear_lora_layer import LoRALinear
+from mflux.models.flux.model.flux_transformer.common import attention_utils
 from mflux.models.flux2.model.flux2_transformer.feed_forward import Flux2FeedForward
 import mlx.core as mx
 from mlx import nn
@@ -598,3 +599,83 @@ def test_base_linear_weight_amax_by_name():
     for name, module in _base_modules(model).items():
         w = np.abs(np.array(module.weight.astype(mx.float32)))
         np.testing.assert_array_equal(amax[name], w.max(0))
+
+
+def test_bf16_base_linear_close_to_fp32_stream():
+    """On the fp32 residual stream stock runs an fp32 GEMM; ``bf16c`` rounds
+    x, dY and both outputs to bf16 (2^-9 relative each), so y and dX stay
+    within 2^-7 of ``|x| |W|^T + |b|`` and ``|dY| |W|``."""
+    mx.random.seed(11)
+    lin = nn.Linear(512, 256)
+    lin.set_dtype(mx.bfloat16)
+    x = 4 * mx.random.normal((2, 48, 512))
+    dy = mx.random.normal((2, 48, 256))
+    (y_ref,), (dx_ref,) = mx.vjp(lin, [x], [dy])
+    (y,), (dx,) = mx.vjp(lora.Bf16BaseLinear(lin), [x], [dy])
+    assert y.dtype == dx.dtype == mx.float32
+    w = np.abs(np.array(lin.weight.astype(mx.float32)))
+    y_bound = np.abs(np.array(x)) @ w.T + np.abs(
+        np.array(lin.bias.astype(mx.float32)))
+    dx_bound = np.abs(np.array(dy)) @ w
+    assert np.all(np.abs(np.array(y - y_ref)) <= 2.0**-7 * y_bound)
+    assert np.all(np.abs(np.array(dx - dx_ref)) <= 2.0**-7 * dx_bound)
+
+
+def _record_sdpa_dtypes(monkeypatch):
+    """Record the q / k / v dtypes of every SDPA mflux's attention calls."""
+    seen = []
+    sdpa = attention_utils.scaled_dot_product_attention
+
+    def recording(query, key, value, **kwargs):
+        seen.append((query.dtype, key.dtype, value.dtype))
+        return sdpa(query, key, value, **kwargs)
+
+    monkeypatch.setattr(attention_utils, "scaled_dot_product_attention",
+                        recording)
+    return seen
+
+
+def test_bf16_attention_on_stock_path(monkeypatch):
+    """Without the fused classes ``set_bf16_attention`` still feeds the SDPA
+    bf16 q / k / v (stock feeds fp32 v), stays within the bf16 bound of
+    ``test_bf16_attention_close_to_stock``, and switching it off restores
+    stock bit for bit."""
+    mx.random.seed(7)
+    model = nn.Module()
+    double, single = nn.Module(), nn.Module()
+    double.attn = lora.Flux2Attention(dim=64,
+                                      heads=2,
+                                      dim_head=32,
+                                      added_kv_proj_dim=64)
+    single.attn = lora.Flux2ParallelSelfAttention(dim=64, heads=2, dim_head=32)
+    model.transformer_blocks = [double]
+    model.single_transformer_blocks = [single]
+    img, txt = mx.random.normal((1, 24, 64)), mx.random.normal((1, 8, 64))
+    cots = [mx.random.normal((1, 24, 64)), mx.random.normal((1, 8, 64))]
+    rope = _rope_tables(32, 16)
+    seen = _record_sdpa_dtypes(monkeypatch)
+
+    def run():
+        seen.clear()
+        outs, grads = mx.vjp(
+            lambda img, txt: double.attn(img, txt, rope) +
+            (single.attn(mx.concatenate([txt, img], axis=1), rope),),
+            [img, txt], cots + [mx.concatenate(cots[::-1], axis=1)])
+        return [np.array(a) for a in list(outs) + list(grads)]
+
+    refs = run()
+    assert len(seen) == 2 and all(v == mx.float32 for _, _, v in seen), seen
+    stock_compute = lora.AttentionUtils.compute_attention
+    lora.set_bf16_attention(model, True)
+    assert isinstance(double.attn, lora.Bf16SdpaAttention)
+    assert isinstance(single.attn, lora.Bf16SdpaParallelSelfAttention)
+    got = run()
+    assert seen == [(mx.bfloat16,) * 3] * 2, seen
+    assert lora.AttentionUtils.compute_attention is stock_compute
+    for g, ref in zip(got, refs):
+        assert np.abs(g - ref).max() <= 2.0**-5 * np.abs(ref).max()
+    lora.set_bf16_attention(model, False)
+    assert double.attn.__class__ is lora.Flux2Attention
+    assert single.attn.__class__ is lora.Flux2ParallelSelfAttention
+    for g, ref in zip(run(), refs):
+        np.testing.assert_array_equal(g, ref)
