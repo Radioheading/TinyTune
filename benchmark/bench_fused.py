@@ -5,6 +5,9 @@ input gradients evaluated together, so MLX cannot prune the forward).
 Variants run in A B B A order per round, the order reversing every round.
   swiglu_concat  attention transpose + SwiGLU + concat of a single block
   norm_rope      q and k RMSNorm (fp32) + cast + RoPE, stock as in mflux
+  ln_modulate    LayerNorm (no affine) + ``(1 + scale) * n + shift``
+  gated_residual ``h + gate * y``
+The last two also time ``mx.compile`` of the stock ops ("compiled/...").
 
 Example: python benchmark/bench_fused.py --out fused.json
 """
@@ -81,6 +84,39 @@ def norm_rope_cases(tokens, x_dtype, out_dtype):
     return _variants(stock, fast, [q, k], cots)
 
 
+def _with_compiled(stock, fast, primals, cots):
+    cases = _variants(stock, fast, primals, cots)
+    compiled = mx.compile(stock)
+    cases["compiled/fwd"] = lambda: compiled(*primals)
+    cases["compiled/fwd_bwd"] = lambda: mx.vjp(compiled, primals, cots)
+    return cases
+
+
+def _block_rows(tokens, x_dtype, mod_dtype):
+    x = mx.random.normal((1, tokens, H * D)).astype(x_dtype)
+    mods = [(0.3 * mx.random.normal((1, 1, H * D))).astype(mod_dtype)
+            for _ in range(2)]
+    cot = mx.random.normal(x.shape).astype(mx.result_type(x, *mods))
+    return x, mods, cot
+
+
+def ln_modulate_cases(tokens, x_dtype, mod_dtype):
+    """Stock vs fused single-block LayerNorm + modulation (eps 1e-6)."""
+    x, (shift, scale), cot = _block_rows(tokens, x_dtype, mod_dtype)
+    return _with_compiled(
+        lambda x: fused.ln_modulate_reference(x, shift, scale, eps=1e-6),
+        lambda x: fused.ln_modulate(x, shift, scale, eps=1e-6), [x], [cot])
+
+
+def gated_residual_cases(tokens, x_dtype, mod_dtype):
+    """Stock vs fused ``h + gate * y`` (gradients of h and y)."""
+    h, (gate, _), cot = _block_rows(tokens, x_dtype, mod_dtype)
+    y = mx.random.normal(h.shape).astype(x_dtype)
+    return _with_compiled(
+        lambda h, y: fused.gated_residual_reference(h, gate, y),
+        lambda h, y: fused.gated_residual(h, gate, y), [h, y], [cot])
+
+
 def bench(cases, rounds, reps):
     """Median ms per variant and fused speedups."""
     names = list(cases)
@@ -90,8 +126,11 @@ def bench(cases, rounds, reps):
             times[name].append(time_ms(cases[name], reps))
     ms = {name: statistics.median(t) for name, t in times.items()}
     return ms, {
-        "fwd": ms["stock/fwd"] / ms["fused/fwd"],
-        "fwd_bwd": ms["stock/fwd_bwd"] / ms["fused/fwd_bwd"]
+        (kind if arm == "fused" else f"{arm}/{kind}"):
+            ms[f"stock/{kind}"] / ms[f"{arm}/{kind}"]
+        for kind in ("fwd", "fwd_bwd")
+        for arm in ("fused", "compiled")
+        if f"{arm}/{kind}" in ms
     }
 
 
@@ -99,6 +138,10 @@ OPS = {
     "swiglu_concat":
         (swiglu_concat_cases, (("bf16", "fp32"), ("bf16", "bf16"))),
     "norm_rope": (norm_rope_cases, (("fp32", "bf16"), ("bf16", "bf16"))),
+    # The residual stream is fp32 and the modulation bf16 in klein training.
+    "ln_modulate": (ln_modulate_cases, (("fp32", "bf16"), ("bf16", "bf16"))),
+    "gated_residual":
+        (gated_residual_cases, (("fp32", "bf16"), ("bf16", "bf16"))),
 }
 DTYPES = {"bf16": mx.bfloat16, "fp32": mx.float32}
 

@@ -30,12 +30,12 @@ def _f32(arrays):
     return [a.astype(mx.float32) for a in arrays]
 
 
-def _assert_close(got, ref_f32):
+def _assert_close(got, ref_f32, tol=None):
     """Max error relative to |ref| (floored at 1e-3 of the largest |ref|)."""
     ref = np.array(ref_f32.astype(got.dtype).astype(mx.float32))
     err = np.abs(np.array(got.astype(mx.float32)) - ref)
     err = np.max(err / (np.abs(ref) + 1e-3 * np.abs(ref).max()))
-    assert err <= TOL[got.dtype], err
+    assert err <= (tol or TOL[got.dtype]), err
 
 
 @pytest.mark.parametrize("attn_dtype,mlp_dtype", DTYPES)
@@ -105,3 +105,69 @@ def test_norm_rope_vjp(x_dtype, out_dtype):
         [x.astype(mx.float32)], [cot.astype(mx.float32)])
     assert grad.dtype == x.dtype
     _assert_close(grad, ref)
+
+
+# Row widths: 96 (one partial simdgroup), 1032 (two float4 per thread, last
+# partly idle) and the klein width 3072. Modulation is per batch or shared.
+LN_SHAPES = [(2, 5, 96, 2), (1, 7, 1032, 1), (2, 3, 3072, 1)]
+# In fp32, (1 + scale) * n and shift cancel near zero and the two LayerNorms
+# sum in different orders, so the bar is one fp32 ulp of the largest output
+# (2^-23 / the 1e-3 floor); both kernel and MLX sit near 1e-5 of float64.
+LN_F32_TOL = 2.0**-23 / 1e-3
+LN_DTYPES = [(mx.float32, mx.float32), (mx.float32, mx.bfloat16),
+             (mx.bfloat16, mx.bfloat16)]
+
+
+def _ln_inputs(shape, x_dtype, mod_dtype, seed):
+    b, s, d, mod_b = shape
+    mx.random.seed(seed)
+    x = (3 * mx.random.normal((b, s, d)) + 0.5).astype(x_dtype)
+    shift, scale = ((0.3 * mx.random.normal((mod_b, 1, d))).astype(mod_dtype)
+                    for _ in range(2))
+    return x, shift, scale
+
+
+def _grads_close(grads, primals, refs):
+    for got, primal, ref in zip(grads, primals, refs):
+        assert got.dtype == primal.dtype and got.shape == primal.shape
+        _assert_close(got, ref)
+
+
+@pytest.mark.parametrize("shape", LN_SHAPES)
+@pytest.mark.parametrize("x_dtype,mod_dtype", LN_DTYPES)
+def test_ln_modulate_forward(shape, x_dtype, mod_dtype):
+    """LayerNorm + modulation matches the stock ops evaluated in fp32."""
+    primals = _ln_inputs(shape, x_dtype, mod_dtype, 4)
+    out = fused.ln_modulate(*primals, eps=1e-6)
+    assert out.dtype == mx.result_type(*primals)
+    _assert_close(out, fused.ln_modulate_reference(*_f32(primals), eps=1e-6),
+                  LN_F32_TOL if out.dtype == mx.float32 else None)
+
+
+@pytest.mark.parametrize("shape", LN_SHAPES)
+@pytest.mark.parametrize("x_dtype,mod_dtype", LN_DTYPES)
+def test_ln_modulate_vjp(shape, x_dtype, mod_dtype):
+    """Gradients of x, shift and scale match the stock ops in fp32."""
+    primals = _ln_inputs(shape, x_dtype, mod_dtype, 5)
+    cot = mx.random.normal(primals[0].shape).astype(mx.result_type(*primals))
+    _, grads = mx.vjp(lambda *a: fused.ln_modulate(*a, eps=1e-6), primals,
+                      [cot])
+    _, refs = mx.vjp(lambda *a: fused.ln_modulate_reference(*a, eps=1e-6),
+                     _f32(primals), _f32([cot]))
+    _grads_close(grads, primals, refs)
+
+
+@pytest.mark.parametrize("shape", LN_SHAPES)
+@pytest.mark.parametrize("h_dtype,gate_dtype", LN_DTYPES)
+def test_gated_residual(shape, h_dtype, gate_dtype):
+    """Forward and all three gradients match ``h + gate * y`` in fp32."""
+    h, gate, _ = _ln_inputs(shape, h_dtype, gate_dtype, 6)
+    y = mx.random.normal(h.shape).astype(h_dtype)
+    primals = [h, gate, y]
+    out = fused.gated_residual(*primals)
+    assert out.dtype == mx.result_type(*primals)
+    _assert_close(out, fused.gated_residual_reference(*_f32(primals)))
+    cot = mx.random.normal(h.shape).astype(out.dtype)
+    _, grads = mx.vjp(fused.gated_residual, primals, [cot])
+    _, refs = mx.vjp(fused.gated_residual_reference, _f32(primals), _f32([cot]))
+    _grads_close(grads, primals, refs)

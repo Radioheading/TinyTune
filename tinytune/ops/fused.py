@@ -238,3 +238,246 @@ def norm_rope_reference(x, weight, cos, sin, *, eps, out_dtype):
     real, imag = n2[..., 0], n2[..., 1]
     out = mx.stack([real * c - imag * s, imag * c + real * s], axis=-1)
     return out.reshape(n.shape).astype(out_dtype)
+
+
+# LayerNorm (no affine) + modulation, and the gated residual, of the klein
+# blocks. One threadgroup per token row; each thread holds V float4 of the
+# row in registers, so the row is read once per direction.
+_ROW_SUM_HEADER = r"""
+template <uint NSG>
+float2 row_sum(float2 v, threadgroup float2* buf, uint sg, uint lane) {
+  v = simd_sum(v);
+  if (lane == 0) buf[sg] = v;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  float2 t = 0.0f;
+  for (uint i = 0; i < NSG; ++i) t += buf[i];
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  return t;
+}
+"""
+
+_LN_HEAD = r"""
+  const uint row = threadgroup_position_in_grid.x;
+  const uint t = thread_position_in_threadgroup.x;
+  const uint sg = simdgroup_index_in_threadgroup;
+  const uint lane = thread_index_in_simdgroup;
+  const ulong base = ulong(row) * D;
+  const uint mod = (row / S) * MOD_STRIDE;
+  threadgroup float2 buf[TPG / 32];
+  float4 v[V];
+  float sum = 0.0f;
+  for (uint i = 0; i < V; ++i) {
+    const uint c = (i * TPG + t) * 4;
+    v[i] = 0.0f;
+    if (c < D) {
+      v[i] = float4(float(x[base + c]), float(x[base + c + 1]),
+                    float(x[base + c + 2]), float(x[base + c + 3]));
+    }
+    sum += v[i].x + v[i].y + v[i].z + v[i].w;
+  }
+  const float mean = row_sum<TPG / 32>(float2(sum, 0.0f), buf, sg, lane).x /
+                     float(D);
+  float sq = 0.0f;
+  for (uint i = 0; i < V; ++i) {
+    if ((i * TPG + t) * 4 < D) {
+      const float4 c = v[i] - mean;
+      sq += dot(c, c);
+    }
+  }
+  const float r = metal::rsqrt(
+      row_sum<TPG / 32>(float2(sq, 0.0f), buf, sg, lane).x / float(D) + EPS);
+"""
+
+_LN_MOD_FWD_SRC = _LN_HEAD + r"""
+  for (uint i = 0; i < V; ++i) {
+    const uint c = (i * TPG + t) * 4;
+    if (c >= D) break;
+    for (uint k = 0; k < 4; ++k) {
+      const float n = (v[i][k] - mean) * r;
+      out[base + c + k] = OUT_T((1.0f + float(scale[mod + c + k])) * n +
+                                float(shift[mod + c + k]));
+    }
+  }
+"""
+
+# dn = dy * (1 + scale); dx = r * (dn - mean(dn) - n * mean(dn * n)).
+_LN_MOD_BWD_SRC = _LN_HEAD + r"""
+  float4 dn[V];
+  float2 acc = 0.0f;
+  for (uint i = 0; i < V; ++i) {
+    const uint c = (i * TPG + t) * 4;
+    dn[i] = 0.0f;
+    if (c < D) {
+      for (uint k = 0; k < 4; ++k) {
+        dn[i][k] = float(cot[base + c + k]) *
+                   (1.0f + float(scale[mod + c + k]));
+      }
+      acc += float2(dn[i].x + dn[i].y + dn[i].z + dn[i].w,
+                    dot(dn[i], (v[i] - mean) * r));
+    }
+  }
+  const float2 m = row_sum<TPG / 32>(acc, buf, sg, lane) / float(D);
+  for (uint i = 0; i < V; ++i) {
+    const uint c = (i * TPG + t) * 4;
+    if (c >= D) break;
+    const float4 dx = r * (dn[i] - m.x - (v[i] - mean) * r * m.y);
+    for (uint k = 0; k < 4; ++k) d_x[base + c + k] = X_T(dx[k]);
+  }
+"""
+
+
+@functools.lru_cache(maxsize=None)
+def _ln_mod_kernels(eps):
+    """Forward and backward kernels for one eps (a source literal)."""
+    literal = f"{float(eps)!r}f"
+    tag = literal.replace(".", "p").replace("-", "m")
+    fwd = mx.fast.metal_kernel(name=f"tt_ln_mod_fwd_{tag}",
+                               input_names=["x", "shift", "scale"],
+                               output_names=["out"],
+                               header=_ROW_SUM_HEADER,
+                               source=_LN_MOD_FWD_SRC.replace("EPS", literal))
+    bwd = mx.fast.metal_kernel(name=f"tt_ln_mod_bwd_{tag}",
+                               input_names=["cot", "x", "scale"],
+                               output_names=["d_x"],
+                               header=_ROW_SUM_HEADER,
+                               source=_LN_MOD_BWD_SRC.replace("EPS", literal))
+    return fwd, bwd
+
+
+def _ln_mod_launch(kernel, inputs, x, mod, *, out_dtype, types):
+    b, s, d = x.shape
+    assert d % 4 == 0, f"feature dim {d} must be a multiple of 4"
+    assert mod.shape in ((1, 1, d), (b, 1, d)), (x.shape, mod.shape)
+    tpg = min(256, -(-d // 128) * 32)
+    return kernel(inputs=inputs,
+                  template=[("S", s), ("D", d), ("TPG", tpg),
+                            ("V", -(-d // (4 * tpg))),
+                            ("MOD_STRIDE", d if mod.shape[0] > 1 else 0)] +
+                  types,
+                  grid=(b * s * tpg, 1, 1),
+                  threadgroup=(tpg, 1, 1),
+                  output_shapes=[x.shape],
+                  output_dtypes=[out_dtype])[0]
+
+
+def _sum_to(g, shape, dtype):
+    """Sum a cotangent over the axes a ``shape`` operand was broadcast on."""
+    axes = [i for i, n in enumerate(shape) if n == 1 and g.shape[i] != 1]
+    return mx.sum(g.astype(mx.float32), axis=axes, keepdims=True).astype(dtype)
+
+
+def ln_modulate(x, shift, scale, *, eps):
+    """``(1 + scale) * LayerNorm(x) + shift`` (no affine); ``x: [B, S, D]``.
+
+    ``shift`` and ``scale`` are ``[1 or B, 1, D]``. Computed in fp32 and
+    rounded once to the promoted dtype; stock MLX rounds ``1 + scale`` to
+    the modulation's dtype first. The modulation gradients are plain MLX
+    reductions, so they cost nothing when unused (frozen temb in LoRA).
+    """
+    assert shift.shape == scale.shape, (shift.shape, scale.shape)
+    fwd, bwd = _ln_mod_kernels(eps)
+    out_dtype = mx.result_type(x, shift, scale)
+
+    @mx.custom_function
+    def apply(x, shift, scale):
+        return _ln_mod_launch(fwd, [x, shift, scale],
+                              x,
+                              shift,
+                              out_dtype=out_dtype,
+                              types=[("OUT_T", out_dtype)])
+
+    @apply.vjp
+    def apply_vjp(primals, cotangent, _):
+        x, shift, scale = primals
+        d_x = _ln_mod_launch(bwd, [cotangent, x, scale],
+                             x,
+                             scale,
+                             out_dtype=x.dtype,
+                             types=[("X_T", x.dtype)])
+        n = mx.fast.layer_norm(x.astype(mx.float32), None, None, eps)
+        return (d_x, _sum_to(cotangent, shift.shape, shift.dtype),
+                _sum_to(
+                    cotangent.astype(mx.float32) * n, scale.shape, scale.dtype))
+
+    return apply(x, shift, scale)
+
+
+def ln_modulate_reference(x, shift, scale, *, eps):
+    """Stock mflux ops: ``LayerNorm(affine=False)`` then the modulation."""
+    return (1 + scale) * mx.fast.layer_norm(x, None, None, eps) + shift
+
+
+_GATED_RESID_FWD_SRC = r"""
+  // One thread per 4 elements; gate is [1 or B, 1, D] (GATE_STRIDE 0 or D).
+  const ulong i0 = ulong(thread_position_in_grid.x) * 4;
+  const uint g0 = uint(i0 / (ulong(S) * D)) * GATE_STRIDE + uint(i0 % D);
+  for (uint k = 0; k < 4; ++k) {
+    out[i0 + k] = OUT_T(float(h[i0 + k]) +
+                        float(gate[g0 + k]) * float(y[i0 + k]));
+  }
+"""
+
+_GATED_RESID_BWD_SRC = r"""
+  const ulong i0 = ulong(thread_position_in_grid.x) * 4;
+  const uint g0 = uint(i0 / (ulong(S) * D)) * GATE_STRIDE + uint(i0 % D);
+  for (uint k = 0; k < 4; ++k) {
+    d_y[i0 + k] = Y_T(float(gate[g0 + k]) * float(cot[i0 + k]));
+  }
+"""
+
+_GATED_RESID_FWD = mx.fast.metal_kernel(name="tt_gated_resid_fwd",
+                                        input_names=["h", "gate", "y"],
+                                        output_names=["out"],
+                                        source=_GATED_RESID_FWD_SRC)
+_GATED_RESID_BWD = mx.fast.metal_kernel(name="tt_gated_resid_bwd",
+                                        input_names=["cot", "gate"],
+                                        output_names=["d_y"],
+                                        source=_GATED_RESID_BWD_SRC)
+
+
+def _gated_resid_launch(kernel, inputs, h, gate, *, out_dtype, types):
+    b, s, d = h.shape
+    assert d % 4 == 0, f"feature dim {d} must be a multiple of 4"
+    assert gate.shape in ((1, 1, d), (b, 1, d)), (h.shape, gate.shape)
+    return kernel(inputs=inputs,
+                  template=[("S", s), ("D", d),
+                            ("GATE_STRIDE", d if gate.shape[0] > 1 else 0)] +
+                  types,
+                  grid=(b * s * d // 4, 1, 1),
+                  threadgroup=(_THREADS, 1, 1),
+                  output_shapes=[h.shape],
+                  output_dtypes=[out_dtype])[0]
+
+
+@mx.custom_function
+def gated_residual(h, gate, y):
+    """``h + gate * y`` in one pass; ``h, y: [B, S, D]``, gate ``[1|B, 1, D]``.
+
+    Computed in fp32 and rounded once to the promoted dtype (stock rounds
+    ``gate * y`` first when that product is bf16).
+    """
+    out_dtype = mx.result_type(h, gate, y)
+    assert y.shape == h.shape, (h.shape, y.shape)
+    return _gated_resid_launch(_GATED_RESID_FWD, [h, gate, y],
+                               h,
+                               gate,
+                               out_dtype=out_dtype,
+                               types=[("OUT_T", out_dtype)])
+
+
+@gated_residual.vjp
+def _gated_residual_vjp(primals, cotangent, _):
+    h, gate, y = primals
+    d_y = _gated_resid_launch(_GATED_RESID_BWD, [cotangent, gate],
+                              y,
+                              gate,
+                              out_dtype=y.dtype,
+                              types=[("Y_T", y.dtype)])
+    return (cotangent.astype(h.dtype),
+            _sum_to(cotangent.astype(mx.float32) * y, gate.shape,
+                    gate.dtype), d_y)
+
+
+def gated_residual_reference(h, gate, y):
+    """Stock mflux ops."""
+    return h + gate * y
