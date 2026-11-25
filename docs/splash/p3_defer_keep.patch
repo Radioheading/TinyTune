@@ -143,6 +143,168 @@ index b2ca521..401a782 100644
    // Since the first refusal after the last part that came back.
    std::optional<double> refusedSince_;
    // A request waiting for this restore failed at its resource wait limit.
+diff --git a/runtime/model/GgufPreparation.cpp b/runtime/model/GgufPreparation.cpp
+index 3911c9b..6a4c401 100644
+--- a/runtime/model/GgufPreparation.cpp
++++ b/runtime/model/GgufPreparation.cpp
+@@ -12,6 +12,7 @@
+ #include <atomic>
+ #include <bit>
+ #include <cmath>
++#include <cstdlib>
+ #include <cstring>
+ #include <functional>
+ #include <limits>
+@@ -588,7 +589,12 @@ struct GpuChunk {
+ // 256 KiB 4.08, 4.12 / 4.23, 4.24. Staging several chunks together in rounds
+ // of 64 or 128 MiB with 4 MiB reads gave 4.30, 4.19 and 4.50, 4.21 / 4.74,
+ // 4.48 and 4.52, 4.46 s, for four times the staging memory.
+-constexpr uint64_t kChunkReadBytes = 1 << 20;
++// SPLASH_LOAD_READ_BYTES overrides it, to measure MLX checkpoints, whose
++// rows are three tensors' reads each (codes, scales, biases).
++const uint64_t kChunkReadBytes = [] {
++  const char *value = std::getenv("SPLASH_LOAD_READ_BYTES");
++  return value ? std::max<uint64_t>(4096, std::stoull(value)) : uint64_t(1) << 20;
++}();
+ 
+ template <class Params>
+ std::vector<uint8_t> paramBytes(const Params &params) {
+@@ -717,7 +723,8 @@ bool exactlyMxfp8(const WeightSource &file, uint64_t offset, uint64_t values, ui
+     const std::lock_guard lock(mutex);
+     if (const auto found = known.find(key); found != known.end()) return found->second;
+   }
+-  constexpr uint64_t kBlock = 32, kChunkValues = kChunkReadBytes / 2;
++  constexpr uint64_t kBlock = 32;
++  const uint64_t kChunkValues = kChunkReadBytes / 2;
+   if (values % kBlock) return false;
+   const bool float16 = type == ggml::kF16;
+   std::atomic<bool> exact = true;
+@@ -804,6 +811,7 @@ void writeGgufImage(metal::MetalBackend &backend, const metal::MetalBuffer &imag
+   const double timingStart = timing ? clock() : 0.0;
+   double zeroMilliseconds = 0.0, fillMilliseconds = 0.0, copyMilliseconds = 0.0;
+   double buildMilliseconds = 0.0, allocMilliseconds = 0.0;
++  std::mutex stageMutex;
+   double stageMilliseconds = 0.0, submitMilliseconds = 0.0, waitMilliseconds = 0.0, gpuMilliseconds = 0.0;
+   const auto logSegments = [&] {
+     if (timing)
+@@ -883,8 +891,9 @@ void writeGgufImage(metal::MetalBackend &backend, const metal::MetalBuffer &imag
+   // Two staging buffers serve every repack and decoded copy of the image,
+   // one while a single chunk has nothing to overlap.
+   step = timing ? clock() : 0.0;
+-  std::array<metal::MetalBuffer, 2> inputs;
+-  for (size_t i = 0; i < std::min<size_t>(2, gpuChunks.size()); ++i)
++  static const bool ahead = std::getenv("SPLASH_RESTORE_STAGE_AHEAD") != nullptr;
++  std::array<metal::MetalBuffer, 3> inputs;
++  for (size_t i = 0; i < std::min<size_t>(ahead ? 3 : 2, gpuChunks.size()); ++i)
+     inputs[i] = backend.allocateBuffer(staging, metal::BufferStorage::Shared, "load/rows");
+   if (timing) allocMilliseconds = (clock() - step) * 1000.0;
+   // A ticket whose wait is timed, so that the GPU's part of a write is told
+@@ -902,29 +911,34 @@ void writeGgufImage(metal::MetalBackend &backend, const metal::MetalBuffer &imag
+       return result;
+     }
+   };
+-  pipelineChunks(
+-      gpuChunks.size(),
+-      [&](size_t index, unsigned buffer) {
+-        const double start = timing ? clock() : 0.0;
+-        gpuChunks[index].stage(static_cast<uint8_t *>(inputs[buffer].contents()));
+-        if (timing) stageMilliseconds += (clock() - start) * 1000.0;
+-      },
+-      [&](size_t index, unsigned buffer) {
+-        const GpuChunk &chunk = gpuChunks[index];
+-        std::vector<metal::BufferBinding> buffers = chunk.buffers;
+-        buffers.push_back({chunk.input, inputs[buffer]});
+-        const metal::ComputeDispatch dispatch{chunk.pipeline,
+-                                              std::move(buffers),
+-                                              {{chunk.paramsIndex, chunk.params.data(), chunk.params.size()}},
+-                                              {(chunk.items + 255) / 256, 1, 1},
+-                                              {256, 1, 1}};
+-        const double start = timing ? clock() : 0.0;
+-        metal::CommandTicket ticket =
+-            backend.submitCommandAsync(std::span<const metal::ComputeDispatch>(&dispatch, 1));
+-        if (timing) submitMilliseconds += (clock() - start) * 1000.0;
+-        return TimedTicket{std::move(ticket), timing ? &waitMilliseconds : nullptr,
+-                           timing ? &gpuMilliseconds : nullptr};
+-      });
++  const auto stageChunk = [&](size_t index, unsigned buffer) {
++    const double start = timing ? clock() : 0.0;
++    gpuChunks[index].stage(static_cast<uint8_t *>(inputs[buffer].contents()));
++    if (timing) {
++      const std::lock_guard lock(stageMutex);
++      stageMilliseconds += (clock() - start) * 1000.0;
++    }
++  };
++  const auto submitChunk = [&](size_t index, unsigned buffer) {
++    const GpuChunk &chunk = gpuChunks[index];
++    std::vector<metal::BufferBinding> buffers = chunk.buffers;
++    buffers.push_back({chunk.input, inputs[buffer]});
++    const metal::ComputeDispatch dispatch{chunk.pipeline,
++                                          std::move(buffers),
++                                          {{chunk.paramsIndex, chunk.params.data(), chunk.params.size()}},
++                                          {(chunk.items + 255) / 256, 1, 1},
++                                          {256, 1, 1}};
++    const double start = timing ? clock() : 0.0;
++    metal::CommandTicket ticket =
++        backend.submitCommandAsync(std::span<const metal::ComputeDispatch>(&dispatch, 1));
++    if (timing) submitMilliseconds += (clock() - start) * 1000.0;
++    return TimedTicket{std::move(ticket), timing ? &waitMilliseconds : nullptr,
++                       timing ? &gpuMilliseconds : nullptr};
++  };
++  if (ahead)
++    pipelineChunksAhead(gpuChunks.size(), stageChunk, submitChunk);
++  else
++    pipelineChunks(gpuChunks.size(), stageChunk, submitChunk);
+   logSegments();
+ }
+ 
+diff --git a/runtime/model/GgufPreparation.hpp b/runtime/model/GgufPreparation.hpp
+index 4a01c88..c232d98 100644
+--- a/runtime/model/GgufPreparation.hpp
++++ b/runtime/model/GgufPreparation.hpp
+@@ -8,9 +8,11 @@
+ #include <array>
+ #include <cstdint>
+ #include <functional>
++#include <future>
+ #include <memory>
+ #include <optional>
+ #include <string_view>
++#include <vector>
+ 
+ namespace splash::model {
+ 
+@@ -45,6 +47,31 @@ void pipelineChunks(size_t count, Stage &&stage, Submit &&submit) {
+   if (pending) static_cast<void>(pending->wait());
+ }
+ 
++// pipelineChunks with the next chunk staged ahead, through three buffers:
++// chunks i and i + 1 stage at once, on threads of their own, while chunk
++// i - 1's command runs. Buffer (i + 1) % 3 was chunk i - 2's, whose command
++// ended before chunk i - 1's was submitted. Reading two chunks at once keeps
++// the reads going across each chunk's last tasks and its CPU interleave.
++// On by SPLASH_RESTORE_STAGE_AHEAD (#6, off by default).
++template <class Stage, class Submit>
++void pipelineChunksAhead(size_t count, Stage &&stage, Submit &&submit) {
++  std::optional<decltype(submit(size_t{0}, 0U))> pending;
++  std::vector<std::future<void>> staged(count);
++  const auto start = [&](size_t chunk) {
++    if (chunk < count)
++      staged[chunk] = std::async(std::launch::async, [&stage, chunk] { stage(chunk, unsigned(chunk % 3)); });
++  };
++  start(0);
++  start(1);
++  for (size_t chunk = 0; chunk < count; ++chunk) {
++    staged[chunk].get();
++    if (pending) static_cast<void>(pending->wait());
++    start(chunk + 2);
++    pending.emplace(submit(chunk, unsigned(chunk % 3)));
++  }
++  if (pending) static_cast<void>(pending->wait());
++}
++
+ // Writes every byte of a planned image into its buffer: the header and
+ // descriptors, the copied rows and the planes the GPU repacks into it, each
+ // read from the source its rows name (a GGUF's, or an MLX checkpoint's
 diff --git a/runtime/model/WeightImages.cpp b/runtime/model/WeightImages.cpp
 index c7560ae..ed00616 100644
 --- a/runtime/model/WeightImages.cpp
