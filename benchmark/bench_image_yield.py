@@ -168,6 +168,8 @@ class Bench:
         self.events = self.run_dir / "bench.jsonl"
         self.context = Path(args.context).read_text()[:args.ctx_chars]
         self.upstream = self.generator = self.proxy = None
+        # (start, end) wall times of every request, to skip its steps.
+        self.windows = []
         self.budget = BudgetSampler(lambda: [self.upstream, self.generator],
                                     self.run_dir / "budget.jsonl",
                                     args.budget_gib, 0.25)
@@ -233,23 +235,26 @@ class Bench:
             time.sleep(0.01)
 
     def median_step(self, steps):
-        """Median step time of the current image (step 0 includes warm-up)."""
-        image = steps[-1]["image"]
-        walls = [s["at"] for s in steps if s["image"] == image]
-        gaps = [b - a for a, b in zip(walls[1:], walls[2:])]
-        if len(gaps) < 3:
-            walls = [s["at"] for s in steps]
-            gaps = [
-                b - a
-                for a, b, s in zip(walls, walls[1:], steps[1:])
-                if s["step"] > 1
-            ]
+        """Median of the last clean denoising steps.
+
+        A clean step lies inside one image, is not its first (warm-up) step
+        and did not overlap a request: paused or contended steps would push
+        the arrival point of the next request late.
+        """
+        gaps = [
+            b["at"] - a["at"]
+            for a, b in zip(steps, steps[1:])
+            if a["image"] == b["image"] and a["step"] >= 1 and not any(
+                t0 < b["at"] and a["at"] < done for t0, done in self.windows)
+        ]
+        assert gaps, "no clean denoising step yet"
         return statistics.median(gaps[-10:])
 
     def request(self, port, tag, prefix, question, meta):
         record = chat(port, self.args.model, prefix, question,
                       self.args.max_tokens)
         self.event("request", tag=tag, mode=self.args.mode, **meta, **record)
+        self.windows.append((record["t0"], record["t_done"]))
         return record
 
     def solo_llm(self):
