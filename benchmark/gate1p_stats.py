@@ -159,7 +159,11 @@ def subject_block(root, subject, cand, seeds, *, n_boot, rng):
 
 def old_criterion(root, cand, n_boot, rng):
     """gate_stats.compare on the 15 clusters (5 subjects x seeds 0-2)."""
-    from benchmark import gate_stats  # pylint: disable=import-outside-toplevel
+    # pylint: disable=import-outside-toplevel
+    try:
+        from benchmark import gate_stats
+    except ImportError:  # run as a script: benchmark/ itself is on sys.path
+        import gate_stats
     rows = []
     for s in OLD_SUBJECTS:
         rows.append({
