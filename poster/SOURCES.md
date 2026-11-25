@@ -7,8 +7,9 @@
 
 | 海报原文 | 出处 | 分母 / 次数 / 性质 |
 |---|---|---|
-| 2.320× faster 500-step LoRA training (wall-clock) | `results/f60_acca.json` `ratios.C.total_ratio` = 2.3203;`docs/PLAN.md` M1;#1 M5 lead 02:5x | A = mflux bf16 不开检查点(官方最快合法配置),C = int8 + fused + bf16 attention;A C C A,每臂 2 段 × 500 步，实测 |
-| 2 runs per arm | `results/f60_acca.json` `arms.A/C.segments`(各 2 段) | 实测 |
+| 2.056× faster 500-step LoRA training (wall-clock) than mflux bf16 | `speed_section.md` 结论第 1 条、1.1 节(`7722522`);`results/s60_abccba.json` `ratios.C.total_ratio` = 2.0555 | A′ = mflux bf16 不开检查点;C′ = int8 + fused + bf16 attention;口径 #19 / #20 PI6 15:4x |
+| int8 + fusion alone 1.785× | 同上 `ratios.B.total_ratio` = 1.7849 | A′ / B′ |
+| Both offload the text encoder (2 runs per arm) | `speed_section.md` 开头"口径"、1 节"offload";`s60_abccba.json` segments(每臂 2 段) | 实测 |
 | non-inferior … (pre-registered, 80 runs) | `quality_section.md` 第 2 节 | Gate 1′,每臂 40 run 共 80,实测 |
 | int8 inference on par with bf16 (32 prompts) | `inference_section.md` 第 2 节;`results/infer18/stats.json` | 32 prompt × 种子 0,实测 |
 | 1.38–1.71× / 2.30–3.34× (cold / warm) | `preempt_section.md` 结论第 1 条、第 1 节主表 g3 行;`results/preempt_final_24gb.json` | g3 对 B(n0+n5),每格 6 / 6 次，实测 |
@@ -20,7 +21,7 @@
 |---|---|---|
 | Apple M5 Max, 48 GB | `README.md` | — |
 | FLUX.2-klein-base-4B; 512², 500 steps | `README.md`;`results/f60_acca.json` `segments[].steps` = 500 | — |
-| LoRA rank 16 on 60 layers, sigma grid 290 | `speed_section.md` 第 1 节"两组共用的设置";`quality_section.md` 第 3 节 | M5 训练配置 |
+| LoRA rank 16 on 60 layers, sigma grid 290;mflux and ours both offload the text encoder (and VAE) after prompt encoding | `speed_section.md` 第 1 节"两组共用的设置";`quality_section.md` 第 3 节;offload 口径 #20 PI6 15:4x、`speed_section.md` 第 1 节 | M5 训练配置 |
 | Splash 1.7.2, Qwen3.8-27B-4bit; ≈ 3.55k tokens, 96 output tokens | `preempt_section.md` 第 4 节"请求 trace" | — |
 | 5 subjects; 25 prompts × 4 inference seeds = 100 images | `quality_section.md` 开头 | — |
 | dinov2-base / CLIP ViT-B/16;identifier removed | `quality_section.md` 开头 | — |
@@ -51,20 +52,20 @@
 | footprint ≤ 22.355 GiB, sampled every 0.25 s, one sample over rejects | `preempt_section.md` 第 4 节"内存上限" | — |
 | 示意图条长:B 6.38 s (n0, 3 runs), g3 3.63 s (6 runs) | `preempt_section.md` 第 1 节 TTFT 绝对值表,10% 冷 p50,n0+n5 / n4+n6 | 实测;条内分段未测，海报已注明 |
 
-## Result 1 训练速度(#19 速度节,main `cd4a463`)
+## Result 1 训练速度(#19 速度节,main `7722522`,offload 口径)
 
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
-| 图 `speed_bars.png` | `results/report/speed_bars.png`(`report_figures.py speed`) | — |
-| A / C\*: 2.320× measured, 2.272× equal clock | `speed_section.md` 第 1.1 节;`speed_tables.md`;`results/f60_acca.json` | 整段实测;等频估算;每臂 2 段 |
-| A′ / C′: 2.056× / 2.021× | `speed_section.md` 第 1.2 节;`results/s60_abccba.json` | 同上 |
-| A′ / B′: 1.785× / 1.762× | 同上 | 同上 |
-| 2 runs per arm (seeds 0 / 1), one A C C A or A B C C B A session | `speed_section.md` 第 1.1、1.2 节 | — |
-| 1.213 s/step vs 1.455 with checkpointing | `speed_section.md` 第 2 节;`results/mflux_baseline_512.json` | 稳态，每格 1 次，实测 |
+| 图 `speed_bars.png`(图内小字脚注:mflux 默认常驻 A / C* = 2.320×,`f60_acca.json`;海报上 2.320× 只出现在这一处) | `results/report/speed_bars.png`(`report_figures.py speed`) | — |
+| C′: 2.056× measured, 2.021× equal clock | `speed_section.md` 1.1 节;`results/s60_abccba.json` | 整段实测;等频估算;每臂 2 段 |
+| B′: 1.785× / 1.762× | 同上 | 同上 |
+| A′ = mflux bf16 without gradient checkpointing (its faster setting) | `speed_section.md` 第 2 节(1.213 对 1.455 s/步,常驻时测) | — |
+| all three arms offload; 2 runs per arm; one A′ B′ C′ C′ B′ A′ session | `speed_section.md` 1.1 节 | — |
 | Goal ≥ 1.2× | `README.md` | — |
-| bf16 GEMM instead of fp32 1.156×, int8 on top 1.162× (with checkpointing) | `speed_section.md` 第 3 节;`results/m5_three_arm_512.json` `06_K2_s3_steady` | 旧 100 层配置，同进程稳态，1 组，实测 |
+| figure's footnote: mflux default, encoders resident, A swaps on 48 GB | `speed_section.md` 1.2 节(A 峰值 43.6 GB,swap +1228 / +2000 MB) | — |
+| bf16 GEMM instead of fp32 1.156×, int8 on top 1.162× (with checkpointing) | `speed_section.md` 第 3 节;`results/m5_three_arm_512.json` `steady_dog512_gc1` | 旧 100 层配置，同进程稳态，1 组，实测 |
 | all fusion + linear glue vs unfused int8 1.305× | `speed_section.md` 第 3 节;`results/fused_step.json` CJJC | 同上 |
-| bf16 attention alone 1.152× (60-layer, full run) | `speed_section.md` 第 1.2 节 B′ / C′ | 500 步整段，实测 |
+| bf16 attention alone 1.152× (60-layer, full run) | `speed_section.md` 1.1 节 B′ / C′ | 500 步整段，实测 |
 | 不能相乘 | `speed_section.md` 第 3 节 | — |
 
 ## Result 2 训练画质(h200 仿真)
@@ -112,8 +113,8 @@
 
 | 海报原文 | 出处 |
 |---|---|
-| 2.32× | 2.320× 取两位 |
-| 1.79× against the strict baseline | `speed_section.md` A′ / B′ 1.785× 取两位 |
+| 2.06× faster than mflux bf16 (both offloading the text encoder) | A′ / C′ 2.056× 取两位 |
+| int8 + fusion alone 1.79× | A′ / B′ 1.785× 取两位 |
 | non-inferior / on par | 同 Result 2 / 3 |
 | 1.38–3.34× (cold to warm) | 同标题条(冷下界到热上界) |
 

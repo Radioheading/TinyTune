@@ -63,8 +63,8 @@
   columns: (1fr, 1.25fr, 1.35fr),
   rows: 2.2in,
   column-gutter: 0.35in,
-  stat([2.320×], [faster 500-step LoRA training (wall-clock) than mflux's
-    fastest official bf16 configuration (2 runs per arm)]),
+  stat([2.056×], [faster 500-step LoRA training (wall-clock) than mflux bf16;
+    int8 + fusion alone 1.785×. Both offload the text encoder (2 runs per arm)]),
   stat([Quality on par], [int8 LoRA training non-inferior to bf16 (pre-registered,
     80 runs); int8 inference on par with bf16 (32 prompts)]),
   stat([1.38–1.71× / 2.30–3.34×], [faster LLM first token while training (cold /
@@ -83,7 +83,7 @@
       Fine-tune a 4B-parameter text-to-image model on a laptop-class GPU
       while the same machine serves a local LLM.
       - *Speed:* LoRA training with int8 GEMMs (W8A8G8) plus lossless
-        non-GEMM kernels, against mflux's best official bf16 configuration.
+        non-GEMM kernels, against mflux bf16 with the same encoder offloading.
       - *Quality:* DreamBooth 512² quality within noise of bf16
         (int8 train + int8 inference vs bf16 train + bf16 inference).
       - *Sharing:* when a user asks the LLM something mid-training, how fast
@@ -94,7 +94,9 @@
       - *Hardware:* Apple M5 Max, 48 GB unified memory (all speed and
         preemption numbers).
       - *Model:* FLUX.2-klein-base-4B via MLX / mflux; DreamBooth LoRA,
-        512², 500 steps; LoRA rank 16 on 60 layers, sigma grid 290.
+        512², 500 steps; LoRA rank 16 on 60 layers, sigma grid 290. mflux
+        and ours both offload the text encoder (and VAE) after prompt
+        encoding.
       - *LLM:* Splash 1.7.2 serving Qwen3.8-27B-4bit; prompt ≈ 3.55k
         tokens, 96 output tokens.
       - *Quality at scale:* NVIDIA H200 running a PyTorch fake-quant replica
@@ -198,24 +200,27 @@
   // ============ column 3: results (training)
   [
     #panel([Result 1 · Training speed (M5, 500-step wall-clock)], [
-      #image("../results/report/speed_bars.png", width: 100%)
+      #align(center, image("../results/report/speed_bars.png", width: 82%))
       #table(
         columns: (1fr, auto, auto),
         align: (left, center, center),
         [], [*measured*], [*equal clock* #est],
-        [A / C\*: official (mflux keeps encoders)], [*2.320×*], [2.272×],
-        [A′ / C′: strict, all arms drop encoders], [*2.056×*], [2.021×],
-        [A′ / B′: strict, no bf16 attention], [*1.785×*], [1.762×],
+        [C′: int8 + fusion + bf16 attention], [*2.056×*], [2.021×],
+        [B′: int8 + fusion], [*1.785×*], [1.762×],
       )
-      #src[2 runs per arm (seeds 0 / 1), one A C C A or A B C C B A session.
-        A = mflux bf16 without checkpointing, its fastest official bf16
-        option (1.213 s/step vs 1.455 with checkpointing). Goal was ≥ 1.2×.]
+      #src[Speed-up over A′ = mflux bf16 without gradient checkpointing
+        (its faster setting). All three arms offload the text encoder and
+        VAE after prompt encoding; 2 runs per arm (seeds 0 / 1), one
+        A′ B′ C′ C′ B′ A′ session. Goal was ≥ 1.2×. The figure's footnote
+        uses mflux's default instead (encoders resident, so A swaps on
+        48 GB): a different denominator.]
       - *Breakdown* (older 100-layer config, steady state, 1 session each;
         bases differ, so they do not multiply): bf16 GEMM instead of mflux's
         fp32 GEMM 1.156×, int8 on top 1.162× (with checkpointing); all
         fusion + linear glue vs unfused int8 1.305×. bf16 attention alone:
         1.152× (60-layer, full run).
-      - B′ (1.785×) is the int8 GEMM + lossless-fusion-only number.
+      - B′ (1.785×) is the int8 GEMM + lossless-fusion-only number; C′ adds
+        bf16 attention, which changes numerics.
     ])
     #v(0.18in)
     #panel([Result 2 · Training quality (H200 emulation)], [
@@ -309,8 +314,9 @@
     #v(0.18in)
     #panel([Takeaways], [
       + On an M5 Max, int8 base GEMMs, fused kernels and bf16 attention
-        train a DreamBooth LoRA *2.32×* faster end to end; GEMM + lossless
-        fusion alone gives *1.79×* against the strict baseline.
+        train a DreamBooth LoRA *2.06×* faster end to end than mflux bf16
+        (both offloading the text encoder); int8 + fusion alone gives
+        *1.79×*.
       + Quality is *non-inferior* to bf16 under the pre-registered per-run
         test; int8 inference is *on par* with bf16 on 32 prompts.
       + int8 also makes room for the LLM: with block-granular yield, the
