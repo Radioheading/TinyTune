@@ -24,7 +24,10 @@ def phys_footprint(pid=None):
     """Physical footprint of a process in bytes (what jetsam counts)."""
     buf = ctypes.create_string_buffer(512)
     rc = _LIBPROC.proc_pid_rusage(pid or os.getpid(), _RUSAGE_INFO_V2, buf)
-    assert rc == 0, f"proc_pid_rusage failed: {rc}"
+    # A process that exits between the pid's discovery and this call fails the
+    # query; the caller samples a tree, where that is a process just gone.
+    if rc != 0:
+        return 0
     raw = buf.raw[_PHYS_FOOTPRINT_OFFSET:_PHYS_FOOTPRINT_OFFSET + 8]
     return int.from_bytes(raw, "little")
 
