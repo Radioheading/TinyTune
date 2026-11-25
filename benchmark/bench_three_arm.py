@@ -16,7 +16,10 @@ replacing the blocks' leaf-module trees:
   I: H with the attention in bf16 (``tinytune.lora.set_bf16_attention``;
      changes numerics),
   J: C with every fusion (H plus the cast / LoRA-sum glue of the base
-     linears in the int8 kernels, ``tinytune.lora.set_fusions``).
+     linears in the int8 kernels, ``tinytune.lora.set_fusions``),
+  K / L: C / H with the ``tinytune.lora.KEEP_BF16`` layers (double-stream
+     ``ff.linear_out`` / ``ff_context.linear_out``, single-stream
+     ``attn.to_out``; 30 of 100) as ``bf16c`` (#10 PI2 01:29, option (a)).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -65,7 +68,18 @@ ARMS = {
     "H": ("int8", _ALL),
     "I": ("int8", _ALL + ("bf16_attention",)),
     "J": ("int8", _ALL + ("lora_linear",)),
+    "K": ("int8keep", ()),
+    "L": ("int8keep", _ALL),
 }
+
+
+def convert(transformer, kind):
+    """Convert the block linears to one arm's kind; returns the count."""
+    if kind == "int8keep":
+        return lora.convert_base_linears(
+            transformer, "int8", keep=lora.KEEP_BF16) + (
+                lora.convert_base_linears(transformer, "bf16c"))
+    return lora.convert_base_linears(transformer, kind)
 
 
 def set_arm_fusions(transformer, fusions):
@@ -145,7 +159,7 @@ def build_arm_trees(transformer, arms):
     for kind in sorted({ARMS[label][0] for label in arms} - {None}):
         for block, tree in zip(blocks, stock):
             block.update_modules(tree)
-        counts[kind] = lora.convert_base_linears(transformer, kind)
+        counts[kind] = convert(transformer, kind)
         trees[kind] = [b.leaf_modules() for b in blocks]
     for block, tree in zip(blocks, stock):
         block.update_modules(tree)
