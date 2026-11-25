@@ -9,7 +9,7 @@
 | 画质(训练) | `quality_section.md` | "合并差 **−1.0 pp [−2.25, +0.15]**,**过**。"(第 2 节);"dog 2 个种子上,LoRA 画质与 bf16 持平。"(第 3 节) | Gate 1′ 过(判据 #8 PI2 01:28 写死);M4 判据 1–3 满足、0 偏高越界(PI4 09:4x 结案) |
 | 推理 | `inference_section.md` | "M5 上的 int8 推理(O),1024² 下比 mflux bf16 快 1.50×、比 mflux 8-bit 快 1.67×;在 32 条 prompt 上，画质和 bf16 持平，对 bf16 图的保真不比 mflux 8-bit 差。"(第 2 节结论句) | O 判持平(判据 #18 H24 08:3x 写死);O′ 不做 |
 | 抢占 | `preempt_section.md` | "g3(P2 + int8 训练 + Splash release 时保留 8.5 GiB)对 naive B(整步让出 + Splash 全释放),抢占 TTFT **冷 1.38–1.71×、热 2.30–3.34×**(请求到达点 95% → 10%),**0 / 1174 个内存采样超限**"(结论第 1 条) | 定稿(PI4 09:3x),DA5 11:40 独立核对一致,PI5 11:4x 结案 |
-| 训练速度 | `speed_section.md` | "mflux 和我们都在编码完 prompt 后 offload 文本编码器 + VAE,mflux bf16 不开检查点(A′)对我们的 int8 `--fused --bf16-attention`(C′),500 步整段墙钟 **2.056×**"、"A′ / B′ = **1.785×**"(结论第 1 条);mflux 默认常驻的 2.320× 只作脚注 | 头条口径用户定(#19 PI6 15:4x;数来自 #1 M5 lead 03:3x,#4 DAc 03:40 逐项一致);DA6 14:5x 核过初稿(0 处不一致),改口径后待 DA6 再核(#19) |
+| 训练速度 | `speed_section.md` | "mflux 和我们都在编码完 prompt 后 offload 文本编码器 + VAE,mflux bf16 不开检查点(A′)对我们的 int8 `--fused --bf16-attention`(C′),500 步整段墙钟 **2.056×**"、"A′ / B′ = **1.785×**"(结论第 1 条);mflux 默认常驻的 2.320× 只作脚注 | 头条口径用户定(#19 PI6 15:4x;数来自 #1 M5 lead 03:3x,#4 DAc 03:40 逐项一致);DA6 14:5x 核过初稿、15:4x 核过改口径稿,都是 0 处不一致(#19) |
 
 ## 文件
 
