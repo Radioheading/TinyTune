@@ -1,7 +1,8 @@
 """M4 statistics (#16, PI3 05:0x): M5-trained LoRAs vs the h200 emulation.
 
 Implements the criteria fixed before any M4 number, nothing else. Arms
-(M5 queue A B C C B A, seeds 0 0 0 1 1 1, subject dog): A = mflux bf16,
+(M5 queue A B C C B A, seeds 0 0 0 1 1 1, subject dog; the official
+group A C C A has no B, which is then left out): A = mflux bf16,
 B = int8 fused, C = int8 fused + bf16 attention. Each M5 LoRA is converted
 to diffusers and generates the Gate 1 grid (25 prompts x inference seeds
 0-3) scored by dreambooth_score.py.
@@ -33,19 +34,20 @@ MAX_LOST = 5
 LOSS_NOISE = 0.0033  # h200 #7
 LOSS_K = 3
 STEPS = 500
-ARMS = ('A', 'B', 'C')
 SEEDS = (0, 1)
 METRICS = ('dino', 'clip_i', 'clip_t')
 
 
 def parse_runs(specs):
-    """{(arm, seed): path} from ARM:SEED:PATH; all six runs must be given."""
+    """{(arm, seed): path} from ARM:SEED:PATH; A and C required, B optional."""
     out = {}
     for spec in specs:
         arm, seed, path = spec.split(':', 2)
         out[(arm, int(seed))] = path
-    want = {(a, s) for a in ARMS for s in SEEDS}
-    assert set(out) == want, f'need exactly {sorted(want)}, got {sorted(out)}'
+    need = {(a, s) for a in ('A', 'C') for s in SEEDS}
+    with_b = need | {('B', s) for s in SEEDS}
+    assert set(out) in (need, with_b), (
+        f'need {sorted(need)} (+ B for both seeds), got {sorted(out)}')
     return out
 
 
@@ -70,10 +72,13 @@ def h200_reference(root):
         'scores': g1p.scores_path(root, 'dog', 'none', k)
     } for k in range(3)]
     table = gate_stats.load_table(rows)
-    dog_means = [float(table[('dog', str(k), 'none')]['dino'].mean())
-                 for k in range(3)]
-    delta = {m: v['delta']
-             for m, v in gate_stats.margins(table, 'none', 'base')['dog'].items()}
+    dog_means = [
+        float(table[('dog', str(k), 'none')]['dino'].mean()) for k in range(3)
+    ]
+    delta = {
+        m: v['delta']
+        for m, v in gate_stats.margins(table, 'none', 'base')['dog'].items()
+    }
     with open('results/gate1p/naive.json', encoding='utf-8') as f:
         old = json.load(f)['old_15_cluster']
     ranges = {}
@@ -108,7 +113,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n', maxsplit=1)[0])
     ap.add_argument('--h200_root', required=True, help='gate1 tree root')
     ap.add_argument('--scores', nargs='+', required=True, help='ARM:SEED:PATH')
-    ap.add_argument('--loss', nargs='+', help='ARM:SEED:PATH (M5 per-step loss CSV)')
+    ap.add_argument('--loss',
+                    nargs='+',
+                    help='ARM:SEED:PATH (M5 per-step loss CSV)')
     ap.add_argument('--out')
     args = ap.parse_args()
 
@@ -124,8 +131,10 @@ def main():
         'A_mean_dino': a_means,
         'pass': all(lo <= v <= hi for v in a_means.values())
     }
-    lost = {f'{a}_s{s}': int((grids[(a, s)]['dino'] < g1p.LOST_DINO).sum())
-            for a in ARMS for s in SEEDS}
+    lost = {
+        f'{a}_s{s}': int((grids[(a, s)]['dino'] < g1p.LOST_DINO).sum())
+        for a, s in sorted(grids)
+    }
     res['c1_binding'] = {
         'lost': lost,
         'max_allowed': MAX_LOST,
@@ -135,11 +144,16 @@ def main():
     res['c2_paired'] = c2
     res['c2_paired']['pass'] = all(
         v['in_range'] for blk in c2.values() for v in blk.values())
-    res['description_B-A'] = {f's{s}': paired(grids, 'B', s, ref) for s in SEEDS}
+    if ('B', 0) in grids:
+        res['description_B-A'] = {
+            f's{s}': paired(grids, 'B', s, ref) for s in SEEDS
+        }
     if args.loss:
         loss = {k: read_loss(p) for k, p in parse_runs(args.loss).items()}
-        diff = {f's{s}': float((loss[('C', s)] - loss[('A', s)]).mean())
-                for s in SEEDS}
+        diff = {
+            f's{s}': float((loss[('C', s)] - loss[('A', s)]).mean())
+            for s in SEEDS
+        }
         res['c3_loss'] = {
             'mean_C-A': diff,
             'limit': LOSS_K * LOSS_NOISE,

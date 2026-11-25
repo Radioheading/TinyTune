@@ -12,9 +12,16 @@ from results/gate1p/{naive,sensitivity}.json.
 Every number is recomputed from the scores.json files; --check compares each
 run with DB3's runs.csv and fails on any mismatch.
 
+With --m4 the script instead writes the M4 dog table (#16, PI4 on #9): M5
+bf16 (A) vs M5 int8 (C*) of the official group, and A' / B' / C' of the strict
+group, each 2 train seeds x 100 images, beside h200 dog bf16 / naive.
+
 Usage (from the repo root):
   python -m benchmark.quality_table --root ~/inkling_dm/out/tinytune/gate1 \
       --check results/report/runs.csv --out results/report/quality_table.md
+  python -m benchmark.quality_table --root ~/inkling_dm/out/tinytune/gate1 \
+      --m4 A:0:a0/scores.json ... C:1:c1/scores.json A2:0:... B2:0:... C2:1:... \
+      --out results/m4/quality_table.md
 """
 import argparse
 import csv
@@ -39,7 +46,7 @@ CSV_COLS = {
     'clip_t': 'mean_clip_t'
 }
 # Two-sided 95% t quantiles (t_0.975) for the degrees of freedom used here.
-T975 = {2: 4.302653, 22: 2.073873, 24: 2.063899}
+T975 = {1: 12.706205, 2: 4.302653, 22: 2.073873, 24: 2.063899}
 CSV_TOL = 1e-6
 
 
@@ -66,8 +73,10 @@ def load(root):
 def check_csv(runs, path):
     """Assert DB3's runs.csv agrees with the recomputed value of every run."""
     with open(path, encoding='utf-8') as f:
-        rows = {(r['subject'], r['arm'], int(r['seed']) if r['seed'] else None):
-                r for r in csv.DictReader(f)}
+        rows = {
+            (r['subject'], r['arm'], int(r['seed']) if r['seed'] else None): r
+            for r in csv.DictReader(f)
+        }
     for key, st in runs.items():
         assert key in rows, f'{key} missing from {path}'
         row = rows[key]
@@ -96,12 +105,15 @@ def table(runs):
             '|---|---|---|---|---|---|'
         ]
         for s, seeds in SEEDS.items():
-            arm = {a: np.array([runs[(s, a, k)][m] for k in seeds]) for a in ARMS}
+            arm = {
+                a: np.array([runs[(s, a, k)][m] for k in seeds]) for a in ARMS
+            }
             mean, lo, hi = paired_t(arm['w8a8g8'] - arm['none'])
-            lines.append(f'| {s} | {len(seeds)}(种子 {seeds.start}–'
-                         f'{seeds.stop - 1}) | {runs[(s, "base", None)][m]:.4f} | '
-                         f'{arm["none"].mean():.4f} | {arm["w8a8g8"].mean():.4f} | '
-                         f'{mean:+.4f} [{lo:+.4f}, {hi:+.4f}] |')
+            lines.append(
+                f'| {s} | {len(seeds)}(种子 {seeds.start}–'
+                f'{seeds.stop - 1}) | {runs[(s, "base", None)][m]:.4f} | '
+                f'{arm["none"].mean():.4f} | {arm["w8a8g8"].mean():.4f} | '
+                f'{mean:+.4f} [{lo:+.4f}, {hi:+.4f}] |')
         lines.append('')
     return lines
 
@@ -124,12 +136,113 @@ def secondary():
     return lines
 
 
+M4_GROUPS = {'official': ('A', 'C'), 'strict': ('A2', 'B2', 'C2')}
+M4_NAMES = {'A': 'A', 'C': 'C*', 'A2': "A′", 'B2': "B′", 'C2': "C′"}
+M4_SEEDS = (0, 1)
+
+
+def m4_load(specs):
+    """{(arm, seed): run stats} from ARM:SEED:PATH; every group is complete."""
+    runs = {}
+    for spec in specs:
+        arm, seed, path = spec.split(':', 2)
+        assert arm in M4_NAMES, f'unknown M4 arm {arm}'
+        runs[(arm, int(seed))] = run_stats(path)
+    arms = {a for a, _ in runs}
+    for group, members in M4_GROUPS.items():
+        if arms & set(members):
+            want = {(a, k) for a in members for k in M4_SEEDS}
+            assert want <= set(runs), f'{group}: need {sorted(want)}'
+    return runs
+
+
+def m4_table(runs, h200):
+    """Markdown lines: per metric, the M5 groups beside h200 dog."""
+    names = {'dino': 'DINO', 'clip_i': 'CLIP-I', 'clip_t': 'CLIP-T'}
+    h_seeds = SEEDS['dog']
+    lines = []
+    for m in METRICS:
+        lines += [
+            f'### {names[m]}', '', '| 组 | 臂(各 2 个种子 × 100 张) | 均值 | 每种子 | '
+            'Δ 对 bf16 臂 [配对 t 95% CI] |', '|---|---|---|---|---|'
+        ]
+        for group, members in M4_GROUPS.items():
+            if (members[0], 0) not in runs:
+                continue
+            ref = np.array([runs[(members[0], k)][m] for k in M4_SEEDS])
+            for a in members:
+                v = np.array([runs[(a, k)][m] for k in M4_SEEDS])
+                per = ' / '.join(f'{x:.4f}' for x in v)
+                delta = '—'
+                if a != members[0]:
+                    mean, lo, hi = paired_t(v - ref)
+                    delta = f'{mean:+.4f} [{lo:+.4f}, {hi:+.4f}]'
+                lines.append(f'| M5 {group} | {M4_NAMES[a]} | {v.mean():.4f} | '
+                             f'{per} | {delta} |')
+        arm = {
+            a: np.array([h200[('dog', a, k)][m] for k in h_seeds]) for a in ARMS
+        }
+        mean, lo, hi = paired_t(arm['w8a8g8'] - arm['none'])
+        for a, label in (('none', 'bf16'), ('w8a8g8', 'naive')):
+            per = ' / '.join(f'{x:.4f}' for x in arm[a])
+            delta = (f'{mean:+.4f} [{lo:+.4f}, {hi:+.4f}]'
+                     if a == 'w8a8g8' else '—')
+            lines.append(f'| h200 参照(3 种子) | {label} | {arm[a].mean():.4f} '
+                         f'| {per} | {delta} |')
+        lines.append(f'| h200 参照 | base(1 run) | '
+                     f'{h200[("dog", "base", None)][m]:.4f} | — | — |')
+        lines.append('')
+    lines += [
+        '### 次要:每 run 丢失数(单图 DINO < 0.3,/100)', '', '| 臂 | 种子 0 | 种子 1 |',
+        '|---|---|---|'
+    ]
+    for a in M4_NAMES:
+        if (a, 0) in runs:
+            lines.append(f'| M5 {M4_NAMES[a]} | {runs[(a, 0)]["lost"]} | '
+                         f'{runs[(a, 1)]["lost"]} |')
+    for a, label in (('none', 'bf16'), ('w8a8g8', 'naive')):
+        lost = ' / '.join(str(h200[('dog', a, k)]['lost']) for k in h_seeds)
+        lines.append(f'| h200 {label}(种子 0–2) | {lost} | |')
+    return lines
+
+
+def m4_main(args):
+    """Write the M4 dog table."""
+    runs = m4_load(args.m4)
+    h200 = {
+        ('dog', 'base', None): run_stats(f'{args.root}/dog/base/scores.json')
+    }
+    for a in ARMS:
+        for k in SEEDS['dog']:
+            h200[('dog', a,
+                  k)] = run_stats(g1p.scores_path(args.root, 'dog', a, k))
+    md = [
+        '# M4 画质主表:dog,M5 训练的 LoRA vs h200 仿真(FourTune 口径,只作描述)', '',
+        'M5 的 LoRA 在 M5 上训练(60 层 + `--sigma-grid-steps 290`),转换到 '
+        'diffusers 后在 h200 出图:bf16 臂用 bf16 推理,int8 臂用 W8A8 推理,'
+        '25 prompt × 推理种子 0–3 = 100 张 / run,各训练、出图 1 次,实测。'
+        '官方组 A / C*(A C* C* A);严分母组 A′ / B′ / C′(A′ B′ C′ C′ B′ A′)。'
+        'Δ 按训练种子配对;M5 只有 2 个种子,配对 t 自由度 1(t = 12.71),'
+        '区间很宽,读每种子的值。h200 参照 = Gate 1 dog(3 个种子)。', ''
+    ] + m4_table(runs, h200) + [
+        '',
+        '来源:各 run 的 `scores.json`。生成:`python -m benchmark.quality_table --m4 ...`。'
+    ]
+    with open(args.out, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(md) + '\n')
+    print('\n'.join(md))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n', maxsplit=1)[0])
     ap.add_argument('--root', required=True, help='gate1 tree root')
     ap.add_argument('--check', help="DB3's runs.csv to verify against")
+    ap.add_argument('--m4', nargs='+', help='ARM:SEED:PATH, M4 dog table')
     ap.add_argument('--out', required=True)
     args = ap.parse_args()
+    if args.m4:
+        m4_main(args)
+        return
     runs = load(args.root)
     checked = check_csv(runs, args.check) if args.check else 0
     md = [
@@ -141,8 +254,8 @@ def main():
         '配对 t 区间。只作描述,不做判决。can 的种子 0–24 和 clock 的 0–22 含'
         '促成 Gate 1′ 的探索种子(can 0–4、clock 0–2)。', ''
     ] + table(runs) + [
-        '', '## 次要:逐 run 丢失率差(Gate 1′,can 种子 5–24、clock 3–22,每臂 40 个 run)',
-        '', '分层 bootstrap 10⁴ 次,两主体等权;0.3 是写死的判据,0.25 / 0.35 是事后做的,只作描述。', ''
+        '', '## 次要:逐 run 丢失率差(Gate 1′,can 种子 5–24、clock 3–22,每臂 40 个 run)', '',
+        '分层 bootstrap 10⁴ 次,两主体等权;0.3 是写死的判据,0.25 / 0.35 是事后做的,只作描述。', ''
     ] + secondary() + [
         '', f'来源:各 run 的 `scores.json`(`--root` 下)。'
         f'DB3 的 `runs.csv` 已逐行复核 {checked} 个 run(均值误差 < {CSV_TOL},丢失数相等)。'
