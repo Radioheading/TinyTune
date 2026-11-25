@@ -57,7 +57,7 @@ INFER_SEED = 0
 TILE = 224
 
 
-def plot_paired(root, out):
+def plot_paired(root, out, dpi=200):
     """Slope chart per subject: bf16 -> naive lost count, one line per seed."""
     fig, axes = plt.subplots(1, 2, figsize=(9, 5), sharey=True)
     for ax, (subject, seeds) in zip(axes, g1p.PRIMARY.items()):
@@ -121,7 +121,7 @@ def plot_paired(root, out):
         fontsize=11,
         color=INK)
     fig.tight_layout()
-    fig.savefig(out, dpi=200)
+    fig.savefig(out, dpi=dpi)
 
 
 def dino_of(root, subject, arm):
@@ -133,7 +133,7 @@ def dino_of(root, subject, arm):
         }
 
 
-def plot_montage(root, out):
+def plot_montage(root, out, dpi=110):
     """Rows = subjects; columns = prompts x arms; tiles captioned with DINO."""
     ncol = len(PROMPTS) * len(ARMS)
     fig, axes = plt.subplots(len(SUBJECTS),
@@ -163,10 +163,10 @@ def plot_montage(root, out):
         fontsize=10,
         color=INK)
     fig.tight_layout()
-    fig.savefig(out, dpi=110)
+    fig.savefig(out, dpi=dpi)
 
 
-def plot_delta(root, m4_specs, out):
+def plot_delta(root, m4_specs, out, dpi=110):
     """Forest plot of the main-table Delta, one panel per metric."""
     runs = qt.load(root)
     rows = []  # (label, {metric: (mean, lo, hi)}, is_m5)
@@ -228,7 +228,7 @@ def plot_delta(root, m4_specs, out):
         fontsize=10,
         color=INK)
     fig.tight_layout()
-    fig.savefig(out, dpi=110)
+    fig.savefig(out, dpi=dpi)
 
 
 INFER_ARMS = (('bf16', 'A: mflux bf16'), ('w8', 'Q: mflux 8-bit'),
@@ -237,7 +237,7 @@ INFER_PROMPTS = ((0, 'lowest Q DINO'), (13, 'lowest O DINO'),
                  (29, 'lowest O CLIP-I'), (31, 'text sign'))
 
 
-def plot_infer(root, scores, out):
+def plot_infer(root, scores, out, dpi=110):
     """Rows = prompts; columns = arms; tiles captioned with the scores."""
     with open(scores, encoding='utf-8') as f:
         rec = json.load(f)['records']
@@ -270,14 +270,14 @@ def plot_infer(root, scores, out):
         fontsize=8,
         color=INK)
     fig.tight_layout()
-    fig.savefig(out, dpi=110)
+    fig.savefig(out, dpi=dpi)
 
 
 SPEED_ARMS = (('A', "A': mflux bf16"), ('B', "B': int8 + fused"),
               ('C', "C': int8 + fused\n+ bf16 attention"))
 
 
-def plot_speed(root, out):
+def plot_speed(root, out, dpi=110):
     """Bars of mean 500-step wall clock (s60); dots are the two segments."""
     with open(os.path.join(root, 's60_abccba.json'), encoding='utf-8') as f:
         data = json.load(f)['arms']
@@ -319,7 +319,7 @@ def plot_speed(root, out):
              fontsize=7,
              color=MUTED)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
-    fig.savefig(out, dpi=110)
+    fig.savefig(out, dpi=dpi)
 
 
 def main():
@@ -332,18 +332,23 @@ def main():
     ap.add_argument('--m4', nargs='+', help='delta: ARM:SEED:PATH M5 runs')
     ap.add_argument('--scores', help='infer: infer_quality scores.json')
     ap.add_argument('--out', required=True)
+    ap.add_argument('--dpi',
+                    type=int,
+                    help='override the figure\'s dpi (poster prints at 300); '
+                    'the report figures keep their own')
     args = ap.parse_args()
+    dpi = {} if args.dpi is None else {'dpi': args.dpi}
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     if args.cmd == 'paired':
-        plot_paired(args.root, args.out)
+        plot_paired(args.root, args.out, **dpi)
     elif args.cmd == 'montage':
-        plot_montage(args.root, args.out)
+        plot_montage(args.root, args.out, **dpi)
     elif args.cmd == 'infer':
-        plot_infer(args.root, args.scores, args.out)
+        plot_infer(args.root, args.scores, args.out, **dpi)
     elif args.cmd == 'speed':
-        plot_speed(args.root, args.out)
+        plot_speed(args.root, args.out, **dpi)
     else:
-        plot_delta(args.root, args.m4, args.out)
+        plot_delta(args.root, args.m4, args.out, **dpi)
 
 
 if __name__ == '__main__':
