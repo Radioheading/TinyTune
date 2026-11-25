@@ -26,7 +26,7 @@ switches the big tier to F's kernels (single-stream projection unpacked, LoRA
 h kept, bf16 attention); the small tier keeps g3's.
 
 usage: trainer.py CONFIG RUN_DIR [--seconds S] [--max-steps N] [--warm-steps N]
-                  [--stash-dir D] [--base stock|int8] [--fused]
+                  [--stash-dir D] [--base stock|int8|bf16c] [--fused]
 Writes RUN/trainer.jsonl; reads RUN/{CONTROL,STOP,REQ_FLAG}; writes TRAIN_READY.
 CONTROL is a JSON {"mode": none|block|step, "arm": str, "tier": small|big}.
 """
@@ -99,7 +99,7 @@ class Trainer:
                  cache_limit_gb=None,
                  adapter_every=0,
                  big_kernels="g3"):
-        assert base in ("stock", "int8"), f"unknown base {base}"
+        assert base in ("stock", "int8", "bf16c"), f"unknown base {base}"
         assert base == "int8" or not fused, "the fusions need the int8 base"
         self.run_dir = Path(run_dir)
         self.check_grads = check_grads
@@ -207,6 +207,13 @@ class Trainer:
             mx.clear_cache()
             lora.convert_base_linears(self.transformer, "int8")
             lora.set_fusions(self.transformer, fused)
+            self._stage("convert")
+        elif base == "bf16c":
+            # The ladder's strong baseline S (mflux_baseline.py --bf16-linear
+            # --bf16-attention): block linears as Bf16BaseLinear, q / k / v in
+            # bf16 at the stock SDPA.
+            lora.convert_base_linears(self.transformer, "bf16c")
+            lora.set_bf16_attention(self.transformer, True)
             self._stage("convert")
         self.stash = None
         if stash_dir:
@@ -667,7 +674,11 @@ def main():
     ap.add_argument("--check-grads", action="store_true")
     ap.add_argument("--checkpoint-every", type=int, default=0)
     ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--base", choices=("stock", "int8"), default="stock")
+    ap.add_argument("--base",
+                    choices=("stock", "int8", "bf16c"),
+                    default="stock",
+                    help="bf16c: the ladder's S (bf16 block linears and "
+                    "attention)")
     ap.add_argument("--fused", action="store_true")
     ap.add_argument("--adapter-every",
                     type=int,
