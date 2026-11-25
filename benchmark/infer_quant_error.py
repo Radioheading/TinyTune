@@ -13,7 +13,9 @@ a different choice of int8 block linears:
   noise:<c>   bf16 ``to_qkv_mlp_proj`` plus Gaussian noise in columns ``c``
               with, per token, the RMS of the int8 error there (is the
               network this sensitive to any error of that size?),
-  splice:mlp@<b>  ``splice:mlp`` in single block ``b`` only.
+  splice:mlp@<b>  ``splice:mlp`` in single block ``b`` only,
+  keep:<n>    O with the last single-stream linears ``LAST_BLOCK_KEEPS[n]``
+              left bf16 (also with SmoothQuant).
 The reference is A (stock mflux bf16). For the steps in ``--steps`` the
 latents are A's own trajectory (not compiled, same scheduler as mflux), and
 each variant is run on the same latents: RMS(out - A) / RMS(A) of the
@@ -58,6 +60,14 @@ QKV_MLP_COLUMNS = {
     "mlp": (3 * _INNER, None),
 }
 SINGLE_BLOCKS = 20
+# Linears left bf16 by the ``keep:<name>`` variants: the end of the single
+# stream, whose error reaches ``norm_out`` unmixed.
+_LAST = "single_transformer_blocks.19."
+LAST_BLOCK_KEEPS = {
+    "s19qkv": (_LAST + "attn.to_qkv_mlp_proj",),
+    "s19": (_LAST + "attn.*",),
+    "s18-19": (_LAST + "attn.*", "single_transformer_blocks.18.attn.*"),
+}
 LINEAR_TYPES = [
     (lora.BLOCK_ROOTS[0], path) for path, _ in lora.DOUBLE_LINEARS
 ] + [(lora.BLOCK_ROOTS[1], path) for path, _ in lora.SINGLE_LINEARS]
@@ -239,6 +249,12 @@ def variants(calibrations, alphas):
             table[f"{kind}:{cols}"] = {kind: cols}
     for block in range(SINGLE_BLOCKS):
         table[f"splice:mlp@{block}"] = {"splice": "mlp", "block": block}
+    for name, keep in LAST_BLOCK_KEEPS.items():
+        table[f"keep:{name}"] = {"keep": keep}
+        table[f"keep:{name}+sq0.5:infer"] = {
+            "keep": keep,
+            "smooth": ("infer", 0.5)
+        }
     return table
 
 
