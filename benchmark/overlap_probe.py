@@ -240,14 +240,15 @@ class ProcHandle:
         return result
 
 
-def window_rate(iters, t0, warm_s):
-    """Iterations per second over the iterations that start after warm-up."""
-    kept = [(a, b) for a, b in iters if a >= t0 + warm_s]
+def window_rate(iters, t0, t1, warm_s):
+    """Rate over the iterations inside [t0 + warm, t1], with their span."""
+    kept = [(a, b) for a, b in iters if a >= t0 + warm_s and b <= t1]
     assert len(kept) >= 2, f"only {len(kept)} iterations in the window"
     return {
         "rate": len(kept) / (kept[-1][1] - kept[0][0]),
         "n": len(kept),
         "iter_s_median": statistics.median(b - a for a, b in kept),
+        "span": [kept[0][0], kept[-1][1]],
     }
 
 
@@ -261,17 +262,6 @@ def trainer_steps(out_json, loss_csv):
     rows = Path(loss_csv).read_text().splitlines()[1:]
     return [(base + float(r.split(",")[1]), base + float(r.split(",")[2]))
             for r in rows]
-
-
-def trainer_rate(steps, t0, t1, warm_s):
-    """Steps per second over the steps that lie inside [t0 + warm, t1]."""
-    kept = [(a, b) for a, b in steps if a >= t0 + warm_s and b <= t1]
-    assert len(kept) >= 2, f"only {len(kept)} trainer steps in the window"
-    return {
-        "rate": len(kept) / (kept[-1][1] - kept[0][0]),
-        "n": len(kept),
-        "iter_s_median": statistics.median(b - a for a, b in kept),
-    }
 
 
 def _num(row, key):
@@ -397,7 +387,7 @@ def drive(args, workload_argv):
                 for t in (t0, t1)
             ],
             "rates": {
-                n: window_rate(v, t0, args.warm_s) for n, v in iters.items()
+                n: window_rate(v, t0, t1, args.warm_s) for n, v in iters.items()
             },
         })
     if trainer is not None:
@@ -405,8 +395,8 @@ def drive(args, workload_argv):
         steps = trainer_steps(args.trainer_out, args.trainer_loss)
         for seg in segments:
             if "b" in seg["cell"]:
-                seg["rates"]["b"] = trainer_rate(steps, seg["t0"], seg["t1"],
-                                                 args.warm_s)
+                seg["rates"]["b"] = window_rate(steps, seg["t0"], seg["t1"],
+                                                args.warm_s)
                 assert steps[-1][1] > seg["t1"], "trainer ended inside a window"
     peaks = {name: h.close() for name, h in handles.items()}
     if args.gpustat:
