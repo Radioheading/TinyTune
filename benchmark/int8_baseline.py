@@ -6,11 +6,12 @@ final LoRA under ``--run-root``). The only change: when mflux enters
 ``TrainingTrainer.train`` (data encoded, LoRA injected), every linear in
 the double- and single-stream blocks becomes an ``Int8BaseLinear``; the
 LoRA branch, attention and elementwise ops stay stock unless ``--fused``
-switches on every elementwise fusion (``tinytune.lora.set_fusions``);
-``--bf16-attention`` (needs ``--fused``) runs the attention in bf16
+switches on every elementwise fusion (``tinytune.lora.set_fusions``) and
+reads the single-stream projection in place
+(``set_fused_single_attention(..., "unpack")``; same values as without it);
+``--no-unpack-proj`` keeps the unpacked path off, as in the 346e117 headline
+arm; ``--bf16-attention`` (needs ``--fused``) runs the attention in bf16
 (``tinytune.lora.set_bf16_attention``, a numerics change; off by default);
-``--unpack-proj`` (needs ``--fused``) reads the single-stream projection in
-place (``set_fused_single_attention(..., "unpack")``; same values);
 ``--lora-epilogue`` (needs ``--fused``) runs the LoRA rank-16 products in
 the int8 GEMM epilogues (``tinytune.lora.set_lora_epilogue``; off by
 default).
@@ -55,7 +56,8 @@ def _install_int8_base(args):
                                    kwargs["training_spec"].seed)
         count = lora.convert_base_linears(transformer, "int8", **variants)
         lora.set_fusions(transformer, args.fused)
-        if args.unpack_proj:
+        unpack_proj = args.fused and not args.no_unpack_proj
+        if unpack_proj:
             lora.set_fused_single_attention(transformer, "unpack")
         lora.set_bf16_attention(transformer, args.bf16_attention)
         lora.set_lora_epilogue(transformer, args.lora_epilogue)
@@ -64,7 +66,7 @@ def _install_int8_base(args):
             f"{time.monotonic() - start:.1f} s, fusions {args.fused}, "
             f"bf16 attention {args.bf16_attention}, "
             f"LoRA epilogue {args.lora_epilogue}, "
-            f"unpack proj {args.unpack_proj}, "
+            f"unpack proj {unpack_proj}, "
             f"smooth {args.smooth_calib} alpha {args.smooth_alpha}, "
             f"dY rounding {args.grad_rounding}",
             flush=True)
@@ -88,10 +90,10 @@ if __name__ == "__main__":
     parser.add_argument("--fused",
                         action="store_true",
                         help="Turn on every elementwise fusion.")
-    parser.add_argument("--unpack-proj",
+    parser.add_argument("--no-unpack-proj",
                         action="store_true",
-                        help="Read the single-stream projection in place "
-                        "(needs --fused).")
+                        help="With --fused, keep the single-stream projection "
+                        "split (the 346e117 headline arm).")
     parser.add_argument("--lora-epilogue",
                         action="store_true",
                         help="LoRA products in the int8 GEMM epilogues "
@@ -110,7 +112,7 @@ if __name__ == "__main__":
     own, rest = parser.parse_known_args()
     assert own.fused or not own.bf16_attention, "--bf16-attention needs --fused"
     assert own.fused or not own.lora_epilogue, "--lora-epilogue needs --fused"
-    assert own.fused or not own.unpack_proj, "--unpack-proj needs --fused"
+    assert own.fused or not own.no_unpack_proj, "--no-unpack-proj needs --fused"
     sys.argv[1:] = rest
     _install_int8_base(own)
     mflux_baseline.main()
