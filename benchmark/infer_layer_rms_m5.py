@@ -12,7 +12,10 @@ RMS(y_q - y_bf16) / RMS(y_bf16):
                    RMS(reference) on ``--ref-rows`` evenly spaced rows of the
                    same input, i.e. kernel bugs rather than rounding,
   cumulative       the layer output inside O (all int8 + fusions + bf16
-                   attention) against the bf16 run.
+                   attention) against the bf16 run; for the single-stream
+                   linears also over text and image rows separately.
+The transformer tail (input and output of ``norm_out``, output of
+``proj_out``) gets the same cumulative error and the RMS of the reference.
 Also lists every module whose class differs between A and O, and the
 transformer output error of O and of int8 linears without fusions.
 
@@ -39,15 +42,15 @@ LORA_RANK = 16
 
 
 class _Recorder(nn.Module):
-    """Wraps a linear and keeps its last input and output."""
+    """Wraps a module and keeps its last first input and output."""
 
     def __init__(self, linear):
         super().__init__()
         self.linear = linear
         self.x = self.y = None
 
-    def __call__(self, x):
-        y = self.linear(x)
+    def __call__(self, x, *args):
+        y = self.linear(x, *args)
         self.x, self.y = x, y
         return y
 
@@ -132,6 +135,18 @@ class Probe:
         assert len(found) == len(self.table), len(found)
         return found
 
+    def record_tail(self):
+        """Wrap ``norm_out`` and ``proj_out``; returns their recorders."""
+        tr = self.transformer
+        tr.norm_out, tr.proj_out = _Recorder(tr.norm_out), _Recorder(
+            tr.proj_out)
+        return tr.norm_out, tr.proj_out
+
+    def unwrap_tail(self):
+        """Undo ``record_tail``."""
+        tr = self.transformer
+        tr.norm_out, tr.proj_out = tr.norm_out.linear, tr.proj_out.linear
+
     def run(self):
         """Transformer output on the step's inputs, evaluated."""
         out = self.transformer(**self.inputs)
@@ -186,8 +201,12 @@ def main():
     probe.set_arm(False)
     classes_a = module_classes(tr)
     recorders = probe.record()
+    tail_a = probe.record_tail()
     out_a = probe.run()
+    tail_a = [to_np(tail_a[0].x), to_np(tail_a[0].y), to_np(tail_a[1].y)]
+    probe.unwrap_tail()
     bf16 = {n: (r.linear, r.x, r.y, to_np(r.y)) for n, r in recorders.items()}
+    txt = probe.inputs["encoder_hidden_states"].shape[1]
 
     layers = {}
     for name, (stock, x, y, _) in bf16.items():
@@ -201,9 +220,24 @@ def main():
     lora.convert_base_linears(tr, "int8")
     classes_o = module_classes(tr)
     recorders = probe.record()
+    tail_o = probe.record_tail()
     out_o = probe.run()
+    tail_o = [to_np(tail_o[0].x), to_np(tail_o[0].y), to_np(tail_o[1].y)]
+    probe.unwrap_tail()
     for name, r in recorders.items():
-        layers[name]["cumulative"] = rms_ratio(to_np(r.y), bf16[name][3])
+        y, ref = to_np(r.y), bf16[name][3]
+        layers[name]["cumulative"] = rms_ratio(y, ref)
+        if name.startswith(lora.BLOCK_ROOTS[1]):
+            layers[name]["cumulative_txt"] = rms_ratio(y[:txt], ref[:txt])
+            layers[name]["cumulative_img"] = rms_ratio(y[txt:], ref[txt:])
+    tail = {
+        point: {
+            "cumulative": rms_ratio(o, a),
+            "rms_ref": float(np.sqrt((a.astype(np.float64)**2).mean())),
+        } for point, o, a in zip(("norm_out_in", "norm_out_out",
+                                 "proj_out"), tail_o, tail_a)
+    }
+    print(f"TAIL {tail}", flush=True)
 
     h200 = json.loads(args.h200.read_text(encoding="utf-8"))["layers"]
     order = {name: index for index, name in probe.table.values()}
@@ -237,6 +271,7 @@ def main():
                 k: str(v) for k, v in vars(args).items()
             },
             "summary": summary,
+            "tail": tail,
             "changed_modules": changed,
             "layers": layers,
         },
