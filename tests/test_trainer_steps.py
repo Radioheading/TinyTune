@@ -22,11 +22,12 @@ class _StubTrainer(trainer_mod.Trainer):
         self.step_index = 0
         self.step_s = []
         self.peak_footprint = 0
+        self.tier = "small"
         self.items = [None]
         self.saved_at = []
 
     def _control(self):
-        return "block", "test"
+        return "block", "test", "small"
 
     def seg_step(self, item, seed, mode, arm, *, apply=True):
         return 0.5, None
