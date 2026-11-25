@@ -1,0 +1,14 @@
+# 报告画质部分:文件索引
+
+全部只作描述;判决只看 Gate 1′(#8 PI2 01:28 写死)。每个 run 100 张图(25 prompt × 推理种子 0–3),各训练、出图 1 次,实测。
+
+| 文件 | 内容 | n | 生成 |
+|---|---|---|---|
+| `quality_table.md` | FourTune 式主表:5 主体 × {base, bf16, naive} 的 DINO / CLIP-I / CLIP-T 均值,Δ 和配对 t 95% CI;次要是 Gate 1′ 丢失率差和阈值敏感度 | dog / cat / dog6 3 种子,can 25,clock 23 | `python -m benchmark.quality_table` |
+| `quality_delta.png` | 主表 Δ(naive − bf16)的森林图;M4 出数后加 M5 dog 行 | 同上 | `python3 -m benchmark.report_figures delta` |
+| `gate1p_paired.png` | Gate 1′ 逐 run 丢失数,按种子配对 | can 5–24,clock 3–22 | `report_figures paired` |
+| `montage.png` | 5 主体 × {base, bf16, naive} 示例图(选图规则看图前写死) | 训练种子 0,prompt 0 / 5 / 10 | `report_figures montage` |
+| `criteria_table.md` | 新旧判据对照,为什么改、什么时候改 | — | 手写 |
+| `runs.csv` | DB3 的逐 run 汇总,已逐行复核 | 119 run | DB3 |
+
+M4(M5 训练的 LoRA)的 dog 表在 `results/m4/quality_table.md`;推理画质(#18)在 `results/infer18/`(出数后)。h200 上没有 CJK 字体，图内文字用英文。

@@ -9,6 +9,9 @@ Subcommands
            Selection rule, fixed before looking at any image: train seed 0
            (the first seed of every subject), prompts 0 / 5 / 10, inference
            seed 0. Each tile is captioned with its DINO score.
+  delta    Main-table Delta (naive - bf16, paired-t 95% CI across train
+           seeds) per subject and metric, from quality_table.py; with --m4
+           the M5 dog rows (C* - A, B' - A; 2 seeds, df 1) are added.
 
 Usage (from the repo root):
   python -m benchmark.report_figures paired --root ~/inkling_dm/out/tinytune/gate1 \
@@ -25,6 +28,7 @@ import numpy as np
 from PIL import Image
 
 from benchmark import gate1p_stats as g1p
+from benchmark import quality_table as qt
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # pylint: disable=wrong-import-position,ungrouped-imports
@@ -89,21 +93,23 @@ def plot_paired(root, out):
                         color=INK)
         n_sev = (sum(ctrl[k] >= severe for k in seeds),
                  sum(cand[k] >= severe for k in seeds))
-        ax.set_title(f'{subject}, train seeds {seeds.start}-{seeds.stop - 1} '
-                     f'(n={len(seeds)} pairs)\nsevere runs bf16 {n_sev[0]}/'
-                     f'{len(seeds)}, naive {n_sev[1]}/{len(seeds)}',
-                     fontsize=10,
-                     color=INK)
+        ax.set_title(
+            f'{subject}, train seeds {seeds.start}-{seeds.stop - 1} '
+            f'(n={len(seeds)} pairs)\nsevere runs bf16 {n_sev[0]}/'
+            f'{len(seeds)}, naive {n_sev[1]}/{len(seeds)}',
+            fontsize=10,
+            color=INK)
         ax.set_xticks([0, 1], ['bf16', 'naive W8A8G8'])
         ax.set_xlim(-0.6, 1.6)
         ax.spines[['top', 'right']].set_visible(False)
         ax.grid(axis='y', color='#e6e6e6', linewidth=0.8)
         ax.set_axisbelow(True)
     axes[0].set_ylabel('lost images per run (DINO < 0.3, of 100)')
-    fig.suptitle("Gate 1': per-run lost images, paired by train seed "
-                 '(measured, 1 training + 1 generation per run)',
-                 fontsize=11,
-                 color=INK)
+    fig.suptitle(
+        "Gate 1': per-run lost images, paired by train seed "
+        '(measured, 1 training + 1 generation per run)',
+        fontsize=11,
+        color=INK)
     fig.tight_layout()
     fig.savefig(out, dpi=200)
 
@@ -112,7 +118,9 @@ def dino_of(root, subject, arm):
     """{(prompt, seed): DINO} of one run."""
     with open(os.path.join(root, subject, arm, 'scores.json'),
               encoding='utf-8') as f:
-        return {(r['prompt'], r['seed']): r['dino'] for r in json.load(f)['records']}
+        return {
+            (r['prompt'], r['seed']): r['dino'] for r in json.load(f)['records']
+        }
 
 
 def plot_montage(root, out):
@@ -148,17 +156,85 @@ def plot_montage(root, out):
     fig.savefig(out, dpi=110)
 
 
+def plot_delta(root, m4_specs, out):
+    """Forest plot of the main-table Delta, one panel per metric."""
+    runs = qt.load(root)
+    rows = []  # (label, {metric: (mean, lo, hi)}, is_m5)
+    for s, seeds in qt.SEEDS.items():
+        cells = {}
+        for m in qt.METRICS:
+            arm = {
+                a: np.array([runs[(s, a, k)][m] for k in seeds]) for a in qt.ARMS
+            }
+            cells[m] = qt.paired_t(arm['w8a8g8'] - arm['none'])
+        rows.append((f'{s} h200 naive (n={len(seeds)})', cells, False))
+    if m4_specs:
+        m4 = qt.m4_load(m4_specs)
+        for arm in ('C', 'B2'):
+            if (arm, 0) not in m4:
+                continue
+            cells = {
+                m:
+                    qt.paired_t(
+                        np.array([
+                            m4[(arm, k)][m] - m4[('A', k)][m]
+                            for k in qt.M4_SEEDS
+                        ])) for m in qt.METRICS
+            }
+            name = qt.M4_NAMES[arm].replace('′', "'")
+            rows.append((f'dog M5 {name} - A (n=2)', cells, True))
+    names = {'dino': 'DINO', 'clip_i': 'CLIP-I', 'clip_t': 'CLIP-T'}
+    fig, axes = plt.subplots(1,
+                             3,
+                             figsize=(11, 0.45 * len(rows) + 1.4),
+                             sharey=True)
+    y = np.arange(len(rows))[::-1]
+    for ax, m in zip(axes, qt.METRICS):
+        ax.axvline(0, color=MUTED, lw=1)
+        for yi, (_, cells, is_m5) in zip(y, rows):
+            mean, lo, hi = cells[m]
+            color = NAIVE_COLOR if is_m5 else BF16_COLOR
+            ax.plot([lo, hi], [yi, yi],
+                    color=color,
+                    lw=2,
+                    solid_capstyle='round')
+            ax.plot(mean,
+                    yi,
+                    'o',
+                    ms=7,
+                    color=color,
+                    markeredgecolor='white',
+                    markeredgewidth=1.5)
+        ax.set_title(f'Delta {names[m]}', fontsize=10, color=INK)
+        ax.tick_params(colors=INK, labelsize=8)
+        for side in ('top', 'right'):
+            ax.spines[side].set_visible(False)
+        ax.grid(axis='x', color='#e5e5e5', lw=0.8)
+        ax.set_axisbelow(True)
+    axes[0].set_yticks(y, [r[0] for r in rows], fontsize=8, color=INK)
+    fig.suptitle(
+        'Quality Delta vs bf16 (mean, paired-t 95% CI over train '
+        'seeds; description only)',
+        fontsize=10,
+        color=INK)
+    fig.tight_layout()
+    fig.savefig(out, dpi=110)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n', maxsplit=1)[0])
-    ap.add_argument('cmd', choices=('paired', 'montage'))
+    ap.add_argument('cmd', choices=('paired', 'montage', 'delta'))
     ap.add_argument('--root', required=True, help='gate1 tree root')
+    ap.add_argument('--m4', nargs='+', help='delta: ARM:SEED:PATH M5 runs')
     ap.add_argument('--out', required=True)
     args = ap.parse_args()
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     if args.cmd == 'paired':
         plot_paired(args.root, args.out)
-    else:
+    elif args.cmd == 'montage':
         plot_montage(args.root, args.out)
+    else:
+        plot_delta(args.root, args.m4, args.out)
 
 
 if __name__ == '__main__':
