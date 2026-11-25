@@ -156,7 +156,7 @@ class ElasticRunner(Runner):
             f"127.0.0.1:{self.args.upstream_port}", self.trainer_dir, port=self.args.proxy_port, ack_timeout=1.0,
             release="done", release_upstream_after=True, upstream_footprint=self.upstream_footprint,
             release_drop=int(self.args.release_settle_gib * GIB), release_keep_bytes=0, misfire_s=self.args.misfire_s,
-            restore_model=self.args.model,
+            restore_model=self.args.model, cancel_restore=self.args.cancel_restore,
             on_release=lambda **fields: self.event("release_settle", **fields))
         threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
         wait_http(self.args.proxy_port, path="/v1/models")
@@ -329,6 +329,8 @@ def main():
     ap.add_argument("--key-interval", type=float, default=0.2, help="typing: seconds between key presses")
     ap.add_argument("--wait-steps", type=int, default=1)
     ap.add_argument("--misfire-s", type=float, default=10.0)
+    ap.add_argument("--cancel-restore", action="store_true",
+                    help="a misfire drops the restore request (needs splash-tt-k5's cancellable restore)")
     ap.add_argument("--keep-bytes", type=int, default=9126805504, help="small tier's server keep (g3: 8.5 GiB)")
     ap.add_argument("--upstream-cmd", required=True)
     ap.add_argument("--upstream-cwd", default=".")

@@ -12,7 +12,10 @@ the upstream's weights, and the request that follows finds the flag up and the
 weights resident. Every key press moves the misfire deadline to ``misfire_s``
 from now; ``POST /tinytune/cancel`` (the box was cleared) ends it at once. A
 signal that ends without its request ends as a request would: release, then
-the flag clears.
+the flag clears. With ``cancel_restore`` it also drops the one-token request
+if that is still waiting for the restore, so that an upstream that cancels a
+restore no request waits for (splash-tt-k5) releases at once instead of
+answering 409 until the restore ends.
 
 With ``linger_s`` the last answer keeps the flag up and the upstream resident
 for that long: an agent's next turn after a short tool call starts without a
@@ -20,6 +23,7 @@ restore. Both are holds: the flag up with no request in flight.
 """
 import http.client
 import json
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -96,7 +100,8 @@ class YieldProxy:
                  release_keep_bytes=None,
                  misfire_s=2.0,
                  linger_s=0.0,
-                 restore_model=""):
+                 restore_model="",
+                 cancel_restore=False):
         assert release in ("done", "first")
         self.upstream_host, upstream_port = upstream.rsplit(":", 1)
         self.upstream_port = int(upstream_port)
@@ -119,6 +124,9 @@ class YieldProxy:
         self.misfire_s = misfire_s
         self.linger_s = linger_s
         self.restore_model = restore_model
+        self.cancel_restore = cancel_restore
+        # The one-token restore request's connection while it waits.
+        self._restoring = None
         self._hold = None
         self._lock = threading.Lock()
         self._inflight = 0
@@ -244,7 +252,18 @@ class YieldProxy:
                 return
             self._hold = None
         self._emit("hold_expired", rid=hold.rid, hold_kind=hold.kind)
+        if self.cancel_restore and hold.kind == "signal":
+            self._drop_restore(hold.rid)
         self._end(hold.rid, hold.kind, linger=False)
+
+    def _drop_restore(self, rid):
+        """Close the restore request's connection; the upstream cancels the
+        request at its next disconnect poll."""
+        with self._lock:
+            conn, self._restoring = self._restoring, None
+        if conn is not None and conn.sock is not None:
+            conn.sock.shutdown(socket.SHUT_RDWR)
+            self._emit("restore_dropped", rid=rid)
 
     def _post_upstream(self, path, body):
         conn = http.client.HTTPConnection(self.upstream_host,
@@ -262,9 +281,12 @@ class YieldProxy:
     def _restore_upstream(self, rid):
         """One-token request: the upstream restores its weights to serve it."""
         started = time.time()
-        status = self._post_upstream(
-            "/v1/chat/completions",
-            json.dumps({
+        conn = http.client.HTTPConnection(self.upstream_host,
+                                          self.upstream_port,
+                                          timeout=60)
+        with self._lock:
+            self._restoring = conn
+        body = json.dumps({
                 "model": self.restore_model,
                 "messages": [{
                     "role": "user",
@@ -275,8 +297,33 @@ class YieldProxy:
                 "chat_template_kwargs": {
                     "enable_thinking": False
                 },
-            }).encode())
-        self._emit("llm_restore", rid=rid, s=time.time() - started, http=status)
+            }).encode()
+        try:
+            conn.request("POST",
+                         "/v1/chat/completions",
+                         body=body,
+                         headers={"Content-Type": "application/json"})
+            response = conn.getresponse()
+            response.read()
+            status = response.status
+        except (OSError, http.client.HTTPException):
+            # Only _drop_restore takes the connection; any other failure is
+            # real.
+            with self._lock:
+                dropped = self._restoring is not conn
+            if not dropped:
+                raise
+            status = None
+        finally:
+            with self._lock:
+                if self._restoring is conn:
+                    self._restoring = None
+            conn.close()
+        self._emit("llm_restore",
+                   rid=rid,
+                   s=time.time() - started,
+                   http=status,
+                   dropped=status is None)
 
     def _end(self, rid, why, linger=True):
         """Finish one generation request; the last one clears the flag, or
@@ -327,7 +374,9 @@ class YieldProxy:
                                                  body)) == 409:
                 refused += 1
                 assert time.time() - started < 30, "upstream refuses release"
-                time.sleep(0.05)
+                # A cancelled restore waits for at most one image's write
+                # (<= 65 ms for the LLM's images, #6 K5g 14:0x).
+                time.sleep(0.01 if self.cancel_restore else 0.05)
             released_s = time.time() - started
             settle_s = (wait_released(
                 self.upstream_footprint, before, min_drop=self.release_drop)

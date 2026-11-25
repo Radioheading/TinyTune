@@ -442,6 +442,73 @@ def test_key_presses_move_the_misfire_deadline_and_cancel_ends_it(tmp_path):
     assert kinds[-1] == "flag_down", kinds
 
 
+class _RestoringUpstream(BaseHTTPRequestHandler):
+    """The restore request waits until its client goes; a release answers
+    409 while it waits, as Splash does during a restore."""
+
+    protocol_version = "HTTP/1.1"
+    waiting = threading.Event()
+    gone = threading.Event()
+
+    def log_message(self, *args):  # pylint: disable=arguments-differ
+        pass
+
+    def do_POST(self):  # pylint: disable=invalid-name
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/v1/chat/completions":
+            self.waiting.set()
+            # The client sends nothing more: recv returns b"" once it closes.
+            self.connection.recv(1)
+            self.gone.set()
+            return
+        busy = self.waiting.is_set() and not self.gone.is_set()
+        self.send_response(409 if busy else 200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+
+def test_cancel_drops_the_restore_request_and_releases(tmp_path):
+    """With cancel_restore, clearing the box during the restore closes the
+    restore request, and the release that follows goes through at once."""
+    _RestoringUpstream.waiting = threading.Event()
+    _RestoringUpstream.gone = threading.Event()
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), _RestoringUpstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    proxy = YieldProxy(f"127.0.0.1:{upstream.server_address[1]}",
+                       tmp_path,
+                       port=0,
+                       release_upstream_after=True,
+                       release_keep_bytes=0,
+                       misfire_s=5.0,
+                       cancel_restore=True)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    trainer = threading.Thread(target=_ack_when_flagged, args=(tmp_path,))
+    trainer.start()
+    try:
+        signal = threading.Thread(target=proxy.signal)
+        signal.start()
+        assert _RestoringUpstream.waiting.wait(2.0), "no restore request"
+        started = time.monotonic()
+        proxy.cancel()
+        while (tmp_path / "REQ_FLAG").exists():
+            assert time.monotonic() - started < 1.0, "flag still up"
+            time.sleep(0.005)
+        signal.join(1.0)
+        assert not signal.is_alive(), "the restore request still waits"
+    finally:
+        proxy.close()
+        upstream.shutdown()
+        upstream.server_close()
+    events = [json.loads(line) for line in open(tmp_path / "proxy.jsonl")]
+    restore = [e for e in events if e["kind"] == "llm_restore"]
+    release = [e for e in events if e["kind"] == "llm_release"]
+    assert _RestoringUpstream.gone.is_set()
+    assert restore and restore[0]["dropped"] and restore[0]["http"] is None
+    assert release and release[0]["http"] == 200, release
+    assert [e["kind"] for e in events][-1] == "flag_down"
+
+
 def test_linger_keeps_the_upstream_for_the_next_turn(tmp_path):
     """An answer lingers; the next turn takes it with no flag, no restore and
     no release; the last answer releases once the linger runs out."""
