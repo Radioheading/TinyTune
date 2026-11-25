@@ -40,20 +40,107 @@ import time
 from pathlib import Path
 
 from tinytune.sched import Suspend, YieldProxy
+from tinytune.sched.memory import phys_footprint
 
-ARMS = ("bare", "ours", "step", "suspend")
+ARMS = ("bare", "ours", "step", "suspend", "release_all", "restart")
 TRAINER_MODE = {
     "bare": "none",
     "ours": "block",
     "step": "step",
-    "suspend": "none"
+    "suspend": "none",
+    "release_all": "release_all",
+    "restart": "none"
 }
-ACK_TIMEOUT = {"ours": 1.0, "step": 20.0}
+ACK_TIMEOUT = {"ours": 1.0, "step": 20.0, "release_all": 20.0}
 
 
 def log_event(path, kind, **fields):
     with open(path, "a", buffering=1) as f:
         f.write(json.dumps(dict(kind=kind, wall=time.time(), **fields)) + "\n")
+
+
+class BudgetSampler(threading.Thread):
+    """Sum the footprints of the live processes against the 24 GB budget."""
+
+    def __init__(self, processes, path, limit_gib, interval):
+        super().__init__(daemon=True)
+        self.processes = processes
+        self.path = path
+        self.limit = limit_gib
+        self.interval = interval
+        self.stop_event = threading.Event()
+        self.samples = 0
+        self.over = 0
+        self.max_gib = 0.0
+
+    @staticmethod
+    def _parent_map():
+        out = subprocess.run(["ps", "-axo", "pid=,ppid="],
+                             capture_output=True,
+                             text=True,
+                             check=True).stdout
+        pairs = [line.split() for line in out.splitlines() if line.strip()]
+        return {int(pid): int(ppid) for pid, ppid in pairs}
+
+    @staticmethod
+    def _tree(root, parent_map):
+        children = {}
+        for pid, ppid in parent_map.items():
+            children.setdefault(ppid, []).append(pid)
+        stack, tree = [root], []
+        while stack:
+            pid = stack.pop()
+            tree.append(pid)
+            stack.extend(children.get(pid, []))
+        return tree
+
+    def run(self):
+        t0 = time.time()
+        with open(self.path, "a", buffering=1) as log:
+            while not self.stop_event.wait(self.interval):
+                parent_map = self._parent_map()
+                trees = {}
+                feet = {}
+                for process in self.processes():
+                    if process is None or process.poll() is not None:
+                        continue
+                    pids = self._tree(process.pid, parent_map)
+                    for pid in pids:
+                        try:
+                            feet[pid] = phys_footprint(pid) / 2**30
+                        except (OSError, ValueError):
+                            continue
+                    trees[str(process.pid)] = sum(
+                        feet.get(pid, 0.0) for pid in pids)
+                total = sum(feet.values())
+                self.samples += 1
+                self.max_gib = max(self.max_gib, total)
+                over = total > self.limit
+                self.over += int(over)
+                log.write(
+                    json.dumps({
+                        "wall": time.time(),
+                        "since_start_s": time.time() - t0,
+                        "total_gib": total,
+                        "over": over,
+                        "trees_gib": trees,
+                        "footprints_gib": {
+                            str(p): b for p, b in feet.items()
+                        }
+                    }) + "\n")
+        summary = {
+            "samples": self.samples,
+            "over": self.over,
+            "limit_gib": self.limit,
+            "max_gib": self.max_gib
+        }
+        (Path(self.path).parent / "budget_summary.json").write_text(
+            json.dumps(summary, indent=1))
+        print(json.dumps(summary))
+
+    def stop(self):
+        self.stop_event.set()
+        self.join(timeout=5)
 
 
 class Runner:
@@ -69,6 +156,7 @@ class Runner:
         self.trainer = None
         self.current_arm = ""
         self.windows = []
+        self.budget = None
 
     def event(self, kind, **fields):
         log_event(self.events, kind, **fields)
@@ -94,20 +182,40 @@ class Runner:
             env=dict(os.environ, **self.env()))
         self.event("upstream_ready", s=wait_http(self.args.upstream_port))
 
-    def start_trainer(self):
+    def release_upstream(self, why):
+        conn = http.client.HTTPConnection("127.0.0.1",
+                                          self.args.upstream_port,
+                                          timeout=120)
+        started = time.time()
+        conn.request("POST",
+                     "/v1/memory/release",
+                     body=b"{}",
+                     headers={"Content-Type": "application/json"})
+        response = conn.getresponse()
+        response.read()
+        conn.close()
+        self.event("upstream_release",
+                   why=why,
+                   s=time.time() - started,
+                   http=response.status)
+
+    def start_trainer(self, resume=False):
         self.trainer_dir.mkdir(exist_ok=True)
         for name in ("REQ_FLAG", "REQ_FLAG.ack", "CONTROL", "TRAIN_READY",
                      "STOP"):
             (self.trainer_dir / name).unlink(missing_ok=True)
-        self.set_control("none", "")
+        self.set_control(TRAINER_MODE.get(self.current_arm, "none"),
+                         self.current_arm)
         start = time.time()
         self.trainer = subprocess.Popen(
             self.command(self.args.trainer_cmd,
                          config=self.args.trainer_config,
                          run_dir=self.trainer_dir,
                          seconds=self.args.trainer_seconds,
-                         warm_steps=self.args.warm_steps,
-                         stash_dir=self.args.stash_dir),
+                         warm_steps=0 if resume else self.args.warm_steps,
+                         stash_dir=self.args.stash_dir,
+                         checkpoint_every=self.args.checkpoint_every,
+                         resume="--resume" if resume else ""),
             cwd=self.args.trainer_cwd,
             stdout=open(self.trainer_dir / "trainer.log", "ab"),
             stderr=subprocess.STDOUT,
@@ -118,6 +226,31 @@ class Runner:
                     f"trainer exited with {self.trainer.returncode}")
             time.sleep(0.05)
         self.event("trainer_ready", s=time.time() - start)
+
+    def kill_trainer(self):
+        if self.trainer is not None and self.trainer.poll() is None:
+            self.trainer.kill()
+            self.trainer.wait()
+
+    def lost_work(self, base):
+        """Steps since the last checkpoint, from the trainer's own events."""
+        path = self.trainer_dir / "trainer.jsonl"
+        if not path.exists():
+            return 0, 0.0
+        steps, checkpoints = [], []
+        with open(path) as log:
+            for line in log:
+                event = json.loads(line)
+                if event["kind"] == "step":
+                    steps.append(event["k"])
+                elif event["kind"] == "checkpoint":
+                    checkpoints.append(event["step"])
+        if not steps:
+            return 0, 0.0
+        done = max(steps) + 1
+        saved = max(checkpoints) if checkpoints else 0
+        lost = max(0, done - saved)
+        return lost, lost * (base or 0.0)
 
     def stop_trainer(self):
         if self.trainer is None:
@@ -251,7 +384,7 @@ class Runner:
         self.event("arm_begin", arm="solo", phase=where)
         for rep in range(self.args.reps):
             prefix = f"[solo {where} conv {rep} {time.time()}]\n" + self.context
-            for tag, question in COLD_HOT:
+            for tag, question in self.questions:
                 time.sleep(self.args.solo_idle)
                 self.request(self.args.upstream_port, "solo", tag, prefix,
                              question, dict(rep=rep, pos=None))
@@ -265,11 +398,13 @@ class Runner:
         self.event("arm_begin", arm=arm, mode=mode)
         port = self.args.upstream_port
         if arm in ACK_TIMEOUT:
-            self.proxy = YieldProxy(f"127.0.0.1:{self.args.upstream_port}",
-                                    self.trainer_dir,
-                                    port=self.args.proxy_port,
-                                    ack_timeout=ACK_TIMEOUT[arm],
-                                    release="done")
+            self.proxy = YieldProxy(
+                f"127.0.0.1:{self.args.upstream_port}",
+                self.trainer_dir,
+                port=self.args.proxy_port,
+                ack_timeout=ACK_TIMEOUT[arm],
+                release="done",
+                release_upstream_after=self.args.llm_release_after)
             threading.Thread(target=self.proxy.serve_forever,
                              daemon=True).start()
             wait_http(self.args.proxy_port, path="/v1/models")
@@ -277,8 +412,11 @@ class Runner:
         for rep in range(self.args.reps):
             for position in self.args.positions:
                 prefix = f"[{arm} conv {rep} pos {position} {time.time()}]\n" + self.context
-                for tag, question in COLD_HOT:
-                    self.wait_steps(self.args.wait_steps)
+                for tag, question in self.questions:
+                    wait = self.args.wait_steps
+                    if arm == "restart":
+                        wait = max(wait, self.args.checkpoint_every or 1)
+                    self.wait_steps(wait)
                     base = self.median_step()
                     last = self.steps(mode=mode, arm=arm)[-1]["wall"]
                     delay = position * base - (time.time() - last)
@@ -289,7 +427,28 @@ class Runner:
                                 base_s=base,
                                 since_step_end=time.time() - last)
                     self.event("arrive", arm=arm, tag=tag, **meta)
-                    if arm == "suspend":
+                    if arm == "restart":
+                        lost_steps, lost_s = self.lost_work(base)
+                        started = time.time()
+                        self.kill_trainer()
+                        kill_s = time.time() - started
+                        record = self.request(self.args.upstream_port, arm, tag,
+                                              prefix, question, meta)
+                        if self.args.llm_release_after:
+                            self.release_upstream("after_answer")
+                        started = time.time()
+                        self.start_trainer(resume=True)
+                        relaunch_s = time.time() - started
+                        self.event("restart",
+                                   arm=arm,
+                                   kill_s=kill_s,
+                                   answer_s=record["total_s"],
+                                   relaunch_s=relaunch_s,
+                                   total_s=time.time() - started + kill_s +
+                                   record["total_s"],
+                                   lost_steps=lost_steps,
+                                   lost_s=lost_s)
+                    elif arm == "suspend":
                         with Suspend(self.trainer.pid) as suspend:
                             self.event("sigstop", arm=arm, pid=self.trainer.pid)
                             self.request(port, arm, tag, prefix, question, meta)
@@ -297,6 +456,8 @@ class Runner:
                                    arm=arm,
                                    pid=self.trainer.pid,
                                    stopped_s=suspend.stopped_s)
+                        if self.args.llm_release_after:
+                            self.release_upstream("after_answer")
                     else:
                         self.request(port, arm, tag, prefix, question, meta)
         if self.proxy is not None:
@@ -306,12 +467,20 @@ class Runner:
 
     def run(self):
         self.context = Path(self.args.context).read_text()[:self.args.ctx_chars]
+        self.questions = COLD_HOT[:1] if self.args.cold_only else COLD_HOT
         solo = self.args.solo
         arms = self.args.arms.split(",") if self.args.arms else []
         self.start_upstream()
+        self.budget = BudgetSampler(lambda: [self.upstream, self.trainer],
+                                    self.run_dir / "budget.jsonl",
+                                    self.args.budget_gib,
+                                    self.args.budget_interval)
+        self.budget.start()
         self.request(self.args.upstream_port, "warm", "warm",
                      "[warm]\n" + self.context[:2000], "Say hi.", {})
         # The warm request loads the model before any timing.
+        if self.args.release_upstream_at_start:
+            self.release_upstream("idle_before_arms")
         if solo in ("start", "both"):
             self.solo_phase("start")
         if arms:
@@ -323,6 +492,8 @@ class Runner:
             self.solo_phase("end")
 
     def close(self):
+        if self.budget is not None:
+            self.budget.stop()
         if self.proxy is not None:
             self.proxy.close()
             self.proxy = None
@@ -392,6 +563,12 @@ def main():
     run.add_argument("--trainer-seconds", type=int, default=500)
     run.add_argument("--warm-steps", type=int, default=1)
     run.add_argument("--stash-dir", default="")
+    run.add_argument("--llm-release-after", action="store_true")
+    run.add_argument("--release-upstream-at-start", action="store_true")
+    run.add_argument("--cold-only", action="store_true")
+    run.add_argument("--checkpoint-every", type=int, default=0)
+    run.add_argument("--budget-gib", type=float, default=22.35)
+    run.add_argument("--budget-interval", type=float, default=0.25)
     run.add_argument("--model", default="mlx-community/Qwen3.8-27B-4bit")
     run.add_argument("--context", required=True)
     run.add_argument("--ctx-chars", type=int, default=14400)

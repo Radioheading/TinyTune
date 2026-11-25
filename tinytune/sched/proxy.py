@@ -25,7 +25,8 @@ class YieldProxy:
                  port=8150,
                  host="127.0.0.1",
                  ack_timeout=1.0,
-                 release="done"):
+                 release="done",
+                 release_upstream_after=False):
         assert release in ("done", "first")
         self.upstream_host, upstream_port = upstream.rsplit(":", 1)
         self.upstream_port = int(upstream_port)
@@ -34,6 +35,7 @@ class YieldProxy:
         self.host = host
         self.ack_timeout = ack_timeout
         self.release = release
+        self.release_upstream_after = release_upstream_after
         self._lock = threading.Lock()
         self._inflight = 0
         self._rid = 0
@@ -87,9 +89,29 @@ class YieldProxy:
         with self._lock:
             self._inflight -= 1
             last = self._inflight == 0
+        if last and self.release_upstream_after:
+            self._release_upstream(rid)
         if last:
             self.gate.clear_flag()
             self._emit("flag_down", rid=rid, why=why)
+
+    def _release_upstream(self, rid):
+        """Ask the upstream to drop its weights while the trainer resumes."""
+        started = time.time()
+        conn = http.client.HTTPConnection(self.upstream_host,
+                                          self.upstream_port,
+                                          timeout=60)
+        conn.request("POST",
+                     "/v1/memory/release",
+                     body=b"{}",
+                     headers={"Content-Type": "application/json"})
+        response = conn.getresponse()
+        response.read()
+        conn.close()
+        self._emit("llm_release",
+                   rid=rid,
+                   s=time.time() - started,
+                   http=response.status)
 
     def _handler(self):
         proxy = self

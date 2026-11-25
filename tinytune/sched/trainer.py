@@ -39,6 +39,7 @@ from mflux.models.common.training.trainer import TrainingTrainer
 from mflux.models.flux2.training_adapter.flux2_training_adapter import (
     Flux2TrainingAdapter,)
 
+from tinytune.sched.checkpoint import drop_trainable, load_state, save_state
 from tinytune.sched.gate import YieldGate
 from tinytune.sched.memory import (
     WeightStash,
@@ -68,9 +69,16 @@ class Trainer:
                  warm_steps,
                  stash_dir,
                  *,
-                 check_grads=False):
+                 check_grads=False,
+                 checkpoint_every=0,
+                 resume=False):
         self.run_dir = Path(run_dir)
         self.check_grads = check_grads
+        self.checkpoint_every = checkpoint_every
+        self.resume = resume
+        self.step_index = 0
+        self.ckpt_path = self.run_dir / "ckpt.safetensors"
+        self.release_path = self.run_dir / "release_all.safetensors"
         self.log = open(  # pylint: disable=consider-using-with
             self.run_dir / "trainer.jsonl",
             "a",
@@ -80,6 +88,13 @@ class Trainer:
         self.peak_footprint = 0
         self.step_s = []
         self._build(config, stash_dir)
+        if self.resume:
+            started = time.time()
+            assert self.ckpt_path.exists(), f"no checkpoint at {self.ckpt_path}"
+            load_state(self.ckpt_path, self.transformer, self.optimizer)
+            self.step_index = json.loads(
+                (self.run_dir / "ckpt.json").read_text())["step"]
+            self.event("resume", s=time.time() - started, step=self.step_index)
 
     def event(self, kind, **fields):
         self.log.write(
@@ -173,16 +188,28 @@ class Trainer:
 
     def checkpoint(self, where, mode, arm):
         """Yield at a block/step boundary if the proxy raised the flag."""
-        released = []
+        timings = {"release_s": 0.0, "restore_s": 0.0}
 
         def release():
-            if self.stash is not None:
+            started = time.time()
+            if mode == "release_all":
+                assert self.stash is not None, "release_all needs --stash-dir"
+                save_state(self.release_path, self.transformer, self.optimizer)
                 self.stash.release()
-                released.append(True)
+                drop_trainable(self.transformer, self.optimizer)
+                mx.clear_cache()
+            elif self.stash is not None:
+                self.stash.release()
+            timings["release_s"] = time.time() - started
 
         def restore():
-            if self.stash is not None:
+            started = time.time()
+            if mode == "release_all":
                 self.stash.restore()
+                load_state(self.release_path, self.transformer, self.optimizer)
+            elif self.stash is not None:
+                self.stash.restore()
+            timings["restore_s"] = time.time() - started
 
         record = self.gate.checkpoint(on_yield=release, on_resume=restore)
         if record is not None:
@@ -194,7 +221,8 @@ class Trainer:
                        seen=seen,
                        resumed=resumed,
                        paused_s=resumed - seen,
-                       stash=bool(released))
+                       stash=self.stash is not None,
+                       **timings)
 
     def sample(self, item, seed):
         config = self.adapter.create_config(self.spec,
@@ -392,9 +420,9 @@ class Trainer:
             else:
                 loss, _ = self.stock_step(item, 1000 + k)
                 elapsed = time.time() - start
-                if mode == "step":
-                    # Outside the timed step: N1' moves its whole cost to the
-                    # pause between steps.
+                if mode in ("step", "release_all"):
+                    # Outside the timed step: the naive arms move their whole
+                    # cost to the pause between steps.
                     self.checkpoint("step_end", mode, arm)
             self.step_s.append(elapsed)
             self.event("step",
@@ -409,8 +437,19 @@ class Trainer:
                        cache_gb=mx.get_cache_memory() / GB,
                        footprint_gb=self._footprint())
             k += 1
+            self.step_index += 1
+            if (self.checkpoint_every and
+                    self.step_index % self.checkpoint_every == 0):
+                started = time.time()
+                save_state(self.ckpt_path, self.transformer, self.optimizer)
+                (self.run_dir / "ckpt.json").write_text(
+                    json.dumps({"step": self.step_index}))
+                self.event("checkpoint",
+                           step=self.step_index,
+                           s=time.time() - started)
         self.event("done",
                    steps=k,
+                   resumed_from=self.step_index - k,
                    peak_gb=mx.get_peak_memory() / GB,
                    peak_footprint_gb=self.peak_footprint,
                    swap=swap_usage())
@@ -424,12 +463,16 @@ def main():
     ap.add_argument("--warm-steps", type=int, default=1)
     ap.add_argument("--stash-dir", default="")
     ap.add_argument("--check-grads", action="store_true")
+    ap.add_argument("--checkpoint-every", type=int, default=0)
+    ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
     Trainer(args.config,
             args.run_dir,
             args.warm_steps,
             args.stash_dir,
-            check_grads=args.check_grads).run(args.seconds)
+            check_grads=args.check_grads,
+            checkpoint_every=args.checkpoint_every,
+            resume=args.resume).run(args.seconds)
 
 
 if __name__ == "__main__":

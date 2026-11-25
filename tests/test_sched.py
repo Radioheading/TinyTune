@@ -121,3 +121,38 @@ def test_proxy_relays_and_clears_flag(tmp_path):
         proxy.close()
         upstream.shutdown()
         upstream.server_close()
+
+
+def test_state_checkpoint_roundtrip(tmp_path):
+    """LoRA weights and AdamW moments survive save, drop and load."""
+    # pylint: disable=import-outside-toplevel
+    import mlx.core as mx
+    from mlx import nn
+    from mlx.utils import tree_flatten
+    import mlx.optimizers as optim
+    from tinytune.sched.checkpoint import drop_trainable, load_state, save_state
+
+    model = nn.Linear(4, 4)
+    optimizer = optim.AdamW(learning_rate=1e-3)
+    value_and_grad = nn.value_and_grad(
+        model, lambda m: (m(mx.ones((2, 4))) * m(mx.ones((2, 4)))).mean())
+    loss, grads = value_and_grad(model)
+    optimizer.update(model, grads)
+    mx.eval(model.parameters(), optimizer.state)
+    before = dict(tree_flatten(model.trainable_parameters()))
+    opt_before = dict(tree_flatten(optimizer.state))
+    path = tmp_path / "state.safetensors"
+    save_state(path, model, optimizer)
+    drop_trainable(model, optimizer)
+    assert all(value.size == 0
+               for _, value in tree_flatten(model.trainable_parameters()))
+    assert not optimizer.state
+    load_state(path, model, optimizer)
+    after = dict(tree_flatten(model.trainable_parameters()))
+    opt_after = dict(tree_flatten(optimizer.state))
+    assert set(before) == set(after)
+    assert all(mx.array_equal(before[key], after[key]) for key in before)
+    assert set(opt_before) == set(opt_after)
+    assert all(
+        mx.array_equal(opt_before[key], opt_after[key]) for key in opt_before)
+    del loss

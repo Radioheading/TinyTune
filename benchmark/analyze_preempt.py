@@ -34,7 +34,9 @@ ARM_ORDER = {
     "ours": 2,
     "step": 3,
     "suspend": 4,
-    "ours_first": 5
+    "ours_first": 5,
+    "release_all": 6,
+    "restart": 7
 }
 ARM_ALIAS = {
     "ours_done": "ours",
@@ -177,7 +179,7 @@ def add_metrics(run):
             y for y in run["yields"] if y["arm"] == arm and req["t0"] -
             0.02 <= y["seen"] <= req["t_done"] + 0.05
         ]
-        if arm in ("ours", "step", "ours_first"):
+        if arm in ("ours", "step", "ours_first", "release_all"):
             req["pause"] = sum(y["resumed"] - y["seen"] for y in overlapping)
         elif arm == "suspend":
             stops = [
@@ -192,13 +194,28 @@ def add_metrics(run):
             last = min(conts, key=lambda e: e["wall"]) if conts else None
             req["pause"] = last["wall"] - first[
                 "wall"] if first and last else None
+        elif arm == "restart":
+            events = [
+                e for e in run["events"] if e["kind"] == "restart" and
+                e["arm"] == arm and req["t0"] <= e["wall"] <= req["t_done"] + 60
+            ]
+            event = min(events, key=lambda e: e["wall"]) if events else None
+            req["pause"] = (event["kill_s"] + event["answer_s"] +
+                            event["relaunch_s"]) if event else None
+            req["lost_s"] = event["lost_s"] if event else None
+            req["lost_steps"] = event["lost_steps"] if event else None
         else:
             req["pause"] = 0.0
-        req["train_added"] = req["pause"] if arm in (
-            "step", "ours_first") else req["stretch"]
+        if arm == "restart":
+            req["train_added"] = (req["pause"] +
+                                  req["lost_s"] if req["pause"] is not None and
+                                  req["lost_s"] is not None else None)
+        else:
+            req["train_added"] = req["pause"] if arm in (
+                "step", "ours_first", "release_all") else req["stretch"]
         req["f_pre"] = gpu_window(run["gpustat"], run["gpusum"],
                                   req["t0"] - 1.0, req["t0"])
-        if arm in ("ours", "step", "ours_first"):
+        if arm in ("ours", "step", "ours_first", "release_all"):
             start = min((y["seen"] for y in overlapping), default=None)
         elif arm == "suspend":
             start = min(
