@@ -249,5 +249,203 @@
  "bytes_estimate": {
   "lora_removable_gb_per_step": 19.49,
   "implied_bandwidth_gb_s_from_lora_single_qkv_mlp": 372
+ },
+ "ops_batched": {
+  "queue_item": "08_K2_split2_ops",
+  "commit": "c328372",
+  "timer": "batched",
+  "mean_mhz_window": 1262,
+  "classes_ms_per_step": {
+   "int8_fwd": 128.10748012270778,
+   "int8_dx": 140.9005465975497,
+   "lora": 65.52499157260172,
+   "attn_fwd": 16.046145028667524,
+   "elementwise": 60.75220773345791,
+   "optimizer": 7.205002097180113,
+   "attn_bwd": 86.33067860500887
+  },
+  "sum_ms_per_step": 504.8670517571736,
+  "items": {
+   "int8_fwd/double.qkv.img": {
+    "ms": 0.3165583999361843,
+    "count": 15
+   },
+   "int8_dx/double.qkv.img": {
+    "ms": 0.31932914280332625,
+    "count": 12
+   },
+   "lora/double.qkv.img": {
+    "ms": 0.27977294521406293,
+    "count": 15
+   },
+   "int8_fwd/double.out.img": {
+    "ms": 0.2929833484813571,
+    "count": 5
+   },
+   "int8_dx/double.out.img": {
+    "ms": 0.28419585432857275,
+    "count": 5
+   },
+   "lora/double.out.img": {
+    "ms": 0.11045000283047557,
+    "count": 5
+   },
+   "int8_fwd/double.ff_in.img": {
+    "ms": 1.6296541958581656,
+    "count": 5
+   },
+   "int8_dx/double.ff_in.img": {
+    "ms": 1.7633417039178312,
+    "count": 5
+   },
+   "lora/double.ff_in.img": {
+    "ms": 0.7293041504453868,
+    "count": 5
+   },
+   "int8_fwd/double.ff_out.img": {
+    "ms": 0.8324916998390108,
+    "count": 5
+   },
+   "int8_dx/double.ff_out.img": {
+    "ms": 0.8520896022673696,
+    "count": 5
+   },
+   "lora/double.ff_out.img": {
+    "ms": 0.5387729499489069,
+    "count": 5
+   },
+   "int8_fwd/double.qkv.txt": {
+    "ms": 0.18098754808306694,
+    "count": 15
+   },
+   "int8_dx/double.qkv.txt": {
+    "ms": 0.1684021030087024,
+    "count": 12
+   },
+   "lora/double.qkv.txt": {
+    "ms": 0.23865835391916335,
+    "count": 15
+   },
+   "int8_fwd/double.out.txt": {
+    "ms": 0.1664103998336941,
+    "count": 5
+   },
+   "int8_dx/double.out.txt": {
+    "ms": 0.16035420121625066,
+    "count": 5
+   },
+   "lora/double.out.txt": {
+    "ms": 0.0826208502985537,
+    "count": 5
+   },
+   "int8_fwd/double.ff_in.txt": {
+    "ms": 0.8610479009803385,
+    "count": 5
+   },
+   "int8_dx/double.ff_in.txt": {
+    "ms": 0.9799749939702451,
+    "count": 5
+   },
+   "lora/double.ff_in.txt": {
+    "ms": 0.4085354506969452,
+    "count": 5
+   },
+   "int8_fwd/double.ff_out.txt": {
+    "ms": 0.4302958433981985,
+    "count": 5
+   },
+   "int8_dx/double.ff_out.txt": {
+    "ms": 0.444447947666049,
+    "count": 5
+   },
+   "lora/double.ff_out.txt": {
+    "ms": 0.3656207991298288,
+    "count": 5
+   },
+   "int8_fwd/single.qkv_mlp": {
+    "ms": 3.348322899546474,
+    "count": 20
+   },
+   "int8_dx/single.qkv_mlp": {
+    "ms": 4.02072710567154,
+    "count": 20
+   },
+   "lora/single.qkv_mlp": {
+    "ms": 1.1808708542957902,
+    "count": 20
+   },
+   "int8_fwd/single.out": {
+    "ms": 1.6306707984767854,
+    "count": 20
+   },
+   "int8_dx/single.out": {
+    "ms": 1.610560400877148,
+    "count": 20
+   },
+   "lora/single.out": {
+    "ms": 1.147729199146852,
+    "count": 20
+   },
+   "attn_fwd/sdpa": {
+    "ms": 0.641845801146701,
+    "count": 25
+   },
+   "attn_fwd_bwd/sdpa": {
+    "ms": 4.095072945347056,
+    "count": 25
+   },
+   "elementwise/single.ln_mod": {
+    "ms": 0.15664789825677872,
+    "count": 20
+   },
+   "elementwise/single.qk_norm_rope": {
+    "ms": 1.0071437049191445,
+    "count": 20
+   },
+   "elementwise/single.swiglu_concat": {
+    "ms": 0.9205937967635691,
+    "count": 20
+   },
+   "elementwise/single.gated_resid": {
+    "ms": 0.1897333946544677,
+    "count": 20
+   },
+   "elementwise/double.ln_mod.img": {
+    "ms": 0.10987704736180604,
+    "count": 10
+   },
+   "elementwise/double.ln_mod.txt": {
+    "ms": 0.07140204543247819,
+    "count": 10
+   },
+   "elementwise/double.qk_norm_rope": {
+    "ms": 1.231358345830813,
+    "count": 5
+   },
+   "elementwise/double.swiglu.img": {
+    "ms": 0.47822505002841353,
+    "count": 5
+   },
+   "elementwise/double.swiglu.txt": {
+    "ms": 0.24593329872004688,
+    "count": 5
+   },
+   "elementwise/double.gated_resid.img": {
+    "ms": 0.11716039734892547,
+    "count": 10
+   },
+   "elementwise/double.gated_resid.txt": {
+    "ms": 0.07822284824214876,
+    "count": 10
+   },
+   "elementwise/double.joint_concat": {
+    "ms": 0.34512499696575105,
+    "count": 5
+   },
+   "optimizer/adamw": {
+    "ms": 7.205002097180113,
+    "count": 1
+   }
+  }
  }
 }
