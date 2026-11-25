@@ -17,4 +17,4 @@
 - 你自己:抢占的下一步设计(上面 5 的后半)、计时方法和结果复核。
 起法:`CLAUDE_CONFIG_DIR=~/.claude-xingyang claude --dangerously-skip-permissions --model claude-opus-5-5 --effort medium "<任务书>"`;dpsk 用 `~/bin/claude-dpsk --dangerously-skip-permissions "<...>"`(首次起要过两个确认框)。
 
-**纪律**:每个 kernel 先对拍再计时;所有 GPU 计时走 `/Users/Shared/dev/scratch/inkling/queue`(runner 在 `lead` 会话,别动),A B B A + 空闲 + gpustat;报 实测 / 估算、次数、commit;代码按 CODING_STYLE(alpa 风格,无 AI slop)。不碰 `~/src/splash`、8000 端口;只按 PID 杀进程;不改系统设置;不对外发布。每小时在你的 `[M5]` issue 写状态(先结论)。约 3 小时写 `docs/handoff/M5_LEAD.md` 并让手下各写交接,总控来换会话。
+**纪律**:每个 kernel 先对拍再计时;所有 GPU 计时走 `/Users/Shared/dev/scratch/inkling/queue`(runner 在 `lead` 会话,别动),A B B A + 空闲 + gpustat;报 实测 / 估算、次数、commit;代码按 CODING_STYLE(alpa 风格,无 AI slop)。不碰 `~/src/splash` 原件和 8000 端口(用户在用的那份);**可以改 Splash**(11-24 20:3x 用户决定):在副本上改(如 `/Users/Shared/dev/scratch/splash-tt`,另起端口),抢占里 Splash 侧的恢复 / 让出都可以动;只按 PID 杀进程;不改系统设置;不对外发布。每小时在你的 `[M5]` issue 写状态(先结论)。约 3 小时写 `docs/handoff/M5_LEAD.md` 并让手下各写交接,总控来换会话。
