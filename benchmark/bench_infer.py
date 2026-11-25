@@ -17,8 +17,9 @@ step (an in-loop callback evaluates the latents, as mflux does right after)
 and the decode after the loop. Wall stamps go to the JSON so a gpustat
 recording can be cut per phase.
 
-``--check`` instead runs one CFG denoising step from the same latents for
-each arm and reports O - A and Q - A (max abs, max abs / max |A|, RMS / RMS
+``--gallery`` saves every prompt x seed for each arm
+(``benchmark/score_infer_clip.py`` scores them). ``--check`` instead runs
+one CFG denoising step from the same latents for each arm and reports O - A and Q - A (max abs, max abs / max |A|, RMS / RMS
 of A), then saves one image per arm with the same prompt and seed.
 
 Example: python benchmark/bench_infer.py --pattern AQOOQA --out infer.json
@@ -246,6 +247,37 @@ def check(arms, args, out_dir):
     return {"step_errors": errors, "pixels_vs_a": pixels}
 
 
+def gallery(arms, args, out_dir):
+    """Every prompt of ``--gallery`` x ``--gallery-seeds`` for each arm."""
+    prompts = [
+        line.strip()
+        for line in Path(args.gallery).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    index = []
+    for arm in args.pattern:
+        model = arms.model(arm)
+        for i, prompt in enumerate(prompts):
+            for seed in args.gallery_seeds:
+                image = model.generate_image(seed=seed,
+                                             prompt=prompt,
+                                             num_inference_steps=args.steps,
+                                             height=args.size,
+                                             width=args.size,
+                                             guidance=args.guidance)
+                name = f"{arm}_p{i:02d}_s{seed}.png"
+                image.image.save(out_dir / name)
+                index.append({
+                    "arm": arm,
+                    "prompt": prompt,
+                    "seed": seed,
+                    "file": name
+                })
+        print(f"GALLERY {arm} done", flush=True)
+    return {"gallery": index}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pattern", default="AQOOQA")
@@ -258,6 +290,10 @@ def main():
     parser.add_argument("--heat", type=float, default=60.0)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--check-step", type=int, default=0)
+    parser.add_argument("--gallery",
+                        help="Prompt file (one per line): save images of "
+                        "every arm instead of timing.")
+    parser.add_argument("--gallery-seeds", type=int, nargs="+", default=[0, 1])
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     assert set(args.pattern) <= set("AQO") and "A" in args.pattern
@@ -278,6 +314,8 @@ def main():
     }
     if args.check:
         result.update(check(arms, args, args.out.parent))
+    elif args.gallery:
+        result.update(gallery(arms, args, args.out.parent / "gallery"))
     else:
         result["heat_s"] = args.heat
         result["phases"] = run_pattern(arms, args)
