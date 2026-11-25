@@ -35,3 +35,4 @@
 - `low_ram` 在 data 目录写 `.mflux_cache`;训练数据用 `/work/DA/data/dog512` 副本,别指向共享 WF。
 - 计时时 `save_frequency` 设到步数之后,避免存档混进某一步;最终存档在循环外。
 - 丢权重必须在全部图片编码完之后(用 `Flux2TrainingAdapter.encode_data` 计数 hook);每步 loss 用 `nn.value_and_grad` 包装,取 trainer 本来就要算的标量,不额外改图。
+- 端到端基线未附算子拆分:MLX 0.32 只有 `mx.metal.start_capture`(gputrace,需 Xcode),没有 op 表;K2 的 profile/拆分覆盖同一模型。
