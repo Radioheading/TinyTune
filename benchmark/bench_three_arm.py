@@ -26,7 +26,10 @@ replacing the blocks' leaf-module trees:
   O: M with the whole backward evaluated at once instead of block by block
      (a step-loop change, not a model one),
   P: M with the single-stream projection read in place
-     (``set_fused_single_attention(..., "unpack")``).
+     (``set_fused_single_attention(..., "unpack")``; the current
+     ``int8_baseline.py --fused --bf16-attention``),
+  Q: P with ``h = x @ A`` of each LoRA linear kept from the forward
+     instead of recomputed in the backward (``tinytune.lora.set_keep_lora_h``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -81,6 +84,8 @@ ARMS = {
     "N": ("int8", _ALL + ("lora_linear", "bf16_attention", "lora_epilogue")),
     "O": ("int8", _ALL + ("lora_linear", "bf16_attention", "one_eval")),
     "P": ("int8", _ALL + ("lora_linear", "bf16_attention", "unpack")),
+    "Q": ("int8",
+          _ALL + ("lora_linear", "bf16_attention", "unpack", "keep_lora_h")),
 }
 
 
@@ -104,6 +109,7 @@ def set_arm_fusions(transformer, fusions):
     lora.set_bf16_attention(transformer, "bf16_attention" in fusions)
     lora.set_fused_lora_linears(transformer, "lora_linear" in fusions)
     lora.set_lora_epilogue(transformer, "lora_epilogue" in fusions)
+    lora.set_keep_lora_h(transformer, "keep_lora_h" in fusions)
 
 
 def _stamp():

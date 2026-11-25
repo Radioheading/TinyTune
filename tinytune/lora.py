@@ -612,7 +612,7 @@ def set_fused_norm_mod(transformer, enabled):
 
 
 @functools.lru_cache(maxsize=None)
-def _lora_int8_linear(smooth, stochastic, scale, epilogue):
+def _lora_int8_linear(smooth, stochastic, scale, epilogue, keep_h=False):
     """``Int8BaseLinear`` + LoRA on 2-D ``x`` with the glue in the kernels.
 
     ``f(x, lora_a, lora_b, w_q, s_w, inv_s, seed)`` returns, in the dtype of
@@ -623,6 +623,9 @@ def _lora_int8_linear(smooth, stochastic, scale, epilogue):
     With ``epilogue`` the rank-R products ``h @ B`` and ``dh @ A.T`` run in
     the GEMM epilogues too, so the output- and input-sized LoRA terms are
     never written; only their fp32 summation order changes.
+    With ``keep_h`` the forward also returns ``h = x @ A`` and the backward
+    reads it for ``dB`` instead of recomputing it: the same matmul on the
+    same inputs, so the gradients are bit-identical.
     """
     assert scale == 1.0 or not epilogue, "LoRA epilogue assumes scale 1"
 
@@ -647,23 +650,27 @@ def _lora_int8_linear(smooth, stochastic, scale, epilogue):
     def apply(x, lora_a, lora_b, w_q, s_w, inv_s, seed):  # pylint: disable=too-many-positional-arguments
         del seed
         codes, s_x = int8_gemm.quantize_rows(x, inv_s if smooth else None)
-        return gemm_plus(codes,
-                         w_q,
-                         s_x,
-                         s_w,
-                         lora=(mx.matmul(x, lora_a.astype(x.dtype)),
-                               lora_b.astype(x.dtype)),
-                         rescale=True,
-                         out_dtype=x.dtype)
+        h = mx.matmul(x, lora_a.astype(x.dtype))
+        y = gemm_plus(codes,
+                      w_q,
+                      s_x,
+                      s_w,
+                      lora=(h, lora_b.astype(x.dtype)),
+                      rescale=True,
+                      out_dtype=x.dtype)
+        return (y, h) if keep_h else y
 
     @apply.vjp
-    def apply_vjp(primals, cotangent, _):
+    def apply_vjp(primals, cotangent, outputs):
         x, lora_a, lora_b, w_q, s_w, inv_s, seed = primals
         a, b = lora_a.astype(x.dtype), lora_b.astype(x.dtype)
+        # h's cotangent is zero: only y is used downstream.
+        cotangent = cotangent[0] if keep_h else cotangent
+        h = outputs[1] if keep_h else mx.matmul(x, a)
         d_lora = scaled(cotangent)
         d_h = mx.matmul(d_lora, b.T)
         d_a = mx.matmul(x.T, d_h).astype(lora_a.dtype)
-        d_b = mx.matmul(mx.matmul(x, a).T, d_lora).astype(lora_b.dtype)
+        d_b = mx.matmul(h.T, d_lora).astype(lora_b.dtype)
         g, s_g = int8_gemm.quantize_rows(cotangent,
                                          s_w,
                                          seed=seed if stochastic else None)
@@ -687,15 +694,19 @@ class FusedLoRAInt8Linear(LoRALinear):
     into the GEMM epilogues."""
 
     lora_epilogue = False
+    keep_lora_h = False
 
     def __call__(self, x):
         base = self.linear
         assert base.bias is None, "fused LoRA linear has no bias epilogue"
         y = _lora_int8_linear(base.smooth, base.stochastic, self.scale,
-                              self.lora_epilogue)(x.reshape(-1, base.in_dims),
-                                                  self.lora_A, self.lora_B,
-                                                  base.w_q, base.s_w,
-                                                  base.inv_s, base.seed())
+                              self.lora_epilogue,
+                              self.keep_lora_h)(x.reshape(-1, base.in_dims),
+                                                self.lora_A, self.lora_B,
+                                                base.w_q, base.s_w, base.inv_s,
+                                                base.seed())
+        if self.keep_lora_h:
+            y = y[0]
         return y.reshape(*x.shape[:-1], base.out_dims)
 
 
@@ -723,6 +734,20 @@ def set_lora_epilogue(transformer, enabled):
             for _, module in block.named_modules():
                 if isinstance(module, FusedLoRAInt8Linear):
                     module.lora_epilogue = enabled
+                    count += 1
+    assert count or not enabled, "no fused LoRA linears to switch"
+    return count
+
+
+def set_keep_lora_h(transformer, enabled):
+    """Keep ``h = x @ A`` of every fused LoRA linear from the forward for the
+    backward instead of recomputing it (needs ``set_fused_lora_linears``)."""
+    count = 0
+    for root in BLOCK_ROOTS:
+        for block in getattr(transformer, root):
+            for _, module in block.named_modules():
+                if isinstance(module, FusedLoRAInt8Linear):
+                    module.keep_lora_h = enabled
                     count += 1
     assert count or not enabled, "no fused LoRA linears to switch"
     return count
