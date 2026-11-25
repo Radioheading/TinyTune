@@ -15,8 +15,8 @@ fusion on top.
 The text encoder and VAE are dropped after the data is encoded: the step needs
 only the precomputed latents and prompt embeddings.
 
-usage: trainer.py CONFIG RUN_DIR [--seconds S] [--warm-steps N] [--stash-dir D]
-                  [--base stock|int8] [--fused]
+usage: trainer.py CONFIG RUN_DIR [--seconds S] [--max-steps N] [--warm-steps N]
+                  [--stash-dir D] [--base stock|int8] [--fused]
 Writes RUN/trainer.jsonl; reads RUN/{CONTROL,STOP,REQ_FLAG}; writes TRAIN_READY.
 CONTROL is a JSON {"mode": none|block|step, "arm": str}.
 """
@@ -476,7 +476,9 @@ class Trainer:
                    path=str(path),
                    s=time.time() - started)
 
-    def run(self, seconds):
+    def run(self, seconds, max_steps=0):
+        """Train until ``seconds`` pass, STOP appears or the run reaches
+        ``max_steps`` (0: no limit); the last adapter is saved at the limit."""
         for warm in range(self.warm_steps):
             for kind in ("stock", "seg"):
                 start = time.time()
@@ -492,7 +494,8 @@ class Trainer:
         (self.run_dir / READY).write_text(str(time.time()))
         end = time.time() + seconds
         k = 0
-        while time.time() < end and not (self.run_dir / STOP).exists():
+        while (time.time() < end and not (self.run_dir / STOP).exists() and
+               not (max_steps and self.step_index >= max_steps)):
             mode, arm = self._control()
             item = self.items[k % len(self.items)]
             start = time.time()
@@ -533,7 +536,12 @@ class Trainer:
                            s=time.time() - started)
             if self.adapter_every and self.step_index % self.adapter_every == 0:
                 self.save_adapter()
+        reached = bool(max_steps) and self.step_index >= max_steps
+        if (reached and self.adapter_every and
+                self.step_index % self.adapter_every):
+            self.save_adapter()
         self.event("done",
+                   reached_max_steps=reached,
                    steps=k,
                    resumed_from=self.step_index - k,
                    peak_gb=mx.get_peak_memory() / GB,
@@ -546,6 +554,10 @@ def main():
     ap.add_argument("config")
     ap.add_argument("run_dir")
     ap.add_argument("--seconds", type=float, default=500)
+    ap.add_argument("--max-steps",
+                    type=int,
+                    default=0,
+                    help="stop after this many optimizer steps (0: no limit)")
     ap.add_argument("--warm-steps", type=int, default=1)
     ap.add_argument("--stash-dir", default="")
     ap.add_argument("--check-grads", action="store_true")
@@ -572,7 +584,7 @@ def main():
             base=args.base,
             fused=args.fused,
             cache_limit_gb=args.cache_limit_gb,
-            adapter_every=args.adapter_every).run(args.seconds)
+            adapter_every=args.adapter_every).run(args.seconds, args.max_steps)
 
 
 if __name__ == "__main__":
