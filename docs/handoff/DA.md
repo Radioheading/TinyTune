@@ -1,32 +1,37 @@
-# DA handoff (M5 baseline, DAb→DAc), updated 00:20
+# DA handoff (M5 baseline, DAb→DAc→next), updated 03:20
 
-## 在做什么 / 做到哪
-- **基线头条已完**(500 步,dog512,powermode=2,各段 1 次;详细结论见下):
-  - `07_DA_final_01…06`(A B C C B A,A/B/C 都不丢编码器):A=mflux bf16 gc0 617.27/636.86 s、稳态 1.208/1.260;B=int8 `--fused` 329.25/328.36 s、0.645;C=int8 `--fused --bf16-attention` 287.98/285.40 s、0.565/0.558。**A/B 1.907×、A/C 2.187×**;等频 1.896×/2.133×(估算)。
-  - `07_DA_strict_01…04`(A′ C′ C′ A′,两臂都丢编码器):A′ 552.38/551.19 s、1.094/1.090;C′ 287.92/284.90 s、0.564/0.558。**A′/C′ 1.927×**;A′ 对 final 的 A 1.136×(整段)/1.130×(稳态)。两个都不换页(A′ 35.9 GB、C′ 14.0 GB,swap 0)。
-  - C 对 B 逐步 loss 差:mean |Δ| 0.00366/0.00358,中位 0.00128/0.00086,后 50 步 0.0144/0.0073;seed0 第 500 步单批离群(B 0.525/C 1.046)。
-- **`benchmark/summarize_preempt.py` 已写完并验证**(commit `0d90ccd`):输入 `--run NAME=DIR`(bench_preempt.py 的 switch/trainer/budget)和 `--baseline`;按到达位置分表,输出冷/热 TTFT p50 [p90]、对 B 的倍数(点 + 两两范围)、解码、训练暂停、loss 第 1 步/均值、进程树 footprint max(超限/采样,上限 22.355 GiB)、swap。复用 analyze_preempt.py 的 load_run/add_metrics/percentile。
-  - **验证通过**:对 f1/f2/f3 + b2_full 重算,与 #6 23:53 表逐项一致(f1 4.09 [4.16]/1.82 [1.83]/1.29/1.82/21.82(0/732)/loss 0.5728/0.6289;f2 5.13/2.86/1.03/1.16/21.44(0/325);f3 3.55/1.12/1.48/2.96/23.42(2/284))。e1–e3 与 #6 23:16 表、DB 四臂与 #5 20:0x 表的 TTFT/解码/暂停/footprint/swap 也对上。
-  - **唯一不同源的列**:#5 的“倍数”是 naive/P2(P2 为分母);本脚本按当前要求以 B 原版为分母,所以 A 行会是 1.17× 而不是 #5 的 1.01×——不是数据不符。
-
-## 数在哪(原始文件)
-- 基线:`inkling/work/DA/final/{out,loss,runs}`、`inkling/work/DA/strict/…`;汇总 `results/final_abccba.json`、`results/strict_acca.json`;清单 `abba_final.json`、`abba_strict.json`;队列 `queue/items/07_DA_{final,strict}_*.sh` + `queue/log/`。
-- LoRA(#16)在两个根下 `runs/<tag>/checkpoints/0000500_checkpoint.zip`(266 MB 级,含 adapter);loss CSV 各 500 行无 NaN。
-- 抢占:f1–f3 在 `inkling/work/K1/e/runs/`,`b2_full` 在 `inkling/work/DB/runs/`;脚本输出 `results/preempt_f1_f3.json`。
-- 脚本:`benchmark/gen_abba_queue.py`、`summarize_abba.py`、`summarize_preempt.py`;commit 见 #4。
+## 结论 / 做到哪
+- **头条改 60 层 config**(`examples/dreambooth/mflux_klein_base4b_512_60.json`,sha256 `90b40dd9…`)+ **`--sigma-grid-steps 290`**(lead 01:3x/02:0x 定,tt `e3a2559`;生成器 `754ca6a` 记录 commit 与 runner-arg)。
+- **官方 A C* C* A 已跑完 4/4 rc=0**(`f60`,种子 0,0,1,1):A(bf16 gc0 常驻)605.80/595.22 s、稳态 1.188/1.179 s;C*(int8 `--fused --bf16-attention`,含 unpack + keep_lora_h,常驻)259.87/257.74 s、稳态 0.511/0.508 s。**A/C = 2.320× 实测(配对 2.331/2.309),等频 2.272×(估算)**;A 频率 1177/1141 MHz,C 1173/1194 MHz。峰值 A 43.6 GB、C 21.9 GB。
+- **C* 对 final 的 C(同 seed、跨项)**:final C 是 100 层、旧 `--fused`(无 unpack/keep_h),346e117;稳态 0.511 对 0.565(s0)= **1.106×**,0.508 对 0.558(s1)= **1.100×**;整段 1.108/1.107×。**混了层集合 + 两个 kernel 变化,不能全记在 kernel 上**;同 config 内的 A/C 才是干净比较。
+- **严分母 A′ B′ C′ C′ B′ A′**(`s60`,三臂都丢 TE+VAE;含新 **B′ = int8 `--fused`、不开 bf16 attention**):**03:26 时 5/6 完(全 rc=0),最后一项 `s60_06`(A′ s1)03:23:20 起、预计 ~03:33 完。已完的稳态/整段:A′ s0 1.068/537.5 s、B′ s0 0.597/302.6 s、C′ s0 0.511/259.7 s、C′ s1 0.514/262.1 s、B′ s1 0.588/298.3 s。**初步(s0 两两,同 config;跨 seed 未齐):A′/C′ 2.07×、A′/B′ 1.78×、B′/C′ 1.17×**;正式配对/等频等 `s60_06` 后出。
+- **终表 5 项**(B 原版、f2、f1、g4、g3,10/40/70/95%,Splash `--max-memory 20G`)已独立重算:与 K1c 02:03 表 **40 个 p50、40 个倍数、footprint/超限全部一致**,结果 `results/preempt_final5_n.json`(`6acf3f9`)。n0 频率最低(998 MHz)且与 n1 隔 38 分钟,等 n5 后定稿。
+- 100 层 `final2`(ACCA)已生成但未入队,**作废**(60 层定案)。
 
 ## 在跑 / 排着
-- **无**。最后一项 `07_DA_strict_04` 23:09:42 done;没有我的进程;按 lead 要求没有再排队列项。
+- 队列 `07_DA_s60_01…06`(lead 的 runner 串行,02:50:35 起;每段一个进程、段前空闲 60 s、timeout 900、失败即停)。**不要停它们**。
+- 我这边没有单独起的 GPU 进程。只有一个等待 `s60_06` 的后台 shell(PID **40097**,只 sleep,不占 GPU;`s60_06` done/fail 后自己退出并打印 `CHAIN_END`)。
+- 这两组之后 pending:`07_K2_infer_t512`、`08_K1_n_n5_b2fullm20`、`08_K1_p2_trainer_cache`、`08_K1_q_d1/d2`、`08_K3_lq_*`。
 
-## 下一步
-1. 等 M5LEAD3:DBb 补 10/70/95% 的 f1 行后,用同一脚本多次 `--run`(不同位置)出分位置表,`--baseline b2_full`。
-2. f3 启动峰值修好后(tt_K1 1db5875 起)重算 f3 行;超限必须为 0 才进终表。
-3. 若要基线画质对比,LoRA 已交 #16;不再动基线口径。
+## 数在哪(全路径,原始文件)
+- `f60`:`/Users/Shared/dev/scratch/inkling/work/DA/f60/{out,loss,runs}/`,清单 `abba_f60.json`,汇总 `results/f60_acca.json`;队列 `queue/items/07_DA_f60_*`,日志 `queue/log/`。
+- `s60`:`/Users/Shared/dev/scratch/inkling/work/DA/s60/{out,loss,runs}/`,清单 `abba_s60.json`;跑完用 `summarize_abba.py --pattern ABCCBA`(A′ 为分母)出表。
+- 终表重算:`results/preempt_final5_n.json`(n0–n4)、`results/preempt_pos_q1q2q3.json`(DBc 三档);原始 `work/K1/e/runs/n*`、`work/DB/runs/q*`、`work/K1/e/n*_gpustat.txt`。
+- 60 层冒烟:`inkling/work/DA/smoke60/`(核对:`out/*.config.json` 6 targets、合计 60 层;启动行 `unpack proj True, keep LoRA h True`)。
+- **LoRA(给 #16 用)**:
+  - f60(4 个,176 MB/个):`/Users/Shared/dev/scratch/inkling/work/DA/f60/runs/f60_{01_bf16res_s0,02_int8fusedattn_s0,03_int8fusedattn_s1,04_bf16res_s1}/checkpoints/0000500_checkpoint.zip`。
+  - s60(6 个,60 层):`/Users/Shared/dev/scratch/inkling/work/DA/s60/runs/s60_0{1_bf16drop_s0,2_int8fuseddrop_s0,3_int8fusedattndrop_s0,4_int8fusedattndrop_s1,5_int8fuseddrop_s1,6_bf16drop_s1}/checkpoints/0000500_checkpoint.zip`(第 6 个在收尾时可能还没落盘,等 done 再取)。
+
+## 谁来收 / 下一步(≤3)
+1. `s60_06` done 后:出 ABCCBA 表 —— A′/B′/C′ 各 2 段的配对比、稳态、等频;贴 #4。若 s60 有项失败,先看 `queue/log/<项>.log` 与 `fail/`。
+2. `08_K1_n_n5_b2fullm20` done 后:按 K1c 定的方法把 **n0+n5 合并作 B**,用 `summarize_preempt.py` 重算 5 项终表,贴 #6。
+3. 更新本文件;听新主管。窗口公告在 #3 #6 #18(02:12)。
 
 ## 坑
-- “训练损失”两种口径都出现过:#5 是训练暂停秒数(pause),#6 是 loss 值(第 1 步/均值);脚本两列都打,引用时别混。
-- `budget_summary.json` 可能缺失(e2):脚本从 `budget.jsonl` 按 22.355 GiB 现算;`done` 事件可能缺失(f1):swap 从同名 `_swap_after.txt` 兜底。
-- 到达位置从 switch.jsonl 的 `arrive.pos` 取;baseline 没有同位置请求时脚本用全位置中位并标 `*`。
-- 抢占的 B 原版是跨项比较(b2_full 19:45),不是同进程;引用时注明。
-- 基线跑在 `tt_DA` main ≥346e117;生成器臂参数:`drop`、`fused`、`bf16_attention`(需 fused)。
-- 编码器常驻的 bf16 会换页(44.1 GB,swap +2–3 GB);丢编码器后 35.9 GB、swap 0。报倍数必须写清分母。
+- 启动行 **“100 block linears converted” 是底座线性层总数**(模型固定 100),不是 LoRA 层数;层集合只看 `out/*.config.json`。
+- C* 现在 = `--fused` 默认含 **unpack + keep_lora_h**;复现 346e117 旧臂要加 `--no-unpack-proj --no-keep-lora-h`。
+- **n 组不相邻**:n0 单独 01:05 跑,n1–n4 在 01:43–02:02,中间隔了 K2c 两个 500 步训练;段前 die 37.6/65.6/38.9/64.2/45.8 °C(收尾 120 s 空闲会吹凉),引用 B 分母时要写清。
+- 干扰照实记:`05_K2_qfix_test`(3 s)插在 f60_01/02 之间;或有不影响 500 步段,注明。
+- proxy close 竞态:每项**可能多卡 ~120 s、trainer 无 `done`**(swap 从同名 `_swap_after.txt` 兜底),不影响计时;DBc 在修。
+- 基线跑在 tt_DA main ≥ e3a2559;`--fused` 的计数与 commit 变了,跨项比较必须注明 commit。
+- 窗口期间(至 ~04:10)别人不排 `05_`–`07_`;`08_` 自动排在两组之后。
