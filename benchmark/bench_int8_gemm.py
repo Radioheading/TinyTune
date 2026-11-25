@@ -39,6 +39,17 @@ def time_ms(fn, reps):
     return (time.perf_counter() - start) / reps * 1e3
 
 
+def batched_ms(fn, reps):
+    """Mean ms per call of ``reps`` calls evaluated together (submit / sync
+    overhead amortized, as in a training graph)."""
+    mx.eval([fn() for _ in range(reps)])
+    mx.synchronize()
+    start = time.perf_counter()
+    mx.eval([fn() for _ in range(reps)])
+    mx.synchronize()
+    return (time.perf_counter() - start) / reps * 1e3
+
+
 def bench_shape(m, k, n, rounds, reps):
     """Median ms of each variant for one shape."""
     x = mx.random.normal((m, k)).astype(mx.bfloat16)

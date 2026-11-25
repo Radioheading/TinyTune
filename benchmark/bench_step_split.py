@@ -26,7 +26,7 @@ import time
 import mlx.core as mx
 from mlx import optimizers
 from bench_block_elementwise import groups as elementwise_groups
-from bench_int8_gemm import time_ms
+from bench_int8_gemm import batched_ms, time_ms
 
 from tinytune.ops import int8_gemm
 
@@ -169,7 +169,13 @@ def main():
     parser.add_argument("--heat", type=float, default=60.0)
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--reps", type=int, default=10)
+    parser.add_argument("--timer",
+                        choices=("sync", "batched"),
+                        default="sync",
+                        help="sync: eval + sync every call (overstates small "
+                        "ops by ~0.2 ms each); batched: --reps calls per eval.")
     args = parser.parse_args()
+    timer = {"sync": time_ms, "batched": batched_ms}[args.timer]
     calls = build_calls()
     keys = list(calls)
     start = time.perf_counter()
@@ -180,7 +186,7 @@ def main():
     times = {key: [] for key in keys}
     for r in range(args.rounds):
         for key in keys if r % 2 == 0 else reversed(keys):
-            times[key].append(time_ms(calls[key][1], args.reps))
+            times[key].append(timer(calls[key][1], args.reps))
     window.append(_stamp())
     items = {}
     classes = {}
@@ -198,6 +204,7 @@ def main():
                 "status": ("measured single ops after heat; per-step class "
                            "sums are estimates (median x count, no overlap)"),
                 "mlx": mx.__version__,
+                "timer": args.timer,
                 "window": window,
                 "classes_ms_per_step": classes,
                 "sum_ms_per_step": sum(classes.values()),

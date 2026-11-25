@@ -15,7 +15,7 @@ import statistics
 import time
 
 import mlx.core as mx
-from bench_int8_parts import batched_ms
+from bench_int8_gemm import batched_ms
 
 from tinytune.ops import int8_gemm
 

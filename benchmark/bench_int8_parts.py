@@ -17,20 +17,10 @@ import statistics
 import time
 
 import mlx.core as mx
-from bench_int8_gemm import time_ms
+from bench_int8_gemm import batched_ms, time_ms
 from bench_step_split import DX_SKIPPED, LINEARS
 
 from tinytune.ops import int8_gemm
-
-
-def batched_ms(fn, reps):
-    """Mean ms per call of ``reps`` calls evaluated together."""
-    mx.eval([fn() for _ in range(reps)])
-    mx.synchronize()
-    start = time.perf_counter()
-    mx.eval([fn() for _ in range(reps)])
-    mx.synchronize()
-    return (time.perf_counter() - start) / reps * 1e3
 
 
 def part_calls(m, k, n, dtype):
