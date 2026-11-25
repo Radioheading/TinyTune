@@ -478,8 +478,8 @@ def test_multi_gate_flags_live_members_and_waits_for_each(tmp_path):
         path.mkdir()
     gate_lib.mark_live(dirs["trainer"])
     gate_lib.mark_live(dirs["gen"])
-    dead = subprocess.Popen([sys.executable, "-c", "pass"])
-    dead.wait()
+    with subprocess.Popen([sys.executable, "-c", "pass"]) as dead:
+        dead.wait()
     (dirs["gone"] / gate_lib.LIVE_NAME).write_text(str(dead.pid))
     (dirs["gone"] / gate_lib.FLAG_NAME).write_text("stale")
     waits = {}
@@ -505,3 +505,21 @@ def test_multi_gate_flags_live_members_and_waits_for_each(tmp_path):
     assert set(waits) == {"trainer", "gen"}
     multi.clear_flag()
     assert not any((d / gate_lib.FLAG_NAME).exists() for d in dirs.values())
+
+
+def test_multi_gate_leaves_a_held_member_alone(tmp_path):
+    """A member under HOLD keeps the holder's flag through raise and clear."""
+    trainer, gen = tmp_path / "trainer", tmp_path / "gen"
+    for path in (trainer, gen):
+        path.mkdir()
+        gate_lib.mark_live(path)
+    (trainer / gate_lib.HOLD_NAME).write_text("")
+    YieldGate(trainer).raise_flag()
+    multi = gate_lib.MultiGate({"trainer": (trainer, 1.0), "gen": (gen, 1.0)})
+    multi.raise_flag()
+    assert multi.live() == ["gen"]
+    (gen / (gate_lib.FLAG_NAME + ".ack")).write_text("")
+    assert multi.wait_ack() is not None
+    multi.clear_flag()
+    assert (trainer / gate_lib.FLAG_NAME).exists()
+    assert not (gen / gate_lib.FLAG_NAME).exists()

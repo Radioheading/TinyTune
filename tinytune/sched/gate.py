@@ -13,7 +13,9 @@ lower rate, beside an answer's decode.
 
 ``MultiGate`` lets one proxy hold several yielding processes at once (the
 trainer and an image generator): each writes its pid to ``LIVE`` in its run
-dir, and only live ones are flagged and waited for.
+dir, and only live ones are flagged and waited for. A tool that holds a
+yielding process itself (an image generator keeping the trainer paused)
+writes ``HOLD`` in that run dir; the proxy then leaves its flag alone.
 """
 import os
 import time
@@ -21,6 +23,7 @@ from pathlib import Path
 
 FLAG_NAME = "REQ_FLAG"
 LIVE_NAME = "LIVE"
+HOLD_NAME = "HOLD"
 THROTTLE_NAME = "THROTTLE"
 POLL_S = 0.002
 
@@ -113,8 +116,9 @@ class MultiGate:
     """Several ``YieldGate`` run dirs raised, waited for and cleared together.
 
     ``members`` maps a name to ``(run_dir, ack_timeout)``. A member takes part
-    while its ``LIVE`` file names a running process; a dead one has its flag
-    and ack removed. Offers the three methods ``YieldProxy`` calls.
+    while its ``LIVE`` file names a running process and no ``HOLD`` is there;
+    a dead one has its flag and ack removed, a held one is left as it is.
+    Offers the three methods ``YieldProxy`` calls.
     ``on_wait(name, seconds or None)`` reports each member's own ack wait.
     """
 
@@ -127,9 +131,11 @@ class MultiGate:
         self._raised = []
 
     def live(self):
-        """Names of the members whose process is running."""
+        """Names of the members whose process is running and not held."""
         names = []
         for name, (gate, _) in self.members.items():
+            if (gate.flag_path.parent / HOLD_NAME).exists():
+                continue
             path = gate.flag_path.parent / LIVE_NAME
             pid = int(path.read_text()) if path.exists() else None
             if pid is not None and _alive(pid):
@@ -146,9 +152,10 @@ class MultiGate:
             self.members[name][0].raise_flag()
 
     def clear_flag(self):
-        """Clear every member's flag."""
+        """Clear every member's flag but the held ones'."""
         for gate, _ in self.members.values():
-            gate.clear_flag()
+            if not (gate.flag_path.parent / HOLD_NAME).exists():
+                gate.clear_flag()
 
     def wait_ack(self, timeout=None):  # pylint: disable=unused-argument
         """Wait for each flagged member up to its own timeout (the proxy's
