@@ -1,0 +1,64 @@
+{
+ "status": "measured; single-op bound and equal-frequency ratio are estimates",
+ "single_op_bound": {
+  "queue_item": "08_K2_cand_bounds",
+  "commit": "365a514",
+  "x_at_A_recompute_ms_per_step": 10.91,
+  "attn_concat_fwd_ms_per_step": 5.23,
+  "attn_concat_fwd_bwd_ms_per_step": 10.12
+ },
+ "step": {
+  "queue_item": "08_K2_keeph_step",
+  "commit": "0ae4b2b",
+  "pattern": "QPPQ",
+  "arms": {
+   "P": "--fused --bf16-attention (with proj unpack, 6d30bfc)",
+   "Q": "P + set_keep_lora_h"
+  },
+  "phases": [
+   {
+    "arm": "Q",
+    "total_s": 0.5192,
+    "fwd_s": 0.2059,
+    "bwd_s": 0.3054,
+    "opt_s": 0.0077,
+    "mhz": 1177
+   },
+   {
+    "arm": "P",
+    "total_s": 0.5326,
+    "fwd_s": 0.2093,
+    "bwd_s": 0.3154,
+    "opt_s": 0.0077,
+    "mhz": 1164
+   },
+   {
+    "arm": "P",
+    "total_s": 0.5312,
+    "fwd_s": 0.2086,
+    "bwd_s": 0.3148,
+    "opt_s": 0.0077,
+    "mhz": 1165
+   },
+   {
+    "arm": "Q",
+    "total_s": 0.5231,
+    "fwd_s": 0.2079,
+    "bwd_s": 0.3069,
+    "opt_s": 0.0079,
+    "mhz": 1179
+   }
+  ],
+  "peak_gb": 20.4,
+  "first_loss_equal": true,
+  "ratio_Q_over_P": {
+   "measured": 1.021,
+   "equal_freq": 1.009,
+   "mean_mhz": {
+    "Q": 1178,
+    "P": 1164
+   }
+  },
+  "tests": "82 passed (test_lora / test_fused / test_int8_gemm), incl. test_keep_lora_h_bit_identical"
+ }
+}
