@@ -21,6 +21,7 @@ bit-identical to A / C* (M5 lead 03:3x on #16) and not repeated.
 Usage (from the repo root):
   python -m benchmark.quality_table --root ~/inkling_dm/out/tinytune/gate1 \
       --check results/report/runs.csv --out results/report/quality_table.md
+  (--m4 ... --with_main: the main table with the M4 dog section appended)
   python -m benchmark.quality_table --root ~/inkling_dm/out/tinytune/gate1 \
       --m4 A:0:a0/scores.json ... C:1:c1/scores.json B2:0:... B2:1:... \
       --out results/m4/quality_table.md
@@ -204,8 +205,8 @@ def m4_table(runs, h200):
     return lines
 
 
-def m4_main(args):
-    """Write the M4 dog table."""
+def m4_lines(args):
+    """Intro and tables of the M4 dog section."""
     runs = m4_load(args.m4)
     h200 = {
         ('dog', 'base', None): run_stats(f'{args.root}/dog/base/scores.json')
@@ -214,8 +215,7 @@ def m4_main(args):
         for k in SEEDS['dog']:
             h200[('dog', a,
                   k)] = run_stats(g1p.scores_path(args.root, 'dog', a, k))
-    md = [
-        '# M4 画质主表:dog,M5 训练的 LoRA vs h200 仿真(FourTune 口径,只作描述)', '',
+    return [
         'M5 的 LoRA 在 M5 上训练(60 层 + `--sigma-grid-steps 290`),转换到 '
         'diffusers 后在 h200 出图:bf16 臂用 bf16 推理,int8 臂用 W8A8 推理,'
         '25 prompt × 推理种子 0–3 = 100 张 / run,各训练、出图 1 次,实测。'
@@ -224,10 +224,17 @@ def m4_main(args):
         '差别)。严分母组的 A′ / C′ 与 A / C* 的 adapter 按位相同,不重复列。'
         'Δ 按训练种子配对;M5 只有 2 个种子,配对 t 自由度 1(t = 12.71),'
         '区间很宽,读每种子的值。h200 参照 = Gate 1 dog(3 个种子)。', ''
-    ] + m4_table(runs, h200) + [
-        '',
-        '来源:各 run 的 `scores.json`。生成:`python -m benchmark.quality_table --m4 ...`。'
-    ]
+    ] + m4_table(runs,
+                 h200) + ([''] + [f'注:{args.m4_note}'] if args.m4_note else [])
+
+
+def m4_main(args):
+    """Write the M4 dog table."""
+    md = ['# M4 画质主表:dog,M5 训练的 LoRA vs h200 仿真(FourTune 口径,只作描述)', ''
+         ] + m4_lines(args) + [
+             '', '来源:各 run 的 `scores.json`。'
+             '生成:`python -m benchmark.quality_table --m4 ...`。'
+         ]
     with open(args.out, 'w', encoding='utf-8') as f:
         f.write('\n'.join(md) + '\n')
     print('\n'.join(md))
@@ -238,9 +245,13 @@ def main():
     ap.add_argument('--root', required=True, help='gate1 tree root')
     ap.add_argument('--check', help="DB3's runs.csv to verify against")
     ap.add_argument('--m4', nargs='+', help='ARM:SEED:PATH, M4 dog table')
+    ap.add_argument('--m4_note', help='footnote under the M4 tables')
+    ap.add_argument('--with_main',
+                    action='store_true',
+                    help='with --m4: main table plus an M4 dog section')
     ap.add_argument('--out', required=True)
     args = ap.parse_args()
-    if args.m4:
+    if args.m4 and not args.with_main:
         m4_main(args)
         return
     runs = load(args.root)
@@ -256,11 +267,13 @@ def main():
     ] + table(runs) + [
         '', '## 次要:逐 run 丢失率差(Gate 1′,can 种子 5–24、clock 3–22,每臂 40 个 run)', '',
         '分层 bootstrap 10⁴ 次,两主体等权;0.3 是写死的判据,0.25 / 0.35 是事后做的,只作描述。', ''
-    ] + secondary() + [
-        '', f'来源:各 run 的 `scores.json`(`--root` 下)。'
-        f'DB3 的 `runs.csv` 已逐行复核 {checked} 个 run(均值误差 < {CSV_TOL},丢失数相等)。'
-        '生成:`python -m benchmark.quality_table`。'
-    ]
+    ] + secondary() + (
+        ['', '## M4:dog,M5 上训练的 LoRA(#16)', ''] +
+        m4_lines(args) if args.m4 else []) + [
+            '', f'来源:各 run 的 `scores.json`(`--root` 下)。'
+            f'DB3 的 `runs.csv` 已逐行复核 {checked} 个 run(均值误差 < {CSV_TOL},丢失数相等)。'
+            '生成:`python -m benchmark.quality_table`。'
+        ]
     with open(args.out, 'w', encoding='utf-8') as f:
         f.write('\n'.join(md) + '\n')
     print('\n'.join(md))
