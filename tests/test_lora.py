@@ -9,6 +9,7 @@ most half a bf16 ulp (2^-9 relative), so the forward may differ by up to
 bound on max error relative to max output allows the one-code flips
 documented in ``tinytune.quant``.
 """
+from mflux.models.flux2.model.flux2_transformer.feed_forward import Flux2FeedForward
 import mlx.core as mx
 from mlx import nn
 import numpy as np
@@ -116,6 +117,40 @@ def test_fused_single_attention_matches_stock():
         assert err <= 2.0**-5 * np.abs(np.array(ref)).max(), err
 
 
+def test_fused_double_blocks_match_stock():
+    """Fused double-stream attention and FF give stock outputs and grads.
+
+    With fp32 inputs stock q / k stay fp32 between the norm and RoPE, so
+    there is no rounding to drop: differences are fp32 summation order and
+    fast-math ``exp`` / ``rsqrt``, bounded by 1e-4 of the largest value
+    (measured: at most 1.4e-5 absolute).
+    """
+    mx.random.seed(5)
+    block = nn.Module()
+    block.attn = lora.Flux2Attention(dim=64,
+                                     heads=2,
+                                     dim_head=32,
+                                     added_kv_proj_dim=64)
+    block.ff = Flux2FeedForward(dim=64, mult=3.0)
+    block.ff_context = Flux2FeedForward(dim=64, mult=3.0)
+    blocks = _DoubleBlocks(block)
+    img, txt = mx.random.normal((1, 24, 64)), mx.random.normal((1, 8, 64))
+    cots = [mx.random.normal((1, 24, 64)), mx.random.normal((1, 8, 64))]
+    rope = _rope_tables(32, 16)
+
+    def run():
+        outs, grads = mx.vjp(
+            lambda img, txt: block.attn(img, txt, rope) + (block.ff(img),),
+            [img, txt], cots + [cots[0]])
+        return [np.array(a) for a in list(outs) + list(grads)]
+
+    refs = run()
+    lora.set_fused_double_blocks(blocks, True)
+    assert isinstance(block.ff_context.act, lora.FusedSwiGLU)
+    for got, ref in zip(run(), refs):
+        assert np.abs(got - ref).max() <= 1e-4 * np.abs(ref).max()
+
+
 def _rope_tables(seq, half_dim):
     angles = mx.random.uniform(0, 6.28, (seq, half_dim))
     return mx.cos(angles), mx.sin(angles)
@@ -133,3 +168,10 @@ class _SingleBlocks:
         block = nn.Module()
         block.attn = attn
         self.single_transformer_blocks = [block]
+
+
+class _DoubleBlocks:
+    """Minimal transformer stand-in holding one double-stream block."""
+
+    def __init__(self, block):
+        self.transformer_blocks = [block]

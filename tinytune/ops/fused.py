@@ -116,6 +116,71 @@ def swiglu_concat_reference(attn, mlp):
     return mx.concatenate([a, (h1 * mx.sigmoid(h1)) * h2], axis=-1)
 
 
+# SwiGLU alone, for the double-stream feed-forwards: same math as the gate
+# part of the kernels above on an ``[R, 2F]`` input.
+_SWIGLU_FWD_SRC = r"""
+  const uint idx = thread_position_in_grid.x * 4;
+  const uint row = idx / F, c0 = idx % F;
+  for (uint c = c0; c < c0 + 4; ++c) {
+    const ulong j = ulong(row) * 2 * F + c;
+    const float g = float(x[j]), u = float(x[j + F]);
+    out[ulong(row) * F + c] = OUT_T(g * (1.0f / (1.0f + metal::exp(-g))) * u);
+  }
+"""
+
+_SWIGLU_BWD_SRC = r"""
+  const uint idx = thread_position_in_grid.x * 4;
+  const uint row = idx / F, c0 = idx % F;
+  for (uint c = c0; c < c0 + 4; ++c) {
+    const float dy = float(cot[ulong(row) * F + c]);
+    const ulong j = ulong(row) * 2 * F + c;
+    const float g = float(x[j]), u = float(x[j + F]);
+    const float sg = 1.0f / (1.0f + metal::exp(-g));
+    d_x[j] = OUT_T(dy * u * (sg * (1.0f + g * (1.0f - sg))));
+    d_x[j + F] = OUT_T(dy * g * sg);
+  }
+"""
+
+_SWIGLU_FWD = mx.fast.metal_kernel(name="tt_swiglu_fwd",
+                                   input_names=["x"],
+                                   output_names=["out"],
+                                   source=_SWIGLU_FWD_SRC)
+_SWIGLU_BWD = mx.fast.metal_kernel(name="tt_swiglu_bwd",
+                                   input_names=["cot", "x"],
+                                   output_names=["d_x"],
+                                   source=_SWIGLU_BWD_SRC)
+
+
+def _swiglu_launch(kernel, inputs, x, out_shape):
+    f = x.shape[-1] // 2
+    assert f % 4 == 0, f"half width {f} must be a multiple of 4"
+    return kernel(inputs=inputs,
+                  template=[("F", f), ("OUT_T", x.dtype)],
+                  grid=(x.size // 2 // 4, 1, 1),
+                  threadgroup=(_THREADS, 1, 1),
+                  output_shapes=[out_shape],
+                  output_dtypes=[x.dtype])[0]
+
+
+@mx.custom_function
+def swiglu(x):
+    """``silu(x1) * x2`` for ``x = [x1 | x2]`` in one pass; dtype of ``x``."""
+    return _swiglu_launch(_SWIGLU_FWD, [x], x,
+                          (*x.shape[:-1], x.shape[-1] // 2))
+
+
+@swiglu.vjp
+def _swiglu_vjp(x, cotangent, _):
+    # A one-input custom_function passes the primal itself, not a tuple.
+    return _swiglu_launch(_SWIGLU_BWD, [cotangent, x], x, x.shape)
+
+
+def swiglu_reference(x):
+    """Stock ``Flux2SwiGLU``: split, ``nn.silu(x1) * x2``."""
+    x1, x2 = mx.split(x, 2, axis=-1)
+    return (x1 * mx.sigmoid(x1)) * x2
+
+
 # q / k RMSNorm + RoPE: one simdgroup per head row of D <= 128 features, four
 # per lane; pairs (2i, 2i + 1) rotate by the angle whose cos / sin are
 # cos[s, i] / sin[s, i], as in mflux's ``apply_rope_bshd``.

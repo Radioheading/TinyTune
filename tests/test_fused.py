@@ -61,6 +61,20 @@ def test_swiglu_concat_vjp(attn_dtype, mlp_dtype):
         _assert_close(got, ref)
 
 
+@pytest.mark.parametrize("dtype", [mx.float32, mx.bfloat16])
+def test_swiglu_forward_and_vjp(dtype):
+    """``swiglu`` and its x gradient match ``Flux2SwiGLU`` in fp32."""
+    mx.random.seed(4)
+    x = (3 * mx.random.normal((B, S, 2 * F))).astype(dtype)
+    cot = mx.random.normal((B, S, F)).astype(dtype)
+    (out,), (grad,) = mx.vjp(fused.swiglu, [x], [cot])
+    (ref,), (ref_grad,) = mx.vjp(fused.swiglu_reference, _f32([x]), _f32([cot]))
+    assert out.dtype == dtype and out.shape == (B, S, F)
+    assert grad.dtype == dtype and grad.shape == x.shape
+    _assert_close(out, ref)
+    _assert_close(grad, ref_grad)
+
+
 ROPE_B, ROPE_H, ROPE_S, ROPE_D = 1, 3, 20, 128
 
 

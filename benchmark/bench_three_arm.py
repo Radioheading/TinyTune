@@ -8,7 +8,9 @@ replacing the blocks' leaf-module trees:
   C: ``int8`` (``tinytune.lora.Int8BaseLinear``: W8A8G8),
   D / E: B / C with the single-stream ``to_out`` input fused,
   F: C with that and the q / k RMSNorm + RoPE fused
-     (``tinytune.lora.set_fused_single_attention``).
+     (``tinytune.lora.set_fused_single_attention``),
+  G: F with the double-stream blocks' q / k RMSNorm + RoPE and FF SwiGLUs
+     also fused (``tinytune.lora.set_fused_double_blocks``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -44,14 +46,16 @@ from mflux.models.flux2.training_adapter.flux2_training_adapter import Flux2Trai
 from tinytune import lora
 from tinytune.sched.memory import drop_weights, frozen_parameters
 
-# label -> (base linear kind or None for stock, fused single attention mode)
+# label -> (base linear kind or None for stock, fused single attention mode,
+#           fused double blocks)
 ARMS = {
-    "A": (None, None),
-    "B": ("bf16c", None),
-    "C": ("int8", None),
-    "D": ("bf16c", "swiglu"),
-    "E": ("int8", "swiglu"),
-    "F": ("int8", "swiglu_norm_rope"),
+    "A": (None, None, False),
+    "B": ("bf16c", None, False),
+    "C": ("int8", None, False),
+    "D": ("bf16c", "swiglu", False),
+    "E": ("int8", "swiglu", False),
+    "F": ("int8", "swiglu_norm_rope", False),
+    "G": ("int8", "swiglu_norm_rope", True),
 }
 
 
@@ -156,10 +160,11 @@ def run(args):
 
     phases = []
     for label in args.pattern:
-        kind, fused_mode = ARMS[label]
+        kind, fused_mode, fused_double = ARMS[label]
         for block, tree in zip(blocks, trees[kind]):
             block.update_modules(tree)
         lora.set_fused_single_attention(transformer, fused_mode)
+        lora.set_fused_double_blocks(transformer, fused_double)
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         mx.reset_peak_memory()

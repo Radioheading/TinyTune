@@ -16,6 +16,8 @@ Both skip dW (the base is frozen); the LoRA branch is untouched.
 ``set_fused_single_attention`` switches the single-stream attention to a
 fused path (``tinytune.ops.fused``): ``"swiglu"`` fuses the ``to_out``
 input, ``"swiglu_norm_rope"`` also the q / k RMSNorm + RoPE.
+``set_fused_double_blocks`` fuses the double-stream blocks' image and text
+q / k RMSNorm + RoPE and their feed-forward SwiGLUs.
 """
 import mlx.core as mx
 from mlx import nn
@@ -23,6 +25,8 @@ from mlx.utils import tree_map_with_path
 
 from mflux.models.common.config.model_config import ModelConfig
 from mflux.models.flux.model.flux_transformer.common.attention_utils import AttentionUtils
+from mflux.models.flux2.model.flux2_transformer.attention import Flux2Attention
+from mflux.models.flux2.model.flux2_transformer.feed_forward import Flux2SwiGLU
 from mflux.models.flux2.model.flux2_transformer.parallel_self_attention import (
     Flux2ParallelSelfAttention)
 
@@ -212,3 +216,87 @@ def set_fused_single_attention(transformer, mode):
     for block in transformer.single_transformer_blocks:
         assert isinstance(block.attn, Flux2ParallelSelfAttention)
         block.attn.__class__ = cls
+
+
+class FusedAttention(Flux2Attention):
+    """Double-stream attention with the four q / k RMSNorm + RoPE fused.
+
+    Text tokens come first in the joint sequence, so the text q / k take the
+    first rows of the rotary tables and the image q / k the rest. The q / k
+    dtype stays stock (the dtype of the projections); as in the single
+    stream, only stock's rounding between the norm and RoPE is dropped.
+    """
+
+    def __call__(  # pylint: disable=too-many-positional-arguments
+            self,
+            hidden_states,
+            encoder_hidden_states,
+            image_rotary_emb,
+            kv_cache=None,
+            kv_cache_layer_idx=None):
+        assert kv_cache is None, "fused path is for training (no kv cache)"
+        assert image_rotary_emb is not None, "fused path needs RoPE tables"
+        assert encoder_hidden_states is not None and self.added_kv_proj_dim
+        cos, sin = image_rotary_emb
+        n_txt = encoder_hidden_states.shape[1]
+        dtype = hidden_states.dtype
+        txt = self._qkv(encoder_hidden_states, (cos[:n_txt], sin[:n_txt]),
+                        (self.add_q_proj, self.add_k_proj, self.add_v_proj),
+                        (self.norm_added_q, self.norm_added_k))
+        img = self._qkv(hidden_states, (cos[n_txt:], sin[n_txt:]),
+                        (self.to_q, self.to_k, self.to_v),
+                        (self.norm_q, self.norm_k))
+        query, key, value = (
+            mx.concatenate([t, i], axis=2) for t, i in zip(txt, img))
+        attn = AttentionUtils.compute_attention(query=query,
+                                                key=key,
+                                                value=value,
+                                                batch_size=query.shape[0],
+                                                num_heads=self.heads,
+                                                head_dim=self.dim_head)
+        context_dtype = encoder_hidden_states.dtype
+        encoder_hidden_states = self.compute_precision.to_stream(
+            self.to_add_out(attn[:, :n_txt]), context_dtype)
+        hidden_states = self.to_out(attn[:, n_txt:])
+        return (self.compute_precision.to_stream(hidden_states,
+                                                 dtype), encoder_hidden_states)
+
+    def _qkv(self, x, rope, projs, norms):
+        """q / k / v projections to ``[B, H, S, D]``; q / k get ``norm_rope``
+        with the ``rope = (cos, sin)`` rows of this stream."""
+        cos, sin = rope
+        x = self.compute_precision.to_compute(x)
+        batch, seq_len, _ = x.shape
+
+        def heads(t):
+            t = mx.reshape(t, (batch, seq_len, self.heads, self.dim_head))
+            return mx.transpose(t, (0, 2, 1, 3))
+
+        query, key, value = (heads(proj(x)) for proj in projs)
+        query, key = (fused.norm_rope(t,
+                                      norm.weight,
+                                      cos,
+                                      sin,
+                                      eps=norm.eps,
+                                      out_dtype=t.dtype)
+                      for t, norm in zip((query, key), norms))
+        return query, key, value
+
+
+class FusedSwiGLU(Flux2SwiGLU):
+    """``Flux2SwiGLU`` as one ``tinytune.ops.fused.swiglu`` pass."""
+
+    def __call__(self, x):
+        return fused.swiglu(x)
+
+
+def set_fused_double_blocks(transformer, enabled):
+    """Switch the double-stream attention and FF SwiGLUs to fused / stock."""
+    attn_cls = FusedAttention if enabled else Flux2Attention
+    act_cls = FusedSwiGLU if enabled else Flux2SwiGLU
+    for block in transformer.transformer_blocks:
+        assert isinstance(block.attn, Flux2Attention)
+        block.attn.__class__ = attn_cls
+        for ff in (block.ff, block.ff_context):
+            assert isinstance(ff.act, Flux2SwiGLU)
+            ff.act.__class__ = act_cls
