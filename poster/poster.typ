@@ -63,8 +63,8 @@
   columns: (1fr, 1.25fr, 1.35fr),
   rows: 2.2in,
   column-gutter: 0.35in,
-  stat([2.056×], [faster 500-step LoRA training (wall-clock) than mflux bf16;
-    int8 + fusion alone 1.785×. Both offload the text encoder (2 runs per arm)]),
+  stat([1.676×], [faster 500-step LoRA training than a strong mflux bf16
+    baseline: int8 1.161×, then fusion 1.444× (2 runs per arm)]),
   stat([Quality on par], [int8 LoRA training non-inferior to bf16 (pre-registered,
     80 runs); int8 inference on par with bf16 (32 prompts)]),
   stat([1.38–1.71× / 2.30–3.34×], [faster LLM first token while training (cold /
@@ -83,7 +83,8 @@
       Fine-tune a 4B-parameter text-to-image model on a laptop-class GPU
       while the same machine serves a local LLM.
       - *Speed:* LoRA training with int8 GEMMs (W8A8G8) plus lossless
-        non-GEMM kernels, against mflux bf16 with the same encoder offloading.
+        non-GEMM kernels, against a strong mflux baseline (bf16 linears and
+        bf16 attention, same encoder offloading).
       - *Quality:* DreamBooth 512² quality within noise of bf16
         (int8 train + int8 inference vs bf16 train + bf16 inference).
       - *Sharing:* when a user asks the LLM something mid-training, how fast
@@ -122,7 +123,8 @@
         not met, stopped.
       - *Group-wise K scales:* g ≤ 256 slower than bf16 on M5 (0.41–0.80×,
         forward GEMM incl. quantization).
-      - *Own flash-attention backward:* 1.00–1.01× vs MLX; not used.
+      - *7-GEMM flash-attention backward:* parity with MLX (1.00–1.01×),
+        not used.
       - *24 GB co-residence:* LLM needs ≥ 17.67 GiB, only 15.1 left.
       - *Training during decode:* normalized rates sum ≈ 1.05.
         *ANE prefill offload:* cold TTFT 9% slower.
@@ -147,8 +149,8 @@
         [*LoRA*], [sees unquantized bf16 $x$ and $d Y$],
       )
       Symmetric, round-to-nearest-even. Base weights are frozen: no weight
-      gradient. *Memory:* peak 13.7 GB for our int8 arm vs 35.4 GB for
-      mflux bf16 (both offloading the encoders, neither swaps).
+      gradient. *Memory:* peak 19.9 GB (S) → 15.9 GB (+ int8) → 13.7 GB
+      (+ fusion); swap never grows.
     ])
     #v(0.18in)
     #panel([Method 2 · Fused non-GEMM kernels], [
@@ -158,10 +160,7 @@
       - *Linear glue* folded into the int8 kernels; single-stream projection
         unpacked in place; LoRA backward reuses its hidden state —
         bit-identical to the unfused path.
-      - *bf16 attention* (MLX SDPA instead of fp32): changes numerics, so
-        it is *not* lossless; its quality is checked on M5-trained LoRAs.
-      #src[Our own Metal flash-attention backward only matched MLX
-        (1.00–1.01×) and is not used in training.]
+      - Attention stays MLX SDPA in bf16, as in the baseline S.
     ])
     #v(0.18in)
     #panel([Method 3 · Block-granular preemption for the LLM], [
@@ -200,27 +199,35 @@
   // ============ column 3: results (training)
   [
     #panel([Result 1 · Training speed (M5, 500-step wall-clock)], [
-      #align(center, image("../results/report/speed_bars.png", width: 82%))
+      #let bar(label, secs, c, note) = grid(
+        columns: (3.0in, 1fr), align: (left + horizon, left + horizon),
+        text(size: 20pt, weight: "bold", label),
+        stack(dir: ltr, spacing: 0.15in,
+          box(width: secs / 438.8 * 68%, height: 0.55in, fill: c, radius: 4pt,
+            align(right + horizon, pad(right: 8pt,
+              text(size: 18pt, fill: white, weight: "bold")[#secs s]))),
+          align(horizon, text(size: 20pt, note))))
+      #bar([S · mflux bf16], 438.8, muted, [baseline])
+      #v(0.08in)
+      #bar([I · + int8 W8A8G8], 378.0, accent2, [*1.161×* vs S])
+      #v(0.08in)
+      #bar([F · + fusion (ours)], 261.8, accent, [*1.444×* vs I])
+      #v(0.1in)
       #table(
         columns: (1fr, auto, auto),
         align: (left, center, center),
         [], [*measured*], [*equal clock* #est],
-        [C′: int8 + fusion + bf16 attention], [*2.056×*], [2.021×],
-        [B′: int8 + fusion], [*1.785×*], [1.762×],
+        [S / F: int8 + fusion], [*1.676×*], [1.748×],
+        [S / I: int8 W8A8G8], [1.161×], [1.113×],
+        [I / F: fusion], [1.444×], [1.571×],
       )
-      #src[Speed-up over A′ = mflux bf16 without gradient checkpointing
-        (its faster setting). All three arms offload the text encoder and
-        VAE after prompt encoding; 2 runs per arm (seeds 0 / 1), one
-        A′ B′ C′ C′ B′ A′ session. Goal was ≥ 1.2×. The figure's footnote
-        uses mflux's default instead (encoders resident, so A swaps on
-        48 GB): a different denominator.]
-      - *Breakdown* (older 100-layer config, steady state, 1 session each;
-        bases differ, so they do not multiply): bf16 GEMM instead of mflux's
-        fp32 GEMM 1.156×, int8 on top 1.162× (with checkpointing); all
-        fusion + linear glue vs unfused int8 1.305×. bf16 attention alone:
-        1.152× (60-layer, full run).
-      - B′ (1.785×) is the int8 GEMM + lossless-fusion-only number; C′ adds
-        bf16 attention, which changes numerics.
+      #src[Bars: mean 500-step wall-clock, 2 runs per arm (seeds 0 / 1), one
+        S I F F I S session; paired S / F 1.692× / 1.660×. All arms: 60 LoRA
+        layers, sigma grid 290, no gradient checkpointing, text encoder and
+        VAE offloaded after prompt encoding, bf16 attention. S = mflux with
+        bf16 linears; F is our final configuration. Goal was ≥ 1.2×.]
+      - Against mflux's default numerics (fp32 GEMM, fp32 attention;
+        separate session) the same F is 2.056× faster.
     ])
     #v(0.18in)
     #panel([Result 2 · Training quality (H200 emulation)], [
@@ -230,7 +237,7 @@
       #align(center, text(size: 34pt, weight: "bold")[−1.0 pp [−2.25, +0.15]])
       Pass = upper bound < 5 pp. This bound only rules out large gaps
       (one severe failure ≈ 13–20 pp).
-      #image("../results/report/gate1p_paired.png", width: 100%)
+      #image("fig/gate1p_paired.png", width: 100%)
       #src[Lost images per run, paired by seed. Severe runs bf16 vs int8:
         can 5/20 vs 4/20, clock 3/20 vs 3/20 — bf16 fails this way too.]
     ])
@@ -245,9 +252,12 @@
         [], [*vs mflux bf16*], [*vs mflux 8-bit*],
         [1024² speed], [*1.50×*], [*1.67×*],
         [512² speed], [1.48×], [1.82×],
+        [1024² image edit], [*1.43×*], [—],
       )
-      #src[End-to-end per image, A Q O O Q A, 2 images (1024²) / 3 images
-        (512²) per segment. Our arm O = int8 + fused + bf16 attention, 28 steps.]
+      #src[End-to-end per image, 28 steps, A Q O O Q A, 2 images (1024²) / 3
+        images (512²) per segment; edit (reference image, 2304 tokens):
+        A O O A + O A A O, 4 images per arm. Our arm O = int8 + fused +
+        bf16 attention; A = mflux bf16 as shipped.]
       #v(0.1em)
       #grid(columns: (1fr, 0.62fr), column-gutter: 0.2in, [
         *Quality (pre-registered): on par with bf16.* 32 prompts, seed 0,
@@ -259,7 +269,7 @@
           margins 0.0066 / 0.0212.
         #src[Right: A / Q / O, prompts chosen after the verdict as the
           lowest-fidelity cases plus a text sign — worst cases, not typical.]
-      ], image("../results/report/infer_montage.png", width: 100%))
+      ], image("fig/infer_montage.png", width: 100%))
     ])
     #v(0.18in)
     #panel([Result 4 · Preemption under 24 GB (M5)], [
@@ -281,47 +291,52 @@
       - *Ablation* (cold / warm, vs B): keep 3.5 GiB only 1.17–1.21× /
         1.22–1.34×; + block yield 1.18–1.47× / 1.40–2.02×; int8 + keep 8.5,
         no block yield 1.25–1.35× / 1.94–2.04×.
+      - *Elastic memory* (on top of g3, separate session): while the user
+        is idle the trainer takes a larger memory tier, 1.30× faster per
+        step with the same kernels. A typing signal 2 s before the request:
+        cold TTFT 2.46 s vs 3.50 s for g3 (without it 4.47 s, slower);
+        0 / 2746 samples over budget.
       - *48 GB, no budget:* block yield vs whole-step yield 0.97–1.46× cold,
         1.01–14.1× warm; vs no yielding 1.71–1.79× / 1.49–2.30×.
       #src[GPU clock is not locked: g3 runs ≈ 26% higher than B; ratios are
         not frequency-corrected (real deployment).]
     ])
-    #v(0.18in)
-    #panel([Limitations], [
-      - One machine; speed from 2 runs per arm, no CI; the kernel
-        breakdown is from the older 100-layer config.
-      - The original criterion (Gate 1, 15 clusters) *failed* on DINO /
-        CLIP-I, driven by one run; Gate 1′ was fixed before the new seeds.
-      - M5-trained LoRAs: dog × 2 seeds only.
-      - Inference quality: 1 seed; CLIP / DINO miss text spelling and fine
-        texture.
-    ])
+
   ],
 
   // ============ column 5: images, takeaways, negatives
   [
     #panel([Result 2 (cont.) · Samples and mean metrics], [
-      #align(center, image("../results/report/montage.png", width: 100%))
+      #align(center, image("fig/montage.png", width: 100%))
       #src[5 subjects × {base, bf16, int8}; train seed 0, prompts 0 / 5 / 10,
         inference seed 0 — rule fixed before viewing.]
       #v(0.1em)
       *Mean metrics, int8 − bf16 (descriptive):* all 15 Δ within ±0.03;
       13 / 15 paired-t CIs contain 0, the other two favour int8.
-      #align(center, image("../results/report/quality_delta.png", width: 100%))
+      #align(center, image("fig/quality_delta.png", width: 100%))
       #src[Runs per arm: dog / cat / dog6 3, can 25, clock 23 (h200);
         M5-trained dog LoRAs 2 seeds (orange).]
     ])
     #v(0.18in)
     #panel([Takeaways], [
-      + On an M5 Max, int8 base GEMMs, fused kernels and bf16 attention
-        train a DreamBooth LoRA *2.06×* faster end to end than mflux bf16
-        (both offloading the text encoder); int8 + fusion alone gives
-        *1.79×*.
+      + On an M5 Max, int8 base GEMMs and fused kernels train a DreamBooth
+        LoRA *1.68×* faster end to end than a strong mflux bf16 baseline
+        (int8 1.16×, fusion 1.44× on top); peak memory 19.9 → 13.7 GB.
       + Quality is *non-inferior* to bf16 under the pre-registered per-run
         test; int8 inference is *on par* with bf16 on 32 prompts.
       + int8 also makes room for the LLM: with block-granular yield, the
         LLM's first token arrives *1.38–3.34×* sooner (cold to warm) inside
         24 GB.
+    ])
+    #v(0.18in)
+    #panel([Limitations], [
+      - One machine; speed from 2 runs per arm, no CI. A first S I F
+        session (1.605×) was discarded: CPU rendering overlapped it.
+      - The original criterion (Gate 1, 15 clusters) *failed* on DINO /
+        CLIP-I, driven by one run; Gate 1′ was fixed before the new seeds.
+      - M5-trained LoRAs: dog × 2 seeds only.
+      - Inference quality: 1 seed; CLIP / DINO miss text spelling and fine
+        texture.
     ])
   ],
 )
