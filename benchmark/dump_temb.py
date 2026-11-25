@@ -48,8 +48,9 @@ def main():
         step["i"] += 1
         if step["i"] in at:
             t = kwargs["timestep"]
-            tensors[f"step{step['i']}.timestep_arg"] = t.detach().float()
-            scalars[f"step{step['i']}"] = {
+            i = step["i"]
+            tensors[f"step{i}.timestep_arg"] = t.detach().float()
+            scalars[f"step{i}"] = {
                 "timestep_arg": t.flatten()[0].item(),
                 "timestep_arg_dtype": str(t.dtype),
             }
@@ -59,7 +60,8 @@ def main():
         def hook(module, inputs, output):  # pylint: disable=unused-argument
             if step["i"] not in at:
                 return
-            k = f"step{step['i']}.{name}"
+            i = step["i"]
+            k = f"step{i}.{name}"
             if name == "time_guidance_embed":
                 tensors[k + ".in_timestep"] = inputs[0].detach()
             out = output[0] if isinstance(output, tuple) else output
