@@ -1,0 +1,428 @@
+{
+ "status": "step: measured (2 phases x 10 steps after 45 s heat); ops: measured single ops x count per step (estimate, no overlap), batched timer, 2 runs; unclassified = step - sum; equal-freq column is an estimate (time scaled by MHz ratio)",
+ "arm": "F = int8 W8A8G8 --fused --bf16-attention (unpack proj, keep_lora_h), 60-layer LoRA config, gc0, encoders dropped, 512^2 dog512",
+ "switch_check": {
+  "bench_three_arm Q": "set_fusions(True) parts (single+double+norm_mod+lora_linear) + unpack + bf16_attention + keep_lora_h; lora_epilogue / lora_in_quant off",
+  "int8_baseline --fused --bf16-attention": "set_fusions(True), unpack (no --no-unpack-proj), bf16_attention, keep_lora_h (no --no-keep-lora-h), lora_epilogue off, lora_in_quant never set",
+  "differences": "step loop only: bench_three_arm reuses one data item + noise seed and restarts from the same LoRA each step, mflux sigma sampling (no --sigma-grid-steps 290), encoders dropped by tinytune.sched.memory.drop_weights instead of mflux_baseline --drop-weights; same block modules and switches"
+ },
+ "commit": "51cf8d1 (bench_step_split as 19e0190)",
+ "mlx": "0.32.4",
+ "powermode": 2,
+ "step": {
+  "queue_item": "08_K2_f60split_1_step",
+  "config": "examples/dreambooth/mflux_klein_base4b_512_60.json",
+  "phases": [
+   {
+    "arm": "Q",
+    "median_s": 0.5174005419830792,
+    "fwd_s": 0.2084318539709784,
+    "bwd_s": 0.30440216651186347,
+    "opt_s": 0.004738958552479744,
+    "window": [
+     "10:49:40.801",
+     "10:49:45.976"
+    ],
+    "mhz": 1162,
+    "peak_gb": 19.900251516,
+    "swap_mb": [
+     1791.44,
+     1791.44
+    ],
+    "heat_steps": 92
+   },
+   {
+    "arm": "Q",
+    "median_s": 0.5367872294737026,
+    "fwd_s": 0.21760624996386468,
+    "bwd_s": 0.31231879198458046,
+    "opt_s": 0.006807000027038157,
+    "window": [
+     "10:50:31.147",
+     "10:50:36.688"
+    ],
+    "mhz": 1109,
+    "peak_gb": 19.900251516,
+    "swap_mb": [
+     1791.44,
+     1791.44
+    ],
+    "heat_steps": 87
+   }
+  ],
+  "median_ms": 527.0938857283909,
+  "mean_mhz": 1135.5
+ },
+ "ops": {
+  "a": {
+   "queue_item": "08_K2_f60split_2_ops_a",
+   "window": [
+    "10:51:37.194",
+    "10:51:40.369"
+   ],
+   "mhz": 1136,
+   "classes_ms_per_step": {
+    "int8_fwd": 144.48981173336506,
+    "int8_dx": 151.31829650490545,
+    "lora": 44.146615284262225,
+    "attn_fwd": 17.700417374726385,
+    "elementwise": 55.32523896545172,
+    "optimizer": 4.569989599986002,
+    "attn_bwd": 87.80942647717893,
+    "unclassified": 21.73408978851512
+   },
+   "share_of_step": {
+    "int8_fwd": 0.27412538002351255,
+    "int8_dx": 0.2870803486855074,
+    "lora": 0.0837547474550118,
+    "attn_fwd": 0.033581147218708834,
+    "elementwise": 0.10496277885864258,
+    "optimizer": 0.008670162420250302,
+    "attn_bwd": 0.1665916241009609,
+    "unclassified": 0.041233811237405625
+   },
+   "sum_ms_per_step": 505.35979593987577,
+   "unclassified_ms": 21.73408978851512,
+   "unclassified_ms_equal_freq_estimate": 21.511562357453954,
+   "items": {
+    "int8_fwd/double.qkv.img": {
+     "ms": 0.3668062447104603,
+     "count": 15
+    },
+    "int8_dx/double.qkv.img": {
+     "ms": 0.3733625519089401,
+     "count": 12
+    },
+    "lora/double.qkv.img": {
+     "ms": 0.23038129438646138,
+     "count": 15
+    },
+    "int8_fwd/double.out.img": {
+     "ms": 0.33967914641834795,
+     "count": 5
+    },
+    "int8_dx/double.out.img": {
+     "ms": 0.34029375528916717,
+     "count": 5
+    },
+    "lora/double.out.img": {
+     "ms": 0.08812914602458477,
+     "count": 5
+    },
+    "int8_fwd/double.ff_in.img": {
+     "ms": 1.8096145999152213,
+     "count": 5
+    },
+    "int8_dx/double.ff_in.img": {
+     "ms": 1.9135458511300385,
+     "count": 5
+    },
+    "int8_fwd/double.ff_out.img": {
+     "ms": 0.9375041525345296,
+     "count": 5
+    },
+    "int8_dx/double.ff_out.img": {
+     "ms": 0.933395850006491,
+     "count": 5
+    },
+    "int8_fwd/double.qkv.txt": {
+     "ms": 0.18123534973710775,
+     "count": 15
+    },
+    "int8_dx/double.qkv.txt": {
+     "ms": 0.18157705198973417,
+     "count": 12
+    },
+    "int8_fwd/double.out.txt": {
+     "ms": 0.17720420146360993,
+     "count": 5
+    },
+    "int8_dx/double.out.txt": {
+     "ms": 0.17556879902258515,
+     "count": 5
+    },
+    "int8_fwd/double.ff_in.txt": {
+     "ms": 0.908510445151478,
+     "count": 5
+    },
+    "int8_dx/double.ff_in.txt": {
+     "ms": 1.0569041536655277,
+     "count": 5
+    },
+    "int8_fwd/double.ff_out.txt": {
+     "ms": 0.481941644102335,
+     "count": 5
+    },
+    "int8_dx/double.ff_out.txt": {
+     "ms": 0.4853958496823907,
+     "count": 5
+    },
+    "int8_fwd/single.qkv_mlp": {
+     "ms": 3.8485437456984073,
+     "count": 20
+    },
+    "int8_dx/single.qkv_mlp": {
+     "ms": 4.2306500021368265,
+     "count": 20
+    },
+    "lora/single.qkv_mlp": {
+     "ms": 1.192847901256755,
+     "count": 20
+    },
+    "int8_fwd/single.out": {
+     "ms": 1.8013020977377892,
+     "count": 20
+    },
+    "int8_dx/single.out": {
+     "ms": 1.7760249960701913,
+     "count": 20
+    },
+    "lora/single.out": {
+     "ms": 0.819664605660364,
+     "count": 20
+    },
+    "attn_fwd/sdpa": {
+     "ms": 0.7080166949890554,
+     "count": 25
+    },
+    "attn_fwd_bwd/sdpa": {
+     "ms": 4.220393754076213,
+     "count": 25
+    },
+    "elementwise/single.ln_mod": {
+     "ms": 0.14921039692126215,
+     "count": 20
+    },
+    "elementwise/single.unpack_concat": {
+     "ms": 1.6677978972438723,
+     "count": 20
+    },
+    "elementwise/single.gated_resid": {
+     "ms": 0.1989916549064219,
+     "count": 20
+    },
+    "elementwise/double.ln_mod.img": {
+     "ms": 0.1019103976432234,
+     "count": 10
+    },
+    "elementwise/double.ln_mod.txt": {
+     "ms": 0.07072919397614896,
+     "count": 10
+    },
+    "elementwise/double.qk_norm_rope": {
+     "ms": 1.1941750010009855,
+     "count": 5
+    },
+    "elementwise/double.swiglu.img": {
+     "ms": 0.5215853976551443,
+     "count": 5
+    },
+    "elementwise/double.swiglu.txt": {
+     "ms": 0.2452708489727229,
+     "count": 5
+    },
+    "elementwise/double.gated_resid.img": {
+     "ms": 0.11606875341385603,
+     "count": 10
+    },
+    "elementwise/double.gated_resid.txt": {
+     "ms": 0.0702396035194397,
+     "count": 10
+    },
+    "elementwise/double.joint_concat": {
+     "ms": 0.32212085206992924,
+     "count": 5
+    },
+    "optimizer/adamw": {
+     "ms": 4.569989599986002,
+     "count": 1
+    }
+   }
+  },
+  "b": {
+   "queue_item": "08_K2_f60split_2_ops_b",
+   "window": [
+    "10:52:40.746",
+    "10:52:43.788"
+   ],
+   "mhz": 1205,
+   "classes_ms_per_step": {
+    "int8_fwd": 135.63079337473027,
+    "int8_dx": 145.24578962591477,
+    "lora": 43.23024960467592,
+    "attn_fwd": 16.91208381089382,
+    "elementwise": 55.44437633943744,
+    "optimizer": 4.184341651853174,
+    "attn_bwd": 86.60234379931353,
+    "unclassified": 39.843907521571964
+   },
+   "share_of_step": {
+    "int8_fwd": 0.2573180927479402,
+    "int8_dx": 0.2755596176669734,
+    "lora": 0.0820162228687894,
+    "attn_fwd": 0.03208552455038065,
+    "elementwise": 0.10518880571497974,
+    "optimizer": 0.007938512976812154,
+    "attn_bwd": 0.16430155261550375,
+    "unclassified": 0.07559167085862072
+   },
+   "sum_ms_per_step": 487.2499782068189,
+   "unclassified_ms": 39.843907521571964,
+   "unclassified_ms_equal_freq_estimate": 10.021033470163843,
+   "items": {
+    "int8_fwd/double.qkv.img": {
+     "ms": 0.34171254956163466,
+     "count": 15
+    },
+    "int8_dx/double.qkv.img": {
+     "ms": 0.34649375011213124,
+     "count": 12
+    },
+    "lora/double.qkv.img": {
+     "ms": 0.2273187506943941,
+     "count": 15
+    },
+    "int8_fwd/double.out.img": {
+     "ms": 0.3200395964086056,
+     "count": 5
+    },
+    "int8_dx/double.out.img": {
+     "ms": 0.30488335178233683,
+     "count": 5
+    },
+    "lora/double.out.img": {
+     "ms": 0.09010204812511802,
+     "count": 5
+    },
+    "int8_fwd/double.ff_in.img": {
+     "ms": 1.6725250519812107,
+     "count": 5
+    },
+    "int8_dx/double.ff_in.img": {
+     "ms": 1.827777101425454,
+     "count": 5
+    },
+    "int8_fwd/double.ff_out.img": {
+     "ms": 0.9025958483107388,
+     "count": 5
+    },
+    "int8_dx/double.ff_out.img": {
+     "ms": 0.8882312511559576,
+     "count": 5
+    },
+    "int8_fwd/double.qkv.txt": {
+     "ms": 0.17299999599345028,
+     "count": 15
+    },
+    "int8_dx/double.qkv.txt": {
+     "ms": 0.17327085370197892,
+     "count": 12
+    },
+    "int8_fwd/double.out.txt": {
+     "ms": 0.17311459523625672,
+     "count": 5
+    },
+    "int8_dx/double.out.txt": {
+     "ms": 0.16174790216609836,
+     "count": 5
+    },
+    "int8_fwd/double.ff_in.txt": {
+     "ms": 0.8558958536013961,
+     "count": 5
+    },
+    "int8_dx/double.ff_in.txt": {
+     "ms": 1.000175002263859,
+     "count": 5
+    },
+    "int8_fwd/double.ff_out.txt": {
+     "ms": 0.45135830296203494,
+     "count": 5
+    },
+    "int8_dx/double.ff_out.txt": {
+     "ms": 0.4509583057370037,
+     "count": 5
+    },
+    "int8_fwd/single.qkv_mlp": {
+     "ms": 3.5762250481639057,
+     "count": 20
+    },
+    "int8_dx/single.qkv_mlp": {
+     "ms": 4.089995846152306,
+     "count": 20
+    },
+    "lora/single.qkv_mlp": {
+     "ms": 1.1752895545214415,
+     "count": 20
+    },
+    "int8_fwd/single.out": {
+     "ms": 1.7253978992812335,
+     "count": 20
+    },
+    "int8_dx/single.out": {
+     "ms": 1.7019916442222893,
+     "count": 20
+    },
+    "lora/single.out": {
+     "ms": 0.7932083506602794,
+     "count": 20
+    },
+    "attn_fwd/sdpa": {
+     "ms": 0.6764833524357527,
+     "count": 25
+    },
+    "attn_fwd_bwd/sdpa": {
+     "ms": 4.140577104408294,
+     "count": 25
+    },
+    "elementwise/single.ln_mod": {
+     "ms": 0.15910209622234106,
+     "count": 20
+    },
+    "elementwise/single.unpack_concat": {
+     "ms": 1.6478749981615692,
+     "count": 20
+    },
+    "elementwise/single.gated_resid": {
+     "ms": 0.19495629821904004,
+     "count": 20
+    },
+    "elementwise/double.ln_mod.img": {
+     "ms": 0.10700830025598407,
+     "count": 10
+    },
+    "elementwise/double.ln_mod.txt": {
+     "ms": 0.07369585218839347,
+     "count": 10
+    },
+    "elementwise/double.qk_norm_rope": {
+     "ms": 1.2539354444015771,
+     "count": 5
+    },
+    "elementwise/double.swiglu.img": {
+     "ms": 0.45428125304169953,
+     "count": 5
+    },
+    "elementwise/double.swiglu.txt": {
+     "ms": 0.2513666986487806,
+     "count": 5
+    },
+    "elementwise/double.gated_resid.img": {
+     "ms": 0.1224333536811173,
+     "count": 10
+    },
+    "elementwise/double.gated_resid.txt": {
+     "ms": 0.08251249673776329,
+     "count": 10
+    },
+    "elementwise/double.joint_concat": {
+     "ms": 0.3502582956571132,
+     "count": 5
+    },
+    "optimizer/adamw": {
+     "ms": 4.184341651853174,
+     "count": 1
+    }
+   }
+  }
+ }
+}
