@@ -12,7 +12,8 @@ the demo code:
 Per take: the workflow (the opening request entered, or its typing begun,
 to ``finale_done``: the page's last tools and the product picture put in),
 ``web_done`` and the LoRA's ``done`` / 500th step from t0 and from the
-opening's enter (the card's origin, M5 lead 15:5x), LLM call time and first
+opening's enter (the card's origin, M5 lead 15:5x; also the time from the
+trainer process's launch to that enter), LLM call time and first
 token (median / p90, p90 by linear interpolation), thinking tokens, the
 share of replayed calls whose live answer matched the reference, and the
 trainer's ack wait: all of them, and per call (the one between the call's
@@ -115,6 +116,11 @@ def check_take(take, steps):
             finale["wall"] - opening["wall"] if finale else None,
         "enter_after_t0_s":
             enter["wall"] - t0,
+        "trainer_launch_to_enter_s":
+            enter["wall"] -
+            next(e["wall"]
+                 for e in segment
+                 if e["kind"] == "pid" and e["role"] == "trainer"),
         "lora_done_from_enter_s":
             rel(done, enter["wall"]),
         "web_done_from_enter_s":
