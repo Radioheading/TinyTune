@@ -165,13 +165,13 @@ class Model:
 
 
 def variants(calibrations, alphas):
-    """{name: ``convert_base_linears`` keywords or None for O}."""
+    """{name: ``convert_base_linears`` keywords ({} for O)}."""
     table = {"O": {}}
     for root, path in LINEAR_TYPES:
-        table[
-            f"only:{'double' if root == lora.BLOCK_ROOTS[0] else 'single'}.{path}"] = {
-                "select": lambda r, p, want=(root, path): (r, p) == want
-            }
+        stream = "double" if root == lora.BLOCK_ROOTS[0] else "single"
+        table[f"only:{stream}.{path}"] = {
+            "select": lambda r, p, want=(root, path): (r, p) == want
+        }
     table["keep30"] = {"keep": lora.KEEP_BF16}
     for calib in calibrations:
         for alpha in alphas:
