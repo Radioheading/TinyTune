@@ -1,0 +1,61 @@
+# 复现表:报告里 h200 的每个数
+
+一条命令重算全部，并和仓库里的文件比对(#7,PI4 09:4x):
+
+```
+benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.sh /tmp/repro 4
+```
+- 不给 GPU 时只跑 CPU 项(统计、表、图);给 GPU 时再跑推理 RMS 和 M4 转换器核查。
+- 脚本最后用 `benchmark/compare_results.py` 逐个比对：先比字节;JSON 不逐字节相同时逐个比浮点数(容差 1e-6,忽略记录输出路径的 `args.out`)。全部对上时退出码为 0。
+- 每项的日志在 `OUT_DIR/<项名>.log`。
+
+**核对记录**:QX4,2026-11-25 09:40 UTC,main `1bcb374` 加上本文件的 commit,h200 GPU 4,全量一次用时 70 s。14 个文件全部对上:10 个逐字节相同，另 4 个 JSON 数值相同(最大差 0)。
+
+环境:
+- 统计 / 表 / GPU 项:`~/inkling_dm/venv_ft`(torch 2.15.0+cu132,diffusers 0.44.0.dev0,numpy 2.5.5)。
+- 画图:`~/miniconda3`(matplotlib 3.11.1,numpy 2.5.1,Pillow 12.3.0),因为 `venv_ft` 里没有 matplotlib。
+- 硬件:NVIDIA H200,驱动 580.105.08。
+
+输入目录:
+- `G` = `~/inkling_dm/out/tinytune/gate1`:Gate 1 / 1′ 的各 run,`<主体>/<臂>_s<种子>/scores.json`,底座是 `<主体>/base/scores.json`。dog 的逐步 loss 在 `dog/<臂>_s<种子>/loss.jsonl`。
+- `M` = `~/inkling_dm/out/tinytune/m4`:M5 的 6 个 LoRA,`{A,C,B2}_s{0,1}/`。每个目录有 relay 来的 zip、转换后的 `pytorch_lora_weights.safetensors`、DB4 打的 `scores.json`、逐步 loss CSV。
+- 模型：`~/inkling_dm/models/flux2/FLUX.2-klein-base-4B`。
+
+## 一表到底
+
+"命令"列是 `reproduce_report.sh` 里的项名，完整参数见脚本。"commit"是这个文件最后一次改动的 main commit。"比对"列是 09:40 那次的实测结果。
+
+| 报告里的数 / 表 | 产出文件(`results/` 下) | 命令(脚本项名) | commit | 输入 | 比对 |
+|---|---|---|---|---|---|
+| Gate 1′ 判决:合并丢失率差 −1.0 pp [−2.25, +0.15],过;can / clock 分项;旧 15 簇判据(DINO / CLIP-I 不过,CLIP-T 过) | `gate1p/naive.json` | `naive`:`gate1p_stats.py gate1p --root G --cand w8a8g8` | `0425f13` | G | 逐字节 |
+| 事后敏感度:阈值 0.25 / 0.35,每 run DINO 均值差 | `gate1p/sensitivity.json` | `sensitivity`:`-m benchmark.gate1p_sensitivity --root G --cand w8a8g8` | `0d9034d` | G | 逐字节 |
+| FourTune 主表(5 个主体 × base / bf16 / naive,Δ 配对 t 区间)+ 次要丢失率差 + M4 dog 一节 | `report/quality_table.md` | `quality_table`:`-m benchmark.quality_table --root G --check report/runs.csv --m4 … --with_main --m4_note … --m4_conclusion …` | `859008e` | G、M | 逐字节 |
+| DB3 的逐 run 汇总 | `report/runs.csv` | 不是 h200 脚本的产物(DB3 交的)。`quality_table` 加 `--check` 时逐行复核 | `dfeb052` | G | 119 个 run 复核通过：均值误差 < 1e-6,丢失数相等 |
+| M4 主表(dog,M5 的 A / C* / B′ 对 h200 bf16 / naive) | `m4/quality_table.md` | `m4_table`:`-m benchmark.quality_table --root G --m4 … --m4_note … --m4_conclusion …` | `859008e` | G、M | 逐字节 |
+| M4 判据 0–3(0 偏高不满足,1–3 满足) | `m4/stats.json` | `m4_stats`:`-m benchmark.m4_stats --h200_root G --scores …(B2 作 B 传入) --loss A/C 的 CSV` | `4e4c021` | G、M | 逐字节 |
+| M4 loss:C − A +0.0019 / −0.0042,B′ − A′,h200 dog naive − none | `m4/loss.json` | `m4_loss`:`benchmark/m4_loss.py --m4 M --gate1 G/dog` | `e299a11` | G/dog、M | 逐字节 |
+| M4 转换器核查(A_s1 对 A_s0) | `m4/convert_check_A_s1.json` | `convert_check`(GPU):`benchmark/m4_convert_check.py --run M/A_s1 --ref M/A_s0` | `d335ea9` | M、模型 | 逐字节 |
+| 图:Gate 1′ 逐 run 丢失数配对 | `report/gate1p_paired.png` | `fig_paired`:`-m benchmark.report_figures paired --root G` | `ec4c1fe` | G | 逐字节 |
+| 图:5 主体 × base / bf16 / naive 拼图 | `report/montage.png` | `fig_montage`:`-m benchmark.report_figures montage --root G` | `ec4c1fe` | G(图片) | 逐字节 |
+| 图:主表 Δ + M5 dog 行 | `report/quality_delta.png` | `fig_delta`:`-m benchmark.report_figures delta --root G --m4 …` | `7ceabac` | G、M | 逐字节 |
+| #18 单步 RMS 比(512²,bf16 / w8a8 / w8 / w8a8_keep) | `infer/h200_rms_512.json` | `rms512`(GPU):`benchmark/infer_rms.py --resolution 512 --bases bf16,w8a8,w8,w8a8_keep` | `88b490e` | 模型 | 数值相同(差 0) |
+| 同上,1024² | `infer/h200_rms_1024.json` | `rms1024`(GPU) | `88b490e` | 模型 | 数值相同(差 0) |
+| #18 逐层表(单层 / 累积)+ 尾部三个点 | `infer/h200_layer_rms_512.json` | `layer_rms`(GPU):`benchmark/infer_layer_rms.py` | `c976a1e` | 模型 | 数值相同(差 0) |
+| #18 只量化单流 `to_qkv_mlp_proj`(整层 / qkv 列 / mlp 列) | `infer/h200_single_mlp_512.json` | `single_mlp`(GPU):`benchmark/infer_single_mlp.py` | `1bcb374` | 模型 | 数值相同(差 0) |
+| 判据对照表(新旧判据、为什么改、时间线) | `report/criteria_table.md` | **手写，没有生成脚本** | `ec4c1fe` | — | 只核了数：见下 |
+
+## 没有逐字节复现的部分
+- **`report/criteria_table.md` 是手写的**。我把表里的数和 JSON 核了一遍：
+  - Gate 1′ 合并 −1.0 pp [−2.25, +0.15](`naive.json` 里是 −1.025),can −1.5 [−3.75, +0.55],clock −0.55 [−1.50, +0.45]:一致。
+  - 旧判据 DINO −0.35 [−1.42, +0.39]、CLIP-I −0.09 [−1.15, +0.74](`old_15_cluster.*.normalized`):一致。
+  - 敏感度 0.25:−0.80 [−2.05, +0.40];0.35:−0.70 [−1.825, +0.375];DINO 均值差 +0.0072 [−0.0038, +0.0181]:一致。
+  - **严重失败 run 数**(bf16 can 5/20、clock 3/20;naive can 4/20、clock 3/20)和"为什么改"一节里引用的 issue 数字(H2 00:02 / 00:31、PI 01:01 等)**没有复核**。它们不在任何 JSON 里。
+- **M4 的两段文字**(`--m4_note` 脚注、`--m4_conclusion` 结论)是 PI4 / H24 写的，作为参数传进脚本。复现时从仓库里的 `m4/quality_table.md` 取出原文。所以表里的数字可以复现，这两段文字只是原样回填。
+- **上游**:`scores.json` 是 DreamBooth 打分(`dreambooth_score.py`)的产物;Gate 1 的训练和出图(`gate1.sh`)、M5 的训练和 relay 都不在本表范围内。本表从 `scores.json` / loss 文件 / 模型权重往下算。M4 的 `scores.json` 是 DB4 打的,H24 抽 A_s0 / C_s0 独立重打过，结果相同(#16 09:1x)。
+- 不在 PI4 列的范围内、也没跑的:`gate1p/e6b.json`、M5 侧的速度数(#1,原始数据只在 M5 上)。
+
+## 测试(全量 `pytest tests/`,h200,`venv_ft`,09:3x)
+- **49 passed,0 failed**。能收集到的 7 个文件都过了:`test_emulation`、`test_gate1p_stats`、`test_gate_stats`、`test_infer_quality`、`test_mflux_lora`、`test_mflux_sigma`、`test_quant`。
+- **7 个文件在 h200 上收集失败，缺的都是 Apple 专用包**,只能在 M5 上跑：
+  - 缺 `mlx`:`test_flash_attn`、`test_fused`、`test_int8_gemm`、`test_memory`、`test_sched`、`test_smooth`。
+  - 缺 `mflux`:`test_lora`。
