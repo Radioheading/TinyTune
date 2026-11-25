@@ -14,7 +14,9 @@ to ``finale_done``: the page's last tools and the product picture put in),
 ``web_done`` and the LoRA's 500th step from t0, LLM call time and first
 token (median / p90, p90 by linear interpolation), thinking tokens, the
 share of replayed calls whose live answer matched the reference, and the
-trainer's ack wait (median / p90).
+trainer's ack wait: all of them, and per call (the one between the call's
+request and first token + 0.05 s; calls after training have none). Every
+spread has median, p90, mean, sum and max.
 
 Example: python benchmark/verify_demo_take.py --out check.json TAKE_DIR...
 """
@@ -42,15 +44,35 @@ def first(events, kind):
 
 
 def spread(values):
-    """Median and p90 (linear), or Nones when empty."""
+    """Median, p90 (linear), mean, sum and max, or Nones when empty."""
     values = [v for v in values if v is not None]
     if not values:
-        return {"n": 0, "median": None, "p90": None}
+        return {
+            "n": 0,
+            **dict.fromkeys(("median", "p90", "mean", "sum", "max"))
+        }
     return {
         "n": len(values),
         "median": statistics.median(values),
         "p90": float(np.percentile(values, 90)),
+        "mean": statistics.mean(values),
+        "sum": sum(values),
+        "max": max(values),
     }
+
+
+def call_acks(agent, acks, slack):
+    """The trainer ack wait of every LLM call: the one logged between its
+    request and first token + ``slack`` s (calls after training have none)."""
+    requests = [e for e in agent if e["kind"] == "request"]
+    calls = [e for e in agent if e["kind"] == "completion"]
+    assert len(requests) == len(calls), (len(requests), len(calls))
+    out = []
+    for request, call in zip(requests, calls):
+        end = request["wall"] + (call["ttft_s"] or 0.0) + slack
+        hits = [a["s"] for a in acks if request["wall"] <= a["wall"] <= end]
+        out.append(hits[0] if hits else None)
+    return out
 
 
 def check_take(take, steps):
@@ -73,8 +95,7 @@ def check_take(take, steps):
     calls = [e for e in agent if e["kind"] == "completion"]
     replays = [e for e in agent if e["kind"] == "replay"]
     acks = [
-        e["s"]
-        for e in segment
+        e for e in segment
         if e["kind"] == "ack_wait" and e["member"] == "trainer"
     ]
     reasoning = [c.get("reasoning_tokens") for c in calls]
@@ -117,8 +138,10 @@ def check_take(take, steps):
             len(replays),
         "replay_same":
             sum(bool(r["same"]) for r in replays),
+        "trainer_ack_wait_per_call_s":
+            spread(call_acks(agent, acks, slack=0.05)),
         "trainer_ack_wait_s":
-            spread(acks),
+            spread([a["s"] for a in acks]),
         "nudges":
             sum(e["kind"] == "nudge" for e in agent),
     }
@@ -149,7 +172,7 @@ def main():
               f"ttft med {_fmt(ttft['median'], 3)} p90 {_fmt(ttft['p90'], 3)}, "
               f"thinking {r['reasoning_tokens_sum']}, "
               f"replay {r['replay_same']}/{r['replay_calls']}, "
-              f"ack med {_fmt(r['trainer_ack_wait_s']['median'], 3)}")
+              f"ack med {_fmt(r['trainer_ack_wait_per_call_s']['median'], 3)}")
 
 
 if __name__ == "__main__":
