@@ -138,8 +138,8 @@ def main():
     Path(args.out).write_text(json.dumps(rows, indent=1))
     for r in rows:
         print(
-            f"{r['take']} {r['arm']}: workflow {_fmt(r['workflow_from_enter_s'])}"
-            f" s (typing {_fmt(r['workflow_from_typing_s'])}), web_done "
+            f"{r['take']} {r['arm']}: workflow "
+            f"{_fmt(r['workflow_from_enter_s'])} s (typing {_fmt(r['workflow_from_typing_s'])}), web_done "
             f"{_fmt(r['web_done_s'])}, lora step {args.steps} "
             f"{_fmt(r['lora_step_s'])} (done {_fmt(r['lora_done_event_s'])})"
             f", calls {r['calls']} total med "
