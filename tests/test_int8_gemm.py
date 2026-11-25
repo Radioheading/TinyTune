@@ -59,6 +59,25 @@ def test_quantize_rows_stochastic_matches_reference():
     assert (np.array(codes) != np.array(nearest)).mean() > 0.3
 
 
+def test_quantize_rows_long_rows():
+    """Klein's long rows (1024 threads, up to 7 float4 each in registers;
+    9216 leaves the last float4 slot partly empty) from fp32 input, nearest
+    and SR with a column scale."""
+    for k in (9216, 12288, 27648):
+        x = np.random.default_rng(k).standard_normal((8, k)).astype(np.float32)
+        x[5, k - 1] = 40.0  # outlier in the last float4 of the row
+        xf = np.array(mx.array(x).astype(mx.bfloat16).astype(mx.float32))
+        codes, scale = int8_gemm.quantize_rows(mx.array(x))
+        _check_codes(np.array(codes), np.array(scale), *quant.quantize_rows(xf))
+        col = np.random.default_rng(1).uniform(0.1, 2.0, k).astype(np.float32)
+        seed = quant.sr_seed(1, 2, 3)
+        codes, scale = int8_gemm.quantize_rows(mx.array(x),
+                                               mx.array(col),
+                                               seed=seed)
+        _check_codes(np.array(codes), np.array(scale),
+                     *quant.quantize_rows(xf * col[None], "stochastic", seed))
+
+
 def test_quantize_rows_stochastic_unbiased():
     """Over 400 seeds the mean of code * scale is the input, per element."""
     xb, xf = _bf16((16, 512), 9)

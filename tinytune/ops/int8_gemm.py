@@ -24,16 +24,24 @@ _QUANT_HEADER = r"""
 
 _QUANT_SRC = r"""
   // One threadgroup of TPG threads per (row, group of G columns); G == K is
-  // per-row. Reads 4 inputs (bf16 or fp32) at a time.
+  // per-row. Each thread keeps its V float4 of the group in registers, so
+  // the input is read once (amax, then codes from the same values).
   const uint tg = threadgroup_position_in_grid.x;
   const uint col0 = (tg % (K / G)) * G;
   const uint tid = thread_position_in_threadgroup.x;
   const ulong base = ulong(tg / (K / G)) * K + col0;
   threadgroup float red[32];
+  float4 vals[V];
   float amax = 0.0f;
-  for (uint k = tid * 4; k < G; k += TPG * 4) {
-    float4 v = LOAD4(x + base + k);
-    if (COL_SCALE) v *= COLS(col0 + k);
+  #pragma unroll
+  for (uint j = 0; j < V; ++j) {
+    const uint k = (tid + j * TPG) * 4;
+    float4 v = 0.0f;
+    if (k < G) {
+      v = LOAD4(x + base + k);
+      if (COL_SCALE) v *= COLS(col0 + k);
+    }
+    vals[j] = v;
     amax = max(amax, max(max(fabs(v.x), fabs(v.y)), max(fabs(v.z), fabs(v.w))));
   }
   amax = simd_max(amax);
@@ -50,9 +58,11 @@ _QUANT_SRC = r"""
   const float inv = coded ? 127.0f / amax : 0.0f;
   if (tid == 0) scale[tg] = coded ? amax / 127.0f : 0.0f;
   const uint row = tg / (K / G);
-  for (uint k = tid * 4; k < G; k += TPG * 4) {
-    float4 v = LOAD4(x + base + k);
-    if (COL_SCALE) v *= COLS(col0 + k);
+  #pragma unroll
+  for (uint j = 0; j < V; ++j) {
+    const uint k = (tid + j * TPG) * 4;
+    if (k >= G) break;
+    const float4 v = vals[j];
     float4 r = rint(v * inv);
     if (SR) {
       // Stochastic rounding, hash of (row, absolute column, seed): tinytune.quant.sr_uniform.
@@ -256,7 +266,11 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
     rows, k = x.shape
     g = group or k
     assert g % 4 == 0 and k % g == 0, f"bad group {g} for row length {k}"
-    threads = min(256, max(32, g // 4))
+    # Up to 8 float4 per thread in registers; long rows (klein: 9216 to
+    # 27648) take 1024 threads.
+    threads = min(256, max(32, g // 4)) if g <= 8192 else 1024
+    per_thread = -(-g // (4 * threads))
+    assert per_thread <= 8, f"row group {g} too long for one pass"
     has_col = col_scale is not None
     if not has_col:
         col_scale = mx.zeros((4,), dtype=mx.float32)
@@ -267,7 +281,7 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
     assert seed.dtype == mx.uint32 and seed.shape == (1,), seed
     codes, scale = _QUANT(inputs=[x, col_scale, seed],
                           template=[("X_T", x.dtype), ("K", k), ("G", g),
-                                    ("TPG", threads),
+                                    ("TPG", threads), ("V", per_thread),
                                     ("COL_SCALE", int(has_col)),
                                     ("SR", int(sr))],
                           grid=(rows * (k // g) * threads, 1, 1),
