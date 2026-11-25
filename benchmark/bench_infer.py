@@ -1,0 +1,288 @@
+"""Steady-state text-to-image time of klein-base-4B in mflux, three arms (#18).
+
+Arms share one process:
+  A: mflux bf16 as shipped,
+  Q: mflux 8-bit (``Flux2Klein(quantize=8)``, a second model instance),
+  O: A's model with every block linear as ``tinytune.lora.Int8BaseLinear``
+     (int8 forward GEMM), every elementwise fusion (single-stream projection
+     read in place, double-block norm + RoPE and SwiGLU, LayerNorm +
+     modulation, gated residual) and bf16 attention. No LoRA.
+A and O swap the blocks' leaf-module trees and attention classes in place.
+
+Each phase of ``--pattern`` (e.g. ``AQOOQA``) first generates untimed for
+``--heat`` seconds, then times ``--images`` images: wall clock of
+``generate_image`` (prompt encoding, which mflux caches after the first
+call, 28 denoising steps with CFG, VAE decode), the end of every denoising
+step (an in-loop callback evaluates the latents, as mflux does right after)
+and the decode after the loop. Wall stamps go to the JSON so a gpustat
+recording can be cut per phase.
+
+``--check`` instead runs one CFG denoising step from the same latents for
+each arm and reports O - A and Q - A (max abs, max abs / max |A|, RMS / RMS
+of A), then saves one image per arm with the same prompt and seed.
+
+Example: python benchmark/bench_infer.py --pattern AQOOQA --out infer.json
+"""
+import argparse
+import json
+import statistics
+import subprocess
+import time
+from pathlib import Path
+
+import mlx.core as mx
+import numpy as np
+from mflux.models.common.config.config import Config
+from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.flux2.latent_creator.flux2_latent_creator import (
+    Flux2LatentCreator,)
+from mflux.models.flux2.variants.txt2img.flux2_klein import Flux2Klein
+
+from tinytune import lora
+
+
+class _StepClock:
+    """mflux in-loop callback: wall time at the end of every step."""
+
+    def __init__(self):
+        self.stamps = []
+
+    def call_before_loop(self, *, latents, **_):
+        mx.eval(latents)
+        self.stamps = [time.perf_counter()]
+
+    def call_in_loop(self, *, latents, **_):
+        mx.eval(latents)
+        self.stamps.append(time.perf_counter())
+
+
+def _stamp():
+    return time.strftime("%H:%M:%S") + f"{time.time() % 1:.3f}"[1:]
+
+
+def _block_trees(transformer):
+    """Stock and int8 leaf-module trees of every block."""
+    blocks = list(transformer.transformer_blocks) + list(
+        transformer.single_transformer_blocks)
+    stock = [b.leaf_modules() for b in blocks]
+    count = lora.convert_base_linears(transformer, "int8")
+    int8 = [b.leaf_modules() for b in blocks]
+    for block, tree in zip(blocks, stock):
+        block.update_modules(tree)
+    return blocks, {"A": stock, "O": int8}, count
+
+
+class Arms:
+    """The two model instances and the A / O switch."""
+
+    def __init__(self, need_q):
+        config = ModelConfig.flux2_klein_base_4b()
+        self.bf16 = Flux2Klein(model_config=config)
+        self.q8 = Flux2Klein(model_config=config,
+                             quantize=8) if need_q else None
+        transformer = self.bf16.transformer
+        self.blocks, self.trees, self.converted = _block_trees(transformer)
+        self.clock = _StepClock()
+        for model in (self.bf16, self.q8):
+            if model is not None:
+                model.callbacks.register(self.clock)
+        mx.eval(self.bf16.parameters())
+        mx.clear_cache()
+
+    def model(self, arm):
+        """The model for ``arm`` with A / O switched in place."""
+        if arm == "Q":
+            return self.q8
+        transformer = self.bf16.transformer
+        ours = arm == "O"
+        for block, tree in zip(self.blocks, self.trees[arm]):
+            block.update_modules(tree)
+        lora.set_fused_single_attention(transformer, "unpack" if ours else None)
+        lora.set_fused_double_blocks(transformer, ours)
+        lora.set_fused_norm_mod(transformer, ours)
+        lora.set_bf16_attention(transformer, ours)
+        return self.bf16
+
+
+def _generate(model, args, seed):
+    return model.generate_image(seed=seed,
+                                prompt=args.prompt,
+                                num_inference_steps=args.steps,
+                                height=args.size,
+                                width=args.size,
+                                guidance=args.guidance)
+
+
+def _timed_image(model, clock, args, seed):
+    """Seconds of one image: total, per denoising step, decode."""
+    mx.synchronize()
+    start = time.perf_counter()
+    _generate(model, args, seed)
+    mx.synchronize()
+    end = time.perf_counter()
+    stamps = clock.stamps
+    steps = [b - a for a, b in zip(stamps, stamps[1:])]
+    assert len(steps) == args.steps, (len(steps), args.steps)
+    return {
+        "total_s": end - start,
+        "before_loop_s": stamps[0] - start,
+        "step_s": steps,
+        "after_loop_s": end - stamps[-1],
+    }
+
+
+def run_pattern(arms, args):
+    """Heat, then time ``--images`` images, for every phase."""
+    phases = []
+    for arm in args.pattern:
+        model = arms.model(arm)
+        heat_end = time.perf_counter() + args.heat
+        heat_images = 0
+        while time.perf_counter() < heat_end:
+            _generate(model, args, args.seed)
+            heat_images += 1
+        mx.reset_peak_memory()
+        start = _stamp()
+        images = [
+            _timed_image(model, arms.clock, args, args.seed + i)
+            for i in range(args.images)
+        ]
+        totals = [im["total_s"] for im in images]
+        steps = [s for im in images for s in im["step_s"]]
+        phase = {
+            "arm":
+                arm,
+            "start":
+                start,
+            "end":
+                _stamp(),
+            "heat_images":
+                heat_images,
+            "median_total_s":
+                statistics.median(totals),
+            "median_step_s":
+                statistics.median(steps),
+            "median_after_loop_s":
+                statistics.median(im["after_loop_s"] for im in images),
+            "median_before_loop_s":
+                statistics.median(im["before_loop_s"] for im in images),
+            "peak_gb":
+                mx.get_peak_memory() / 1e9,
+            "images":
+                images,
+        }
+        print(
+            f"PHASE {arm} image {phase['median_total_s']:.3f} s, step "
+            f"{phase['median_step_s'] * 1e3:.1f} ms, decode "
+            f"{phase['median_after_loop_s']:.3f} s, peak "
+            f"{phase['peak_gb']:.1f} GB",
+            flush=True)
+        phases.append(phase)
+    return phases
+
+
+def _one_step(model, args, latents, latent_ids):
+    """CFG noise prediction of the first denoising step, fp32 numpy."""
+    config = Config(model_config=model.model_config,
+                    num_inference_steps=args.steps,
+                    height=args.size,
+                    width=args.size,
+                    guidance=args.guidance)
+    pe, ti, npe, nti = model._encode_prompt_pair(  # pylint: disable=protected-access
+        prompt=args.prompt,
+        negative_prompt=" ",
+        guidance=args.guidance)
+    noise = model._predict(model.transformer)(  # pylint: disable=protected-access
+        latents=latents,
+        latent_ids=latent_ids,
+        prompt_embeds=pe,
+        text_ids=ti,
+        negative_prompt_embeds=npe,
+        negative_text_ids=nti,
+        guidance=args.guidance,
+        timestep=config.scheduler.timesteps[args.check_step])
+    return np.array(noise.astype(mx.float32))
+
+
+def check(arms, args, out_dir):
+    """One-step errors against A, and one image per arm."""
+    latents, latent_ids, _, _ = Flux2LatentCreator.prepare_packed_latents(
+        seed=args.seed, height=args.size, width=args.size, batch_size=1)
+    preds = {
+        arm: _one_step(arms.model(arm), args, latents, latent_ids)
+        for arm in args.pattern
+    }
+    ref = preds["A"]
+    errors = {}
+    for arm, pred in preds.items():
+        diff = pred - ref
+        errors[arm] = {
+            "max_abs":
+                float(np.abs(diff).max()),
+            "max_abs_over_max_ref":
+                float(np.abs(diff).max() / np.abs(ref).max()),
+            "rms_over_rms_ref":
+                float(np.sqrt((diff**2).mean() / (ref**2).mean())),
+            "finite":
+                bool(np.isfinite(pred).all()),
+        }
+        print(f"CHECK {arm} - A: {errors[arm]}", flush=True)
+    images = {}
+    for arm in args.pattern:
+        image = _generate(arms.model(arm), args, args.seed)
+        path = out_dir / f"check_{arm}_{args.size}_s{args.seed}.png"
+        image.image.save(path)
+        images[arm] = np.asarray(image.image, dtype=np.float32)
+    pixels = {
+        arm: {
+            "mean_abs_0_255":
+                float(np.abs(im - images["A"]).mean()),
+            "psnr_db":
+                float(10 * np.log10(255.0**2 / max(
+                    ((im - images["A"])**2).mean(), 1e-12))),
+        } for arm, im in images.items()
+    }
+    print(f"PIXELS vs A: {pixels}", flush=True)
+    return {"step_errors": errors, "pixels_vs_a": pixels}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--pattern", default="AQOOQA")
+    parser.add_argument("--size", type=int, default=512)
+    parser.add_argument("--steps", type=int, default=28)
+    parser.add_argument("--guidance", type=float, default=4.0)
+    parser.add_argument("--prompt", default="a dog in the snow")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--images", type=int, default=3)
+    parser.add_argument("--heat", type=float, default=60.0)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--check-step", type=int, default=0)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    assert set(args.pattern) <= set("AQO") and "A" in args.pattern
+    arms = Arms(need_q="Q" in args.pattern)
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                            capture_output=True,
+                            text=True,
+                            check=True).stdout.strip()
+    result = {
+        "pattern": args.pattern,
+        "size": args.size,
+        "steps": args.steps,
+        "guidance": args.guidance,
+        "prompt": args.prompt,
+        "converted_linears": arms.converted,
+        "mlx": mx.__version__,
+        "commit": commit,
+    }
+    if args.check:
+        result.update(check(arms, args, args.out.parent))
+    else:
+        result["heat_s"] = args.heat
+        result["phases"] = run_pattern(arms, args)
+    args.out.write_text(json.dumps(result, indent=1))
+
+
+if __name__ == "__main__":
+    main()
