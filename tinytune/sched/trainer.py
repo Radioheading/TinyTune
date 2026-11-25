@@ -156,15 +156,18 @@ class Trainer:
         # pylint: disable-next=protected-access
         TrainingTrainer._unfreeze_lora_layers(self.adapter.transformer())
         self.transformer = self.adapter.transformer()
-        if base == "int8":
-            lora.convert_base_linears(self.transformer, "int8")
-            lora.set_fusions(self.transformer, fused)
         self.transformer.gradient_checkpointing = bool(
             spec.gradient_checkpointing)
         self.optimizer = optim.AdamW(learning_rate=spec.optimizer.learning_rate)
         model = self.adapter.model()
         for encoder in (model.text_encoder, model.vae):
             drop_weights(encoder, list(frozen_parameters(encoder)))
+        if base == "int8":
+            # After the encoders are gone, so that the bf16 and int8 copies of
+            # the base never meet them in memory (24 GB budget at start-up).
+            mx.clear_cache()
+            lora.convert_base_linears(self.transformer, "int8")
+            lora.set_fusions(self.transformer, fused)
         self.stash = None
         if stash_dir:
             self.stash = WeightStash(
