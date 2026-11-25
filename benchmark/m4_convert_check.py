@@ -55,8 +55,8 @@ def reconvert_equal(run, model):
         mflux_lora.convert(os.path.join(run, ZIP), tmp, model)
         new, new_meta = mflux_lora.load_diffusers(os.path.join(tmp, LORA))
     same = (set(old) == set(new) and
-            all(old[k].dtype == new[k].dtype and torch.equal(old[k], new[k])
-                for k in old))
+            all(t.dtype == new[k].dtype and torch.equal(t, new[k])
+                for k, t in old.items()))
     return {
         "tensors": len(old),
         "tensors_equal": same,
@@ -107,8 +107,9 @@ def main():
             if n in loaded
         }
         diff_fp32 = {
-            n: (mflux[n] - loaded[n]).abs().max().item() /
-               mflux[n].abs().max().item() for n in mflux if n in loaded
+            n: (d - loaded[n]).abs().max().item() / d.abs().max().item()
+            for n, d in mflux.items()
+            if n in loaded
         }
         summary[key] = {
             "layers": len(mflux),

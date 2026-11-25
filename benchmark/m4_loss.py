@@ -1,7 +1,11 @@
 """M4 loss check (#16 criterion 3): M5 paired per-step loss differences.
 
-For each training seed, C - A and B - A are taken step by step on M5 (same
-seed, same noise) and averaged over all 500 steps and over the last 50. The
+For each training seed, C - A (official-denominator group f60) and B' - A'
+(strict group s60) are taken step by step on M5 (same seed, same noise) and
+averaged over all 500 steps and over the last 50. Directories are the
+60-layer relay layout of #16 (QX4 09:0x); ``A2loss`` holds only the loss csv
+of A', whose adapter is bit-identical to A; without it A stands in for A'
+(recorded as ``A2_source``). The
 same statistics of h200 dog naive - none (``gate1/dog``, seeds 0-2) sit next
 to them. Writes one JSON.
 
@@ -12,7 +16,7 @@ import csv
 import json
 import os
 
-M5_ARMS = {"A": "bf16", "B": "w8a8g8_fp32attn", "C": "w8a8g8"}
+M5_ARMS = {"A": "A", "C": "C", "A2": "A2loss", "B2": "B2"}
 STEPS = 500
 TAIL = 50
 
@@ -57,9 +61,14 @@ def main():
     m5 = {}
     for seed in map(int, args.m5_seeds.split(",")):
         a = m5_loss(args.m4, "A", seed)
+        a2_dir = M5_ARMS["A2"]
+        have_a2 = os.path.isdir(os.path.join(args.m4, f"{a2_dir}_s{seed}"))
+        a2 = m5_loss(args.m4, "A2", seed) if have_a2 else a
         m5[f"s{seed}"] = {
             "C-A": paired(m5_loss(args.m4, "C", seed), a),
-            "B-A": paired(m5_loss(args.m4, "B", seed), a),
+            "B2-A2": paired(m5_loss(args.m4, "B2", seed), a2),
+            "A2-A": paired(a2, a) if have_a2 else None,
+            "A2_source": "A2loss" if have_a2 else "A (adapter bit-identical)",
             "mean_A": sum(a) / len(a),
         }
     h200 = {}
