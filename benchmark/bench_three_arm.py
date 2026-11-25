@@ -1,0 +1,242 @@
+"""Steady-state step time of klein LoRA training with three base-linear arms.
+
+Arms share one process and one model; the block linears are swapped by
+replacing the blocks' leaf-module trees:
+  A: stock mflux ``nn.Linear`` (fp32 input from the residual stream is
+     promoted to an fp32 GEMM),
+  B: ``bf16c`` (``tinytune.lora.Bf16BaseLinear``: bf16 GEMM, custom vjp),
+  C: ``int8`` (``tinytune.lora.Int8BaseLinear``: W8A8G8),
+  D / E: B / C with the single-stream ``to_out`` input fused
+     (``tinytune.lora.set_fused_single_attention``).
+Only the block linears change between arms; embedders, modulation and the
+final projection stay stock in every arm.
+Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
+its arm (so the GPU sits at its sustained clock, see M5 #1), then times
+``--steps`` steps. Every step uses the same data item and noise seed and
+restarts from the same LoRA weights. Wall-clock stamps per step let the
+gpustat recording be summarized per phase. Each phase records its peak
+memory and swap use; all arms' weights stay resident, so the peak includes
+the other arms' weights.
+
+Example: python benchmark/bench_three_arm.py CONFIG --out ab.json
+"""
+import argparse
+import json
+import random
+import statistics
+import subprocess
+import time
+
+import mlx.core as mx
+from mlx import nn
+from mlx import optimizers
+from mlx.utils import tree_flatten, tree_unflatten
+from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.training.dataset.batch import DataItem
+from mflux.models.common.training.lora.target_injector import inject_lora_targets
+from mflux.models.common.training.runner import TrainingRunner
+from mflux.models.common.training.state.training_spec import TrainingSpec
+from mflux.models.common.training.trainer import TrainingTrainer
+from mflux.models.flux2.training_adapter.flux2_edit_training_adapter import Flux2EditTrainingAdapter
+from mflux.models.flux2.training_adapter.flux2_training_adapter import Flux2TrainingAdapter
+
+from tinytune import lora
+from tinytune.sched.memory import drop_weights, frozen_parameters
+
+# label -> (base linear kind or None for stock, fused single attention)
+ARMS = {
+    "A": (None, False),
+    "B": ("bf16c", False),
+    "C": ("int8", False),
+    "D": ("bf16c", True),
+    "E": ("int8", True),
+}
+
+
+def _stamp():
+    return time.strftime("%H:%M:%S") + f"{time.time() % 1:.3f}"[1:]
+
+
+def _swap_used_mb():
+    out = subprocess.run(["sysctl", "-n", "vm.swapusage"],
+                         capture_output=True,
+                         text=True,
+                         check=True).stdout
+    return float(out.split("used = ")[1].split("M")[0])
+
+
+def load(config, item_index, checkpointing, drop_encoders):
+    """Model with LoRA injected, one encoded data item and its loss setup.
+
+    ``checkpointing`` None keeps the config's setting. ``drop_encoders``
+    frees the text encoder and VAE weights once the item is encoded (the
+    step never uses them).
+    """
+    spec = TrainingSpec.resolve(config_path=config, resume_path=None)
+    mx.random.seed(spec.seed)
+    cls = Flux2EditTrainingAdapter if spec.is_edit else Flux2TrainingAdapter
+    adapter = cls(model_config=ModelConfig.from_name(spec.model),
+                  quantize=spec.quantize,
+                  model_path=spec.model_path)
+    inject_lora_targets(adapter.transformer(), spec.lora_layers.targets)
+    data = spec.data[item_index]
+    width, height = TrainingRunner._resolve_data_dimensions(  # pylint: disable=protected-access
+        training_spec=spec,
+        image_path=data.image)
+    latents, cond = adapter.encode_data(data_id=item_index,
+                                        image_path=data.image,
+                                        prompt=data.prompt,
+                                        width=width,
+                                        height=height,
+                                        input_image_path=data.input_image)
+    item = DataItem(data_id=item_index,
+                    prompt=data.prompt,
+                    image_path=data.image,
+                    clean_latents=latents,
+                    cond=cond,
+                    width=width,
+                    height=height)
+    base = adapter.create_config(spec, width=width, height=height)
+    adapter.freeze_base()
+    TrainingTrainer._unfreeze_lora_layers(adapter.transformer())  # pylint: disable=protected-access
+    if checkpointing is None:
+        checkpointing = bool(spec.gradient_checkpointing)
+    adapter.transformer().gradient_checkpointing = checkpointing
+    if drop_encoders:
+        model = adapter.model()
+        for encoder in (model.text_encoder, model.vae):
+            drop_weights(encoder, list(frozen_parameters(encoder)))
+    return spec, adapter, base, item
+
+
+def build_arm_trees(transformer, arms):
+    """Leaf-module trees of every block for each base-linear kind used."""
+    blocks = list(transformer.transformer_blocks) + list(
+        transformer.single_transformer_blocks)
+    stock = [b.leaf_modules() for b in blocks]
+    trees = {None: stock}
+    counts = {}
+    for kind in sorted({ARMS[label][0] for label in arms} - {None}):
+        for block, tree in zip(blocks, stock):
+            block.update_modules(tree)
+        counts[kind] = lora.convert_base_linears(transformer, kind)
+        trees[kind] = [b.leaf_modules() for b in blocks]
+    for block, tree in zip(blocks, stock):
+        block.update_modules(tree)
+    return blocks, trees, counts
+
+
+def run(args):
+    """Run the phases and return the result dict."""
+    spec, adapter, base, item = load(args.config, args.item, args.checkpointing,
+                                     args.drop_encoders)
+    transformer = adapter.transformer()
+    blocks, trees, counts = build_arm_trees(transformer, set(args.pattern))
+    mx.eval(transformer.parameters())
+    mx.clear_cache()
+    lora0 = [(k, mx.array(v))
+             for k, v in tree_flatten(transformer.trainable_parameters())]
+
+    def loss_fn():
+        return TrainingTrainer._single_example_loss(  # pylint: disable=protected-access
+            adapter, spec, base, item, random.Random(args.seed))
+
+    value_and_grad = nn.value_and_grad(model=adapter.model(), fn=loss_fn)
+
+    def step(opt):
+        loss, grads = value_and_grad()
+        mx.eval(loss)
+        TrainingTrainer._evaluate_backward_in_block_order(loss, grads)  # pylint: disable=protected-access
+        opt.update(transformer, grads["transformer"])
+        mx.eval(transformer.trainable_parameters(), opt.state)
+        mx.synchronize()
+        return float(loss)
+
+    phases = []
+    for label in args.pattern:
+        kind, fused_attention = ARMS[label]
+        for block, tree in zip(blocks, trees[kind]):
+            block.update_modules(tree)
+        lora.set_fused_single_attention(transformer, fused_attention)
+        transformer.update(tree_unflatten(lora0))
+        opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
+        mx.reset_peak_memory()
+        swap_start = _swap_used_mb()
+        heat_start, heat_steps = time.perf_counter(), 0
+        heat_wall = _stamp()
+        while time.perf_counter() - heat_start < args.heat:
+            step(opt)
+            heat_steps += 1
+        transformer.update(tree_unflatten(lora0))
+        opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
+        steps = []
+        for _ in range(args.steps):
+            wall0, start = _stamp(), time.perf_counter()
+            loss = step(opt)
+            steps.append({
+                "total_s": time.perf_counter() - start,
+                "loss": loss,
+                "wall0": wall0,
+                "wall1": _stamp()
+            })
+        median = statistics.median(s["total_s"] for s in steps)
+        phases.append({
+            "arm": label,
+            "peak_gb": mx.get_peak_memory() / 1e9,
+            "active_gb": mx.get_active_memory() / 1e9,
+            "swap_used_mb": [swap_start, _swap_used_mb()],
+            "heat_steps": heat_steps,
+            "heat_wall0": heat_wall,
+            "steps": steps,
+            "median_total_s": median
+        })
+        print("PHASE",
+              label,
+              round(median, 4),
+              "heat_steps",
+              heat_steps,
+              flush=True)
+    per_arm = {}
+    for p in phases:
+        per_arm.setdefault(p["arm"], []).append(p["median_total_s"])
+    mean = {k: statistics.mean(v) for k, v in per_arm.items()}
+    return {
+        "config": args.config,
+        "pattern": args.pattern,
+        "heat_s": args.heat,
+        "checkpointing": adapter.transformer().gradient_checkpointing,
+        "drop_encoders": args.drop_encoders,
+        "converted": counts,
+        "latent_shape": list(item.clean_latents.shape),
+        "mlx": mx.__version__,
+        "phases": phases,
+        "per_arm_median_s": per_arm,
+        "speedup_vs_A": {
+            k: mean["A"] / v for k, v in mean.items()
+        }
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--pattern", default="ABCCBA")
+    parser.add_argument("--heat", type=float, default=60.0)
+    parser.add_argument("--steps", type=int, default=10)
+    parser.add_argument("--item", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=1234)
+    parser.add_argument("--no-checkpointing",
+                        dest="checkpointing",
+                        action="store_false",
+                        default=None)
+    parser.add_argument("--drop-encoders", action="store_true")
+    args = parser.parse_args()
+    result = run(args)
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=1)
+    print("RESULT", json.dumps(result["speedup_vs_A"]), flush=True)
+
+
+if __name__ == "__main__":
+    main()

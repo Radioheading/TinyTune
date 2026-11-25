@@ -28,7 +28,8 @@ KLEIN_512 = (
 )
 
 
-def _time(fn, reps):
+def time_ms(fn, reps):
+    """Mean ms per call of ``fn`` over ``reps`` evaluated calls."""
     mx.eval(fn())
     mx.synchronize()
     start = time.perf_counter()
@@ -66,7 +67,7 @@ def bench_shape(m, k, n, rounds, reps):
     times = {name: [] for name in variants}
     for _ in range(rounds):
         for name, fn in variants.items():
-            times[name].append(_time(fn, reps))
+            times[name].append(time_ms(fn, reps))
     return {name: statistics.median(t) for name, t in times.items()}
 
 
