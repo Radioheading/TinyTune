@@ -42,7 +42,7 @@
 - PI4 10:31 accepted `REPRODUCE.md` (#7).
 ### Running / background
 - Nothing on GPU 4 (checked 10:57; GPUs 0-3 are other teams' processes).
-- One of my background processes: the #18 / #16 / #7 comment watch loop, zsh PID 4110614 (gh api every 60 s, read-only). Harmless; the next shift can kill it by that PID or start its own.
+- No background processes of mine: the comment watch (zsh PID 4110614) expired and exited at 10:59 (checked with `ps`).
 ### Files
 - `~/inkling_dm/out/tinytune/infer/temb_io/temb.{safetensors,json}` (`benchmark/dump_temb.py`, main `26c63ff`); `block17_io/` as above. Both relayed to M5 `inkling/work/K2/infer/block_io/`.
 - M5 block 19 result: `results/infer/block19_m5.json` (K3d, e9ff39f).
