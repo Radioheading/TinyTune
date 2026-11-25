@@ -117,3 +117,43 @@ def test_bf16_gemm_matches_matmul():
         ref = mx.matmul(a.astype(mx.float32), b.T.astype(mx.float32))
         err = mx.abs(y.astype(mx.float32) - ref).max().item()
         assert err <= 2 * BF16_REL * mx.abs(ref).max().item(), err
+
+
+def test_quantize_grouped_matches_reference():
+    """Per-(row, group) codes and scales, with the column multiplier."""
+    xb, xf = _bf16((20, 1024), 10)
+    col = np.random.default_rng(11).uniform(0.1, 2.0, 1024).astype(np.float32)
+    codes, scale = int8_gemm.quantize_rows(xb, mx.array(col), group=128)
+    assert scale.shape == (20, 8)
+    _check_codes(np.array(codes), np.array(scale),
+                 *quant.quantize_rows(xf * col[None], group=128))
+
+
+def test_grouped_gemm_matches_reference():
+    """Grouped GEMM equals ``quant.grouped_matmul`` up to fp32 summation.
+
+    Group sums are fp32, so the order of the per-group adds can move the
+    result by a few fp32 ulps before the bf16 rounding, which can flip the
+    rounded value by one bf16 ulp; tolerance is one ulp (2^-7) plus 1e-5
+    relative to the largest output.
+    """
+    rng = np.random.default_rng(12)
+    m, k, n = 136, 1024, 256
+    a = rng.integers(-127, 128, (m, k), dtype=np.int8)
+    b = rng.integers(-127, 128, (n, k), dtype=np.int8)
+    sb = rng.uniform(1e-3, 1e-2, n).astype(np.float32)
+    for group in (128, 256, 512):
+        sa = rng.uniform(1e-3, 1e-2, (m, k // group)).astype(np.float32)
+        ref = quant.grouped_matmul(a, sa, b.T, group) * sb[None]
+        ref_bf16 = np.array(
+            mx.array(ref).astype(mx.bfloat16).astype(mx.float32))
+        for transpose_b, bb in ((True, b), (False, np.ascontiguousarray(b.T))):
+            y = int8_gemm.gemm(mx.array(a),
+                               mx.array(bb),
+                               mx.array(sa),
+                               mx.array(sb),
+                               transpose_b=transpose_b,
+                               group=group)
+            y = np.array(y.astype(mx.float32))
+            tol = 2 * BF16_REL * np.abs(ref_bf16) + 1e-5 * np.abs(ref).max()
+            assert np.all(np.abs(y - ref_bf16) <= tol), (group, transpose_b)

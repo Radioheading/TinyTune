@@ -81,3 +81,34 @@ def test_convert_base_linears_counts_block_linears():
     assert isinstance(model.single_transformer_blocks[1].proj,
                       lora.Int8BaseLinear)
     assert isinstance(model.embed, nn.Linear)
+
+
+def test_fused_single_attention_matches_stock():
+    """Fused to_out input gives the stock output and gradients (fp32 input).
+
+    Only the elementwise math moves into a kernel (fp32 per element, same
+    operation order), so differences are fast-math ``exp`` ulps.
+    """
+    mx.random.seed(3)
+    attn = lora.Flux2ParallelSelfAttention(dim=64, heads=2, dim_head=32)
+    x = mx.random.normal((1, 24, 64))
+    cot = mx.random.normal((1, 24, 64))
+
+    def run():
+        (y,), (dx,) = mx.vjp(lambda x: attn(x, None), [x], [cot])
+        return np.array(y), np.array(dx)
+
+    y_ref, dx_ref = run()
+    lora.set_fused_single_attention(_SingleBlocks(attn), True)
+    y, dx = run()
+    np.testing.assert_allclose(y, y_ref, rtol=1e-4, atol=1e-5)
+    np.testing.assert_allclose(dx, dx_ref, rtol=1e-4, atol=1e-5)
+
+
+class _SingleBlocks:
+    """Minimal transformer stand-in holding one single-stream block."""
+
+    def __init__(self, attn):
+        block = nn.Module()
+        block.attn = attn
+        self.single_transformer_blocks = [block]

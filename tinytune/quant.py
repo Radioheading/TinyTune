@@ -35,6 +35,14 @@ ulp; a code can then differ from this reference by 1 when ``v * inv`` lies
 within an ulp of a rounding boundary. Kernel tests allow that and nothing
 more.
 
+Grouped variant (candidate if per-token scales lose quality): ``group=G``
+gives the left operand (``x`` forward, ``g = dY * s_w`` for dX) one scale
+per row and per ``G`` consecutive columns of the contraction dimension; the
+weight keeps per-output-channel scales. Each group's int32 partial sum is
+multiplied by its fp32 scale and summed in fp32:
+``y[m, n] = s_w[n] * sum_g s_x[m, g] * (x_q[m, g] @ W_q[n, g])``.
+``group=None`` is the per-token format above.
+
 The functions below are the numpy reference. The M5 kernels (MLX) and the
 h200 emulation (PyTorch, ``torch._int_mm``) are tested against them.
 """
@@ -64,9 +72,19 @@ W8A8G8 = QuantConfig()
 W8A8G8_SR = QuantConfig(grad_rounding="stochastic")
 
 
-def quantize_rows(x, rounding="nearest", rng=None):
-    """Symmetric int8 per-row quantization; returns (int8, fp32 scales)."""
+def quantize_rows(x, rounding="nearest", rng=None, group=None):
+    """Symmetric int8 per-row (or per row and column group) quantization.
+
+    Returns int8 codes shaped like ``x`` and fp32 scales ``[..., K / group]``
+    (``[...]`` when ``group`` is None).
+    """
     x = np.asarray(x, dtype=np.float32)
+    if group is not None:
+        k = x.shape[-1]
+        assert k % group == 0, f"row length {k} not a multiple of {group}"
+        q, s = quantize_rows(x.reshape(*x.shape[:-1], k // group, group),
+                             rounding, rng)
+        return q.reshape(x.shape), s
     amax = np.abs(x).max(axis=-1)
     coded = amax > MIN_AMAX
     safe = np.where(coded, amax, 1).astype(np.float32)
@@ -86,17 +104,40 @@ def int8_matmul(a, b):
     return a.astype(np.int32) @ b.astype(np.int32)
 
 
-def linear_forward(x, w_q, s_w, bias=None):
+def grouped_matmul(a_q, s_a, b_q, group):
+    """``sum_g s_a[:, g] * (a_q[:, g] @ b_q[g])`` in fp32; ``b_q: [K, N]``."""
+    out = np.zeros((a_q.shape[0], b_q.shape[1]), dtype=np.float32)
+    for g in range(a_q.shape[1] // group):
+        cols = slice(g * group, (g + 1) * group)
+        part = int8_matmul(a_q[:, cols], b_q[cols]).astype(np.float32)
+        out += part * s_a[:, g:g + 1]
+    return out
+
+
+def linear_forward(x, w_q, s_w, bias=None, group=None):
     """Forward of a quantized base linear; ``x: [T, K]``, ``w_q: [N, K]``."""
-    x_q, s_x = quantize_rows(x)
-    y = int8_matmul(x_q, w_q.T).astype(np.float32) * (s_x[:, None] * s_w[None])
+    if group is None:
+        x_q, s_x = quantize_rows(x)
+        y = int8_matmul(x_q, w_q.T).astype(
+            np.float32) * (s_x[:, None] * s_w[None])
+    else:
+        x_q, s_x = quantize_rows(x, group=group)
+        y = grouped_matmul(x_q, s_x, w_q.T, group) * s_w[None]
     if bias is not None:
         y = y + np.asarray(bias, dtype=np.float32)
     return y
 
 
-def linear_backward_dx(dy, w_q, s_w, rounding="nearest", rng=None):
+def linear_backward_dx(dy,
+                       w_q,
+                       s_w,
+                       *,
+                       rounding="nearest",
+                       rng=None,
+                       group=None):
     """dX of a quantized base linear; ``dy: [T, N]``, ``w_q: [N, K]``."""
     g = np.asarray(dy, dtype=np.float32) * s_w[None]
-    g_q, s_g = quantize_rows(g, rounding, rng)
+    g_q, s_g = quantize_rows(g, rounding, rng, group)
+    if group is not None:
+        return grouped_matmul(g_q, s_g, w_q, group)
     return int8_matmul(g_q, w_q).astype(np.float32) * s_g[:, None]

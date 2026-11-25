@@ -38,3 +38,22 @@ def test_linear_close_to_fp32():
     w_q, s_w = quant.quantize_rows(w)
     assert _rel(quant.linear_forward(x, w_q, s_w), x @ w.T) < 0.02
     assert _rel(quant.linear_backward_dx(dy, w_q, s_w), dy @ w) < 0.02
+
+
+def test_grouped_close_to_fp32_and_matches_whole_row():
+    """Grouped scales are no worse than per-row; group = K is per-row."""
+    rng = np.random.default_rng(1)
+    x, w, dy = (rng.standard_normal(s).astype(np.float32)
+                for s in ((64, 512), (256, 512), (64, 256)))
+    x[:, :8] *= 30.0  # outlier columns: grouping should help here
+    w_q, s_w = quant.quantize_rows(w)
+    ref = x @ w.T
+    err_row = _rel(quant.linear_forward(x, w_q, s_w), ref)
+    err_grp = _rel(quant.linear_forward(x, w_q, s_w, group=128), ref)
+    assert err_grp < err_row, (err_grp, err_row)
+    np.testing.assert_allclose(quant.linear_forward(x, w_q, s_w, group=512),
+                               quant.linear_forward(x, w_q, s_w),
+                               rtol=1e-5,
+                               atol=1e-5)
+    assert _rel(quant.linear_backward_dx(dy, w_q, s_w, group=128),
+                dy @ w) < 0.02

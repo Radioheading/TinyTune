@@ -12,11 +12,20 @@ custom-vjp code path, so they differ only in the GEMM:
   with the same 2-D reshape, bf16 casts and dX-only vjp.
 
 Both skip dW (the base is frozen); the LoRA branch is untouched.
+
+``set_fused_single_attention`` switches the single-stream attention to
+``FusedParallelSelfAttention`` (``tinytune.ops.fused.swiglu_concat``).
 """
 import mlx.core as mx
 from mlx import nn
 from mlx.utils import tree_map_with_path
 
+from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.flux.model.flux_transformer.common.attention_utils import AttentionUtils
+from mflux.models.flux2.model.flux2_transformer.parallel_self_attention import (
+    Flux2ParallelSelfAttention)
+
+from tinytune.ops import fused
 from tinytune.ops import int8_gemm
 
 BLOCK_ROOTS = ("transformer_blocks", "single_transformer_blocks")
@@ -126,3 +135,50 @@ def convert_base_linears(transformer, kind, select=lambda root, path: True):
                                    is_leaf=lambda m: isinstance(m, nn.Module)))
     mx.clear_cache()
     return count
+
+
+class FusedParallelSelfAttention(Flux2ParallelSelfAttention):
+    """Single-stream attention whose ``to_out`` input is built in one pass.
+
+    Identical to the stock ``__call__`` except that SwiGLU, the concat and
+    the attention transpose run as ``tinytune.ops.fused.swiglu_concat``.
+    """
+
+    def __call__(self,
+                 hidden_states,
+                 image_rotary_emb,
+                 kv_cache=None,
+                 kv_cache_layer_idx=None):
+        assert kv_cache is None, "fused path is for training (no kv cache)"
+        dtype = hidden_states.dtype
+        proj = self.to_qkv_mlp_proj(
+            self.compute_precision.to_compute(hidden_states))
+        qkv, mlp_hidden = mx.split(proj, [self.inner_dim * 3], axis=-1)
+        batch, seq_len, _ = qkv.shape
+
+        def heads(t):
+            t = mx.reshape(t, (batch, seq_len, self.heads, self.dim_head))
+            return mx.transpose(t, (0, 2, 1, 3))
+
+        query, key, value = (heads(t) for t in mx.split(qkv, 3, axis=-1))
+        qk_dtype = self.compute_precision.dtype_or(ModelConfig.precision)
+        query = self.norm_q(query.astype(mx.float32)).astype(qk_dtype)
+        key = self.norm_k(key.astype(mx.float32)).astype(qk_dtype)
+        if image_rotary_emb is not None:
+            cos, sin = image_rotary_emb
+            query, key = AttentionUtils.apply_rope_bshd(query, key, cos, sin)
+        attn = mx.fast.scaled_dot_product_attention(query,
+                                                    key,
+                                                    value,
+                                                    scale=1 /
+                                                    mx.sqrt(query.shape[-1]))
+        hidden_states = self.to_out(fused.swiglu_concat(attn, mlp_hidden))
+        return self.compute_precision.to_stream(hidden_states, dtype)
+
+
+def set_fused_single_attention(transformer, enabled):
+    """Switch the single-stream blocks' attention to / from the fused path."""
+    cls = FusedParallelSelfAttention if enabled else Flux2ParallelSelfAttention
+    for block in transformer.single_transformer_blocks:
+        assert isinstance(block.attn, Flux2ParallelSelfAttention)
+        block.attn.__class__ = cls
