@@ -14,7 +14,7 @@
 - **24 GB**:P2 冒烟在预算内(两进程树最大 20.63 / 22.355 GiB,0 次超限),冷 TTFT 4.58 s,瓶颈是 Splash 恢复(~2.4 s);训练侧释放 0.03 s、重载热 0.15 s / 冷估 0.6 s(SSD 13 GB/s 实测)。lead 代码 `tinytune/sched/memory.py`(bdcd2ff)。
 
 ## 2. 在跑 / 排着(都在 `/Users/Shared/dev/scratch/inkling/queue`)
-- **Gate 2 整段 500 步 A B B A**:`07_DA_w1_bf16gc0_seed0`(done)→ `07_DA_w1b_K2_int8gc0_seed0`(在跑)→ `07_DA_w1c_K2_int8gc0_seed1` → `07_DA_w2_bf16gc0_seed1`。名字是 lead 改的,让它们按字母序交错;DA 出 bf16 臂、K2 出 int8 臂,每段存 LoRA + 每步 loss(#16,控制器转 h200)。**下一位 lead:四段齐后算整段墙钟倍数(含 / 不含载模型),贴 #1 和 #13。**
+- **Gate 2 整段 500 步 A B B A 已完成(20:08)**:int8 不开检查点对 mflux 原样 bf16 不开检查点 **1.445×**(配对 1.464 / 1.427,各 2 段);等频折算约 1.36×(估算);更严的不换页分母 1.26–1.37×(#1 20:1x 的评论)。loss / LoRA 路径已贴,给 #16。**下一位 lead**:画质过线的变体(SR / SmoothQuant)接进 lora.py 后,int8 臂按同样的 A B B A 重跑整段。
 - DB:`05_DB_3_a` / `4_sigstop` 因 `--stash-dir ""` 参数 bug 失败,DB 在修、重排;p2 / b 已 rc=0。
 - K1:`05_K1_sr_test`(SR_DY 单测,kind=c)、`05_K1_quick_v5`。K2:`08_K2_u/v/w`(融合查因与计时)。
 - **SmoothQuant(用户 19:3x 决定,和 SR 并行)**:h200 做画质;M5 的 kernel 代价派给 K2,项 `05_K2_smooth_cost`(单 GEMM A B B A,col_scale 带 / 不带,dX epilogue 按列 1/s),结果贴 #10。实测 B/A 0.977–1.008(噪声内,K2,8685b96)。SR_DY 代价也在噪声内(K1,5142c77)。
