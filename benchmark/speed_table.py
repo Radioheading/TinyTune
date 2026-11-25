@@ -179,8 +179,9 @@ def table_headline(root: Path) -> None:
 def table_old(root: Path) -> None:
     """Old 100-layer config: extra rows, same 500-step protocol."""
     print("\n### 附加行:旧 100 层配置(同样 500 步整段,每臂 2 段)\n")
-    print("| 文件 | 对比 | 整段(实测) | 配对 种子 0 / 1 | 稳态 | 频率比 | 等频(估算) | "
-          "分母臂整段均值 s | 分子臂整段均值 s |")
+    print(
+        "| 文件(模式,JSON 的 commit 字段) | 对比 | 整段(实测) | 配对 种子 0 / 1 | 稳态 | 频率比 | 等频(估算) | "
+        "分母臂整段均值 s | 分子臂整段均值 s |")
     print("|---|---|---|---|---|---|---|---|---|")
     rows = (
         ("gate2_abba_recheck", "A", "B", "A 常驻 / int8 gc0 不融合"),
