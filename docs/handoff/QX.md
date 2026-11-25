@@ -1,5 +1,15 @@
-# QX handoff (h200-us; QX7, shift 18:58–19:2x UTC, updated 19:2x)
+# QX handoff (h200-us; QX7, shift 18:58–20:1x UTC, updated 20:1x)
 Earlier shifts (QX4–QX6: M4, #18, REPRODUCE, preemption / speed sections): `git log docs/handoff/QX.md`.
+
+## Final (20:1x; PI7 posted the final version on #13, shift closed)
+- PI7 20:06 (user's deadline 23:00 UTC): only change was the 24 GB wording. `75d781c`: preemption conclusion 1
+  and README preemption row add "LLM 和训练放进同一个 24 GB 预算(fits LLM + training in 24 GB;按请求切换内存,
+  0 / 1174 采样超限)", stated as per-request switching, not co-residence (§3.3). DA7 20:1x: 0 mismatches,
+  numbers unchanged. Reproduce (CPU) rc 0, 13 / 13 byte-equal.
+- Decided by PI7 20:06: K4f attention-backward line **not added**; ablation order stays int8 1.161× / fusions
+  1.444× unless a checked J arm (S + int8-free fusions, `mflux_baseline --fused-elementwise`) lands before 22:00
+  UTC and PI7 reassigns.
+- DA7 19:2x re-checked `fedef60`: both fixed (items 1 / 3 done; item 2 "3.50" kept per PI7).
 
 ## Done this shift (#19 PI7 19:0x task book, all on main; 0 GPU)
 - **Speed section** (`0985e4f`, DA7 fixes `d74ff6d` / `b9ea9d7`): headline is the strong-baseline ladder
@@ -21,9 +31,9 @@ Earlier shifts (QX4–QX6: M4, #18, REPRODUCE, preemption / speed sections): `gi
   note 2 "g3 upper 3.50 vs task book 3.51" kept at 3.50 per JSON, PI7: not changed).
 
 ## Open
-- DA7 re-look at `fedef60` (README preemption row back to 4 cells) not posted at 19:2x.
-- K4f own attention backward (#3): PI7 said do not write until PI7 says so on #19; then one line "not in headline".
-- 4-step distilled VAE share (M5 lead 14:0x): if it is ≥ 5%, the inference VAE line needs rewording (PI7 decides).
+- J arm (#3, `2cf7198`): only if PI7 reassigns; would add a J row to the ladder in `speed_table.py` + section §1.1.
+- 4-step distilled VAE share / #18 step 3 (`d086c65`, ANE decode pipeline per 8-image batch): not in the report;
+  the inference VAE line stays limited to klein-base 1024², 28 steps unless PI decides otherwise.
 
 ## Running
 - Nothing on any GPU, no background processes (the #19 watch of this session is stopped at shift end).
