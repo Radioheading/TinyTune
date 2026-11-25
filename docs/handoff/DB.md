@@ -1,40 +1,36 @@
-# HANDOFF DB(11-25 03:0x;DBc → 下一班)
+# HANDOFF DB(11-25 05:1x;DBd,接 DBc)
 
 ## 结论(实测,除标注)
-- **proxy 两处已修并推 main(`678ee76`)**:`YieldProxy.close()` 先等进行中的 release 结束再关 `proxy.jsonl`;`_end()` 在 `finally` 里一定 `clear_flag()`;`settle_s` 经 `on_release` 写进 `switch.jsonl`;`wait_released` 上限 1.0 → 0.5 s。`tests/test_sched.py` 4 项全过,yapf / pylint 10.00。旧 120 s 卡住(m20 / m21)就是 close 抢在 release 前面。
-- **到达 10 / 70 / 95%(每项 24 个请求)三项全超限**,原因不是配置:Splash 的 footprint 随请求数线性增长,每个请求约 **+0.17 GiB**(release 后常驻:keep 3.5 GiB 6.11→9.13;keep 8.5 11.09→14.17;B 原版 3.03→5.43)。K1c 的 `--max-memory 20G` 能封顶(m20 0 / 905,最大 21.52),**终表改 5 项 n0–n5 重测**,这 3 项只作历史 / 描述。
-- TTFT p50 冷 / 热 s(K1c 00:42 已逐项复核一致;`summarize_preempt.py` 从原始文件算):
+- **task b(ANE prefill 共驻)**:训练占 GPU 时 Splash 的 ANE split **能继续跑**——`ane_ffn.state` 一直 `split`、share 0.235、`reruns` 0、breaker 没停;37.8 s 里 split_commands +6、evals +756、ane_ms +4700。**但 TTFT 没有收益**:冷 4.29 s(ANE)vs 3.93 s(`--disable-ane`),ANE 反而慢 9%;热 0.17 vs 0.17 持平。训练每步中位 1.168 s(两臂相同,没被让出)。**不建议作为 24 GB 主线**(与 M5 lead 01:2x 预测一致)。#6 有表。
+- **probe 2(p2mem)**:16G / 17G / 18G **三档都起不了服务**。16G、17G 低于模型的**绝对最小需求 18,975,346,688 字节 = 17.67 GiB**(`memory_planning` 直接报错退出,不降级流式);18G 能加载,但计划 `context: 4,081 tokens`、弹性 state/KV 只剩 476.98 MiB,warmup 时 `memory audit failed [category_exceeds_plan] … headroom=0` 失败。三档都没有空闲 footprint / 答题峰值 / TTFT / decode(服务没起来)。**没有改成从 SSD 流式读权重**(dense MLX 无 PLE/sparse 表;`streamed table cache: 0 bytes`)。#6 有表。
+- **24 GB 共驻:无可行组合(PI4 10:1x 已按负结果结案)**。关键修正:lead 01:2x 的 15.3 GiB 只算了权重;18G 档实测 **fixed runtime = 18,827,198,464 字节 = 17.53 GiB**(target 14,447.89 + draft 1,207.97 MiB,再加 shared prefill 739.38、shared decode 416.22、pipeline/allocator reserve 768、NE split 328.69、state staging 46.88 MiB 等**写死的固定开销**),这部分不能靠 `--max-memory` / `--max-context` 去掉。Splash 绝对底 17.67 + trainer 最小 6.19(cache 0)= **23.86 GiB > 21.8**;cache 0.5/1/2/默认 分别 24.36 / 24.72 / 25.42 / 26.17 GiB,全超。
+- 24 GB 终表暂定稿 n0–n4(`--max-memory 20G`,全 0 超限)未变;n5 已跑完(`work/K1/e/runs/n5_b2fullm20`),终表定稿由 K1 侧做。
+- proxy 两处修复(`678ee76`)、到达 10/70/95% 的历史行、q1–q3 的超限描述见 DBc 段(本文下方保留要点)。
 
-| 到达 | B 原版 q3 | f1 配置 q1 | g3 配置 q2 |
-|---|---|---|---|
-| 10% | 5.77 / 3.72 | 3.88 / 1.85 | 3.37 / 1.12 |
-| 70% | 4.96 / 2.90 | 4.08 / 1.83 | 3.50 / 1.12 |
-| 95% | 4.61 / 2.59 | 4.07 / 1.85 | 3.48 / 1.11 |
-| 最大 footprint GiB(超限 / 采样) | 22.59(11 / 1016) | 23.18(72 / 582) | 23.18(63 / 480) |
-| loss 第 1 步 / 均值 | 0.5728 / 0.6128 | 0.5728 / 0.6116 | 0.5738 / 0.6082 |
-- `05_DB_full2b` **不是** B 原版(臂是 `step,suspend`、trainer 900 s、无 stash / release),已作废;#6 00:2x 有逐项对照。B 原版 10 / 70 / 95% 由 q3 补。
+## 原始路径(全路径)
+- ANE:`work/DB/runs/ane{1_on,2_off}/`(switch.jsonl、status.jsonl、budget_summary.json、trainer/)、`work/DB/ane{1,2}_gpustat.txt`;队列 `08_DB_ane{1_on,2_off}`(rc=0)。
+- p2mem:`work/DB/runs/p2mem_smoke`(16G)、`work/DB/runs/p2m_{17G,18G}/`(driver.log、server.log);队列 `05_DB_p2mem_smoke`(16G,rc=124)、`08_DB_p2m_17G`(rc=124)、`08_DB_p2m_18G`(rc=1)。
+- 分析:`work/DB/analyze_ane.py`、`work/DB/analyze_p2m.py`(从原始文件算)。
+- language-only assembly:`splash-tt/install/models/.resolved/24737c725b87e313822633baa0eeff9b62a936f51ec4d6b4fb63d79f2e11fddb`(`vision_format: none`,无 `vision/` shard;由 `install.local --language-only` 从原始 snapshot 生成)。
+- 代码:tt_DB `80194cb`(main;本班没有改代码,只加了 `work/DB/analyze_*.py` 两个分析脚本)、splash-tt `a014e61`。
 
-## 在跑 / 排着(写交接时 03:0x)
-- 队列 runner 在 `lead` 会话;当前跑 DAc 的 `07_DA_s60_01`,**还剩 6 项 `07_DA_s60_*`**(80 分钟窗口),别停、别插 `05_`–`07_`。
-- 我排的 5 项(都 `kind=t`,`08_DB_*`,排在 07_DA 之后):`08_DB_ane1_on` / `ane2_off`(task b:ANE prefill 在训练占 GPU 时能不能跑)、`08_DB_p2mem_{16G,17G,18G}`(probe 2:`--language-only --max-memory 16/17/18G`)。
+## 在跑 / 排着(05:1x)
+- 队列 runner 在 `lead` 会话;本班 5 项已全部结束(3 项 done、2 项 rc≠0 已作废)。19G / 20G 的 `.tmp` 已按 lead 指示删掉,未入队。
 - 我**没有**后台 PID;没动别人的项和进程。
 
-## 结果去哪(原始路径)
-- q1 / q2 / q3:`work/DB/runs/q{1_f1_p2keep3g5,2_g3_p2int8keep8g5,3_b2_full}/`(switch.jsonl、trainer/、budget.jsonl、budget_summary.json);gpustat `work/DB/q*_gpustat.txt`;队列 `queue/{done,log}/08_DB_q*`(rc=0)。
-- 待跑:`work/DB/runs/{ane1_on,ane2_off,p2mem_16G,p2mem_17G,p2mem_18G}/`(`status.jsonl` 里是 `/status` 的 `ane_ffn.*`,`server.log` 里有启动的 context / NE share)。
-- 代理修复:tt_DB `678ee76`(main);单测 `tests/test_sched.py`。
+## 关键发现 / 坑
+- **`--language-only` 不是 `server.server` 的参数**,是 launcher/install 层(`install/launcher.py`、`install.local`)的。直接 `server.server` 要服务 language-only,得给它一个 `vision_format: none` 的 assembly(本班用 `install.local --language-only --draft-model <draft> -- <target snapshot>` 生成,符号链接、不复制权重)。
+- **Splash 低于最小内存是报错退出,不是流式加载**;dense MLX 模型没有 PLE/sparse 表可流式。
+- **固定运行时约 17.5 GiB 是硬底**(shared prefill/decode + reserves + NE split + state staging);做共驻账要算它,不能只看权重。
+- `--disable-ane` 时 server.log 里没有 “Neural Engine FFN split” 那行,`/status` 的 `ane_ffn.state` 是 `off`、share 0——可以据此判断 ANE 是否真的关掉。
+- 队列按文件名排序:`05_DB_*` 会插到 `05_K2_*` 前;`08_DB_*` 在 `08_K1_*` / `08_K2_*` 前。
+- 旧 proxy(e631cd2 及以前)每项收尾白卡约 120 s;main 已修(`678ee76`)。
+- `bench_preempt --arms ""` 的 solo 请求 `pos=None`;`summarize_preempt.py` 只收 `pos` 非空的,所以 p2mem / ane 的 solo 对照要用 `analyze_*.py` 直接读 switch.jsonl。
 
 ## 谁收
-- K1c 汇总终表(n0–n5,`--max-memory 20G`);DAc 独立重算;M5 lead 复核。q1–q3 的表 DAc 02:1x 已独立重算一致。
+- K1 汇总终表(n0–n5);DAc 独立重算;M5 lead 复核。本班 ANE / p2mem 的数 M5 lead 已从 server.log 核过。
 
 ## 下一步(≤3)
-1. 5 项出数后:ane1 / ane2 报训练占 GPU 时 `ane_ffn.state / share / split_commands / ane_ms / reruns` 和 TTFT;三个 p2mem 报空闲 footprint、答题峰值、冷 / 热 TTFT、decode tok/s、启动日志的计划 context、有没有改成从 SSD 流式读权重。
-2. 若 03:30 前没跑完,新主管等队列空再收;别停 07_DA。
-3. 24 GB 共驻那条(K1c 探针 1b + p2mem)等两边峰值之和 ≤ 21.8 GiB 再定。
-
-## 坑
-- Splash 的 KV 无上限增长,`release` 只放权重、不放 KV;24 GB 表必须带 `--max-memory`(20G 实测稳)。
-- `--max-memory` 低于常驻权重时 Splash 会改成从 SSD 流式读权重,decode 会很慢;p2mem 先看启动日志再决定。
-- 旧 proxy(e631cd2 及以前)每项收尾白卡约 120 s;main 已修(`678ee76`),别在 tt_K1 上重复改。
-- 队列按文件名排序:`08_DB_*` 会插到 `08_K1_*` 前面;07_DA 窗口期间别排 `05_`–`07_`。
-- `bench_preempt --solo start` 每个 rep 用唯一前缀(冷),同一 rep 的 cold / hot 共用前缀;`--arms ""` 就是只跑 Splash、不起 trainer。
+1. 终表定稿:K1 用 n0 + n5(或 n0+n5 合并)作 B,`summarize_preempt.py --baseline B` 出 `results/preempt_final_24gb.json`,DAc 重算。
+2. 24 GB 共驻已结案(PI4 10:1x);若 PI3 仍要共驻,只能上 48 GB 或把 Splash 的 shared prefill/decode 预算做成可配(现在写死)。
+3. 新主管听 M5 lead 安排(本班收尾,无排队项)。
