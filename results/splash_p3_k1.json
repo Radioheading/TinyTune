@@ -1,0 +1,311 @@
+{
+ "status": "measured, DBb's bench_splash_restore.py harness, splash-tt-k1 (patch docs/splash/p3_defer_keep.patch on top of DBb's P3-0 timing), port 8142, 3 trials per item, each trial = warm-prefix + cold-prefix request after its own release; items in A B B A order",
+ "d1_defer_vision": {
+  "hot_off": [
+   {
+    "prefix": "warm",
+    "ttft_s": 2.3526039123535156,
+    "restore_s": 2.259433,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.3410210609436035,
+    "restore_s": 2.256643,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.3571290969848633,
+    "restore_s": 2.263945,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.5895469188690186,
+    "restore_s": 2.239563,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.3632309436798096,
+    "restore_s": 2.265739,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.496136903762817,
+    "restore_s": 2.2713400000000004,
+    "cached_tokens": 0
+   }
+  ],
+  "hot_on": [
+   {
+    "prefix": "warm",
+    "ttft_s": 2.339609146118164,
+    "restore_s": 2.240402,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.679816007614136,
+    "restore_s": 2.243363,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.364414930343628,
+    "restore_s": 2.271328,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.717742919921875,
+    "restore_s": 2.2599389999999997,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.369262218475342,
+    "restore_s": 2.270037,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 5.010062217712402,
+    "restore_s": 2.287938,
+    "cached_tokens": 0
+   }
+  ],
+  "cold_on": [
+   {
+    "prefix": "warm",
+    "ttft_s": 2.371799945831299,
+    "restore_s": 2.272652,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.817565202713013,
+    "restore_s": 2.221964,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.3470687866210938,
+    "restore_s": 2.24917,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.756104946136475,
+    "restore_s": 2.2274450000000003,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.3342530727386475,
+    "restore_s": 2.235677,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.717005252838135,
+    "restore_s": 2.21207,
+    "cached_tokens": 0
+   }
+  ],
+  "cold_off": [
+   {
+    "prefix": "warm",
+    "ttft_s": 2.4036219120025635,
+    "restore_s": 2.308532,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.601724147796631,
+    "restore_s": 2.271465,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.386216163635254,
+    "restore_s": 2.2891500000000002,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.544261932373047,
+    "restore_s": 2.262279,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.382194995880127,
+    "restore_s": 2.285869,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.554143905639648,
+    "restore_s": 2.2836190000000003,
+    "cached_tokens": 0
+   }
+  ]
+ },
+ "d3_keep_bytes": {
+  "hot_k0": [
+   {
+    "prefix": "warm",
+    "ttft_s": 2.384838342666626,
+    "restore_s": 2.28193,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.751687049865723,
+    "restore_s": 2.262719,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.351202964782715,
+    "restore_s": 2.260312,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.771595001220703,
+    "restore_s": 2.256236,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.3598358631134033,
+    "restore_s": 2.262617,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.787056922912598,
+    "restore_s": 2.278045,
+    "cached_tokens": 0
+   }
+  ],
+  "hot_k5g": [
+   {
+    "prefix": "warm",
+    "ttft_s": 1.647247076034546,
+    "restore_s": 1.552375,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.217313051223755,
+    "restore_s": 1.541298,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 1.641355037689209,
+    "restore_s": 1.542422,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.236102342605591,
+    "restore_s": 1.5497480000000001,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 1.6623029708862305,
+    "restore_s": 1.561452,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.215355157852173,
+    "restore_s": 1.548492,
+    "cached_tokens": 0
+   }
+  ],
+  "cold_k5g": [
+   {
+    "prefix": "warm",
+    "ttft_s": 1.617217779159546,
+    "restore_s": 1.5292029999999999,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 3.9170548915863037,
+    "restore_s": 1.5437750000000001,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 1.6501617431640625,
+    "restore_s": 1.55145,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 4.709662914276123,
+    "restore_s": 1.55048,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 1.6557471752166748,
+    "restore_s": 1.557717,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 3.9170429706573486,
+    "restore_s": 1.5572840000000001,
+    "cached_tokens": 0
+   }
+  ],
+  "cold_k0": [
+   {
+    "prefix": "warm",
+    "ttft_s": 2.366790771484375,
+    "restore_s": 2.2707620000000004,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 5.397426128387451,
+    "restore_s": 2.274804,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.375718832015991,
+    "restore_s": 2.284222,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 5.225435972213745,
+    "restore_s": 2.273497,
+    "cached_tokens": 0
+   },
+   {
+    "prefix": "warm",
+    "ttft_s": 2.363085985183716,
+    "restore_s": 2.274833,
+    "cached_tokens": 3520
+   },
+   {
+    "prefix": "cold",
+    "ttft_s": 5.2285168170928955,
+    "restore_s": 2.324394,
+    "cached_tokens": 0
+   }
+  ]
+ }
+}

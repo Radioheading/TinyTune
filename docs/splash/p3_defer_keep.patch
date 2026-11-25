@@ -1,0 +1,483 @@
+diff --git a/runtime/engine/Engine.cpp b/runtime/engine/Engine.cpp
+index 9c72797..67a0033 100644
+--- a/runtime/engine/Engine.cpp
++++ b/runtime/engine/Engine.cpp
+@@ -359,6 +359,20 @@ bool Engine::tick(double now) {
+       return progressed;
+     }
+   }
++  // Parts the restore left for later come back while no request is in the
++  // engine, or for a request with images, which waits for them; a part being
++  // written on its thread has the backend, as during a restore.
++  if (weights_ && weights_->deferredPending()) {
++    const bool wanted = std::ranges::any_of(requests_, [](const auto &entry) {
++      return !entry.second.finalized && !entry.second.request.images.empty();
++    });
++    if (!weights_->deferredWriting() && (wanted || requests_.empty()))
++      progressed = advanceDeferredWeights(now, wanted) || progressed;
++    if (weights_->deferredWriting() || (wanted && weights_->deferredPending())) {
++      sweepTerminal(now);
++      return progressed;
++    }
++  }
+   // The Index runway refills before admission judges memory, and under
+   // --kv-spill always the pages whose copies landed leave first.
+   spillLanded(false);
+@@ -2379,6 +2393,18 @@ bool Engine::advanceWeights(double now) {
+   return true;
+ }
+ 
++bool Engine::advanceDeferredWeights(double now, bool wanted) {
++  // A request with images claims the memory as a waiting request claims the
++  // restore's; without one the parts come back only as far as the margins
++  // admit them, and a refusal just waits for the next idle tick.
++  ClaimHandle claim;
++  claim.governor = &governor();
++  claim.id = governor().ledger().open(
++      {.cls = wanted ? ClaimClass::Floor : ClaimClass::Start, .timing = NeedTiming::Immediate});
++  const MemoryGovernor::Scope scope(governor(), claim.id);
++  return weights_->restoreDeferred(now).kind != WeightResidency::Step::Kind::Refused;
++}
++
+ Engine::Request &Engine::request(uint64_t id) {
+   auto found = requests_.find(id);
+   if (found == requests_.end())
+diff --git a/runtime/engine/Engine.hpp b/runtime/engine/Engine.hpp
+index 55d7a50..9707a61 100644
+--- a/runtime/engine/Engine.hpp
++++ b/runtime/engine/Engine.hpp
+@@ -1321,6 +1321,9 @@ private:
+   void sweepTerminal(double nowMilliseconds);
+   // Takes back the next part of the weights for the requests waiting, or
+   // ends a restore no request waits for (tick); true when it progressed.
++  // Takes back the next part the restore deferred (WeightResidency::
++  // restoreDeferred); wanted: a request with images waits for it.
++  [[nodiscard]] bool advanceDeferredWeights(double now, bool wanted);
+   [[nodiscard]] bool advanceWeights(double nowMilliseconds);
+ 
+   EngineConfig config_;
+diff --git a/runtime/engine/ReleasableMemory.hpp b/runtime/engine/ReleasableMemory.hpp
+index 2fc26e7..8f185fb 100644
+--- a/runtime/engine/ReleasableMemory.hpp
++++ b/runtime/engine/ReleasableMemory.hpp
+@@ -64,6 +64,18 @@ public:
+   [[nodiscard]] bool writing() const noexcept override {
+     return std::ranges::any_of(parts_, &model::WeightMemory::writing);
+   }
++  // The parts' deferred parts (WeightImages): taken back after the restore,
++  // a part's at a time.
++  [[nodiscard]] bool deferredPending() const noexcept override {
++    return std::ranges::any_of(parts_, &model::WeightMemory::deferredPending);
++  }
++  [[nodiscard]] bool deferredWriting() const noexcept override {
++    return std::ranges::any_of(parts_, &model::WeightMemory::deferredWriting);
++  }
++  [[nodiscard]] bool restoreDeferred(const metal::AllocationAdmission &admit) override {
++    const auto part = std::ranges::find_if(parts_, &model::WeightMemory::deferredPending);
++    return part == parts_.end() || ((*part)->restoreDeferred(admit) && !deferredPending());
++  }
+   void setCompletionNotifier(std::function<void()> notifier) override {
+     for (model::WeightMemory *part : parts_) part->setCompletionNotifier(notifier);
+   }
+diff --git a/runtime/engine/WeightResidency.cpp b/runtime/engine/WeightResidency.cpp
+index 87a067e..0c00c09 100644
+--- a/runtime/engine/WeightResidency.cpp
++++ b/runtime/engine/WeightResidency.cpp
+@@ -57,6 +57,23 @@ WeightResidency::Step WeightResidency::restore(double now) {
+   return {Step::Kind::Restored};
+ }
+ 
++WeightResidency::Step WeightResidency::restoreDeferred(double now) {
++  if (!deferredSince_) deferredSince_ = now;
++  bool restored = false;
++  try {
++    restored = config_.weights->restoreDeferred(config_.admit);
++  } catch (const metal::MetalAllocationError &refusal) {
++    return {Step::Kind::Refused, refusal.failure()};
++  }
++  if (!restored) return {Step::Kind::Progress};
++  logLine("Deferred weights restored in ", std::fixed, std::setprecision(2),
++          (now - *deferredSince_) / 1000.0, " s");
++  if (model::restore_timing::enabled())
++    model::restore_timing::event("deferred_end", "", {{"total_ms", now - *deferredSince_}});
++  deferredSince_.reset();
++  return {Step::Kind::Restored};
++}
++
+ void WeightResidency::waiterFailed() noexcept { waiterFailed_ = true; }
+ 
+ void WeightResidency::abandon() {
+@@ -76,6 +93,7 @@ bool WeightResidency::release(double now, bool engineIdle, bool idleOnly) {
+   if (!held() || !engineIdle || (idleOnly && now - idleSince_ < config_.idleReleaseMilliseconds))
+     return false;
+   config_.weights->release();
++  deferredSince_.reset();
+   if (idleOnly)
+     logLine("Weights released after ", config_.idleReleaseMilliseconds / 1000.0,
+             " s without a request; the next request restores them");
+diff --git a/runtime/engine/WeightResidency.hpp b/runtime/engine/WeightResidency.hpp
+index b2ca521..401a782 100644
+--- a/runtime/engine/WeightResidency.hpp
++++ b/runtime/engine/WeightResidency.hpp
+@@ -69,6 +69,14 @@ public:
+   // period. Refused: admission or the driver refused the part, which stays
+   // released, for `failure`; what came back stays.
+   [[nodiscard]] Step restore(double nowMilliseconds);
++  // Parts the restore left for later (WeightMemory::restoreDeferred): still
++  // released, or one being written on its thread (deferredWriting), during
++  // which the engine leaves memory and the backend alone.
++  [[nodiscard]] bool deferredPending() const noexcept { return config_.weights->deferredPending(); }
++  [[nodiscard]] bool deferredWriting() const noexcept { return config_.weights->deferredWriting(); }
++  // Takes back the next deferred part under the admission, as restore().
++  // Restored: none is left. Refused: it stays released, for `failure`.
++  [[nodiscard]] Step restoreDeferred(double nowMilliseconds);
+   // A request waiting for the restore failed at its resource wait limit: the
+   // restore counts a failure if it is abandoned.
+   void waiterFailed() noexcept;
+@@ -89,6 +97,8 @@ private:
+   WeightResidencyConfig config_;
+   double idleSince_ = 0.0;
+   std::optional<double> restoringSince_;
++  // From the first restoreDeferred() after a restore until it is done.
++  std::optional<double> deferredSince_;
+   // Since the first refusal after the last part that came back.
+   std::optional<double> refusedSince_;
+   // A request waiting for this restore failed at its resource wait limit.
+diff --git a/runtime/model/WeightImages.cpp b/runtime/model/WeightImages.cpp
+index c7560ae..ed00616 100644
+--- a/runtime/model/WeightImages.cpp
++++ b/runtime/model/WeightImages.cpp
+@@ -8,18 +8,41 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <cmath>
++#include <cstdlib>
+ #include <cstring>
+ #include <exception>
+ #include <memory>
+ #include <mutex>
+ #include <stdexcept>
++#include <string_view>
+ #include <thread>
+ 
+ namespace splash::model {
+ 
++std::vector<std::string> WeightImages::deferredRestorePrefixes() {
++  std::vector<std::string> prefixes;
++  const char *value = std::getenv("SPLASH_DEFER_RESTORE");
++  for (std::string_view rest = value ? value : ""; !rest.empty();) {
++    const size_t comma = rest.find(',');
++    if (comma) prefixes.emplace_back(rest.substr(0, comma));
++    rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
++  }
++  return prefixes;
++}
++
++uint64_t WeightImages::releaseKeptBytes() {
++  const char *value = std::getenv("SPLASH_RELEASE_KEEP_BYTES");
++  return value ? std::stoull(value) : 0;
++}
++
++bool WeightImages::deferred(const Image &image) const noexcept {
++  return std::ranges::any_of(deferredPrefixes_,
++                             [&](const std::string &prefix) { return image.component.starts_with(prefix); });
++}
++
+ WeightFile WeightImages::load(ImagePlan image) {
+   // A restore's writer holds its image in place (restore()).
+-  if (released_ && restored_) throw std::logic_error("weights load while a restore is under way");
++  if (restoring_) throw std::logic_error("weights load while a restore is under way");
+   metal::MetalBuffer buffer =
+       released_ ? backend_->reserveBuffer(image.bytes, metal::BufferStorage::Shared, image.component)
+                 : backend_->allocateBuffer(image.bytes, metal::BufferStorage::Shared, image.component);
+@@ -28,6 +51,7 @@ WeightFile WeightImages::load(ImagePlan image) {
+                   image.declaredBytes ? image.declaredBytes : buffer.sizeBytes(), contentIdentity_,
+                   std::move(image.planned));
+   images_.push_back({std::move(image.component), std::move(buffer), std::move(image.write)});
++  held_.push_back(!released_);
+   return file;
+ }
+ 
+@@ -45,81 +69,135 @@ void WeightImages::release() {
+   // The next restore writes the image again, so its write's failure, if
+   // any, no longer matters.
+   static_cast<void>(endWrite());
+-  // During a restore, only the images it took back hold memory.
+-  const size_t held = released_ ? restored_ : images_.size();
+-  for (size_t index = 0; index < held; ++index) backend_->releaseMemory(images_[index].buffer);
++  // The first images in load order stay up to keptBytes_: they hold memory
++  // the governor goes on counting, and the next restore starts after them.
++  uint64_t kept = 0;
++  bool keeping = true;
++  for (size_t index = 0; index < images_.size(); ++index) {
++    if (!held_[index]) {
++      keeping = false;
++      continue;
++    }
++    const uint64_t bytes = images_[index].buffer.sizeBytes();
++    if (keeping && bytes <= keptBytes_ - kept) {
++      kept += bytes;
++      continue;
++    }
++    keeping = false;
++    backend_->releaseMemory(images_[index].buffer);
++    held_[index] = false;
++  }
+   released_ = true;
+-  restored_ = 0;
++  restoring_ = false;
++  if (kept && restore_timing::enabled())
++    restore_timing::event("release_kept", "", {{"bytes", double(kept)}});
+ }
+ 
+ bool WeightImages::writing() const noexcept {
+   return writing_ && !writing_->ended.load(std::memory_order_acquire);
+ }
+ 
+-bool WeightImages::restore(const metal::AllocationAdmission &admit) {
+-  if (!released_) throw std::logic_error("weights are not released");
+-  if (writing()) throw std::logic_error("weights restored while an image is being written");
++void WeightImages::settleWrite() {
+   if (const std::exception_ptr failure = endWrite()) {
+     try {
+       std::rethrow_exception(failure);
+     } catch (const metal::MetalAllocationError &) {
+       // A writer refused memory of its own leaves the image released too.
+-      backend_->releaseMemory(images_[--restored_].buffer);
++      backend_->releaseMemory(images_[writingIndex_].buffer);
++      held_[writingIndex_] = false;
+       throw;
+     }
+   }
+-  if (restored_ < images_.size()) {
+-    Image &image = images_[restored_];
+-    const bool timing = restore_timing::enabled();
+-    const double admitStart = timing ? restore_timing::monotonicSeconds() : 0.0;
+-    double memoryMilliseconds = 0.0;
+-    const metal::AllocationResult admitted = admit(image.buffer.sizeBytes(), [&] {
+-      if (!timing) {
+-        backend_->restoreMemory(image.buffer);
+-        return;
+-      }
+-      const double start = restore_timing::monotonicSeconds();
++}
++
++void WeightImages::takeBack(size_t index, const metal::AllocationAdmission &admit) {
++  Image &image = images_[index];
++  const bool timing = restore_timing::enabled();
++  const double admitStart = timing ? restore_timing::monotonicSeconds() : 0.0;
++  double memoryMilliseconds = 0.0;
++  const metal::AllocationResult admitted = admit(image.buffer.sizeBytes(), [&] {
++    if (!timing) {
+       backend_->restoreMemory(image.buffer);
+-      memoryMilliseconds = (restore_timing::monotonicSeconds() - start) * 1000.0;
+-    });
++      return;
++    }
++    const double start = restore_timing::monotonicSeconds();
++    backend_->restoreMemory(image.buffer);
++    memoryMilliseconds = (restore_timing::monotonicSeconds() - start) * 1000.0;
++  });
++  if (timing)
++    restore_timing::event(
++        "image_admit", image.component,
++        {{"index", double(index)},
++         {"bytes", double(image.buffer.sizeBytes())},
++         {"admit_ms", (restore_timing::monotonicSeconds() - admitStart) * 1000.0},
++         {"memory_ms", memoryMilliseconds}});
++  if (!admitted)
++    throw metal::MetalAllocationError("unable to restore " + image.component + ": " +
++                                          metal::allocationFailureName(admitted.failure),
++                                      admitted.failure);
++  const uint64_t bytes = image.buffer.sizeBytes();
++  held_[index] = true;
++  restoring_ = true;
++  writingIndex_ = index;
++  // The image stays in place: load(), the only call that adds one, refuses
++  // a restore under way.
++  auto writing = std::make_unique<Writing>();
++  writing->thread = std::thread([&image, &state = *writing, written = written_, timing, index, bytes] {
++    const double start = timing ? restore_timing::monotonicSeconds() : 0.0;
++    try {
++      image.write(contentsOf(image.buffer), image.buffer);
++    } catch (...) {
++      state.failure = std::current_exception();
++    }
+     if (timing)
+-      restore_timing::event(
+-          "image_admit", image.component,
+-          {{"index", double(restored_)},
+-           {"bytes", double(image.buffer.sizeBytes())},
+-           {"admit_ms", (restore_timing::monotonicSeconds() - admitStart) * 1000.0},
+-           {"memory_ms", memoryMilliseconds}});
+-    if (!admitted)
+-      throw metal::MetalAllocationError("unable to restore " + image.component + ": " +
+-                                            metal::allocationFailureName(admitted.failure),
+-                                        admitted.failure);
+-    const size_t index = restored_;
+-    const uint64_t bytes = image.buffer.sizeBytes();
+-    ++restored_;
+-    // The image stays in place: load(), the only call that adds one, refuses
+-    // a restore under way.
+-    auto writing = std::make_unique<Writing>();
+-    writing->thread = std::thread([&image, &state = *writing, written = written_, timing, index, bytes] {
+-      const double start = timing ? restore_timing::monotonicSeconds() : 0.0;
+-      try {
+-        image.write(contentsOf(image.buffer), image.buffer);
+-      } catch (...) {
+-        state.failure = std::current_exception();
+-      }
+-      if (timing)
+-        restore_timing::event("image_write", image.component,
+-                              {{"index", double(index)},
+-                               {"bytes", double(bytes)},
+-                               {"ms", (restore_timing::monotonicSeconds() - start) * 1000.0}});
+-      // Ended before the loop wakes, so that the restore() it wakes for finds
+-      // the write over.
+-      state.ended.store(true, std::memory_order_release);
+-      if (written) written();
+-    });
+-    writing_ = std::move(writing);
+-  }
+-  released_ = restored_ < images_.size() || writing_ != nullptr;
+-  return !released_;
++      restore_timing::event("image_write", image.component,
++                            {{"index", double(index)},
++                             {"bytes", double(bytes)},
++                             {"ms", (restore_timing::monotonicSeconds() - start) * 1000.0}});
++    // Ended before the loop wakes, so that the restore() it wakes for finds
++    // the write over.
++    state.ended.store(true, std::memory_order_release);
++    if (written) written();
++  });
++  writing_ = std::move(writing);
++}
++
++bool WeightImages::restore(const metal::AllocationAdmission &admit) {
++  if (!released_) throw std::logic_error("weights are not released");
++  if (writing()) throw std::logic_error("weights restored while an image is being written");
++  settleWrite();
++  for (size_t index = 0; index < images_.size(); ++index)
++    if (!held_[index] && !deferred(images_[index])) {
++      takeBack(index, admit);
++      return false;
++    }
++  // Every image but the deferred ones is back and written.
++  released_ = false;
++  restoring_ = false;
++  return true;
++}
++
++bool WeightImages::deferredPending() const noexcept {
++  if (released_) return false;
++  if (writing_) return true;
++  for (size_t index = 0; index < images_.size(); ++index)
++    if (!held_[index]) return true;
++  return false;
++}
++
++bool WeightImages::deferredWriting() const noexcept { return !released_ && writing(); }
++
++bool WeightImages::restoreDeferred(const metal::AllocationAdmission &admit) {
++  if (released_) throw std::logic_error("deferred weights restored while the weights are released");
++  if (writing()) throw std::logic_error("deferred weights restored while an image is being written");
++  settleWrite();
++  for (size_t index = 0; index < images_.size(); ++index)
++    if (!held_[index]) {
++      takeBack(index, admit);
++      return false;
++    }
++  restoring_ = false;
++  return true;
+ }
+ 
+ std::vector<WeightImages::Contents> WeightImages::contents() const {
+diff --git a/runtime/model/WeightImages.hpp b/runtime/model/WeightImages.hpp
+index 8b2d595..adf4402 100644
+--- a/runtime/model/WeightImages.hpp
++++ b/runtime/model/WeightImages.hpp
+@@ -68,8 +68,17 @@ struct ImagePlan final {
+ // engine::Engine::tick).
+ class WeightImages final : public WeightMemory {
+ public:
+-  WeightImages(metal::MetalBackend &backend, std::string contentIdentity) noexcept
+-      : backend_(&backend), contentIdentity_(std::move(contentIdentity)) {}
++  // deferredPrefixes: the components restore() leaves for restoreDeferred()
++  // (by default SPLASH_DEFER_RESTORE, comma-separated prefixes such as
++  // "vision/"; unset, none).
++  // keptBytes: release() keeps the first images in load order resident up to
++  // that many bytes (by default SPLASH_RELEASE_KEEP_BYTES; unset, 0), so that
++  // a restore reads only the rest.
++  WeightImages(metal::MetalBackend &backend, std::string contentIdentity,
++               std::vector<std::string> deferredPrefixes = deferredRestorePrefixes(),
++               uint64_t keptBytes = releaseKeptBytes())
++      : backend_(&backend), contentIdentity_(std::move(contentIdentity)),
++        deferredPrefixes_(std::move(deferredPrefixes)), keptBytes_(keptBytes) {}
+   WeightImages(const WeightImages &) = delete;
+   WeightImages &operator=(const WeightImages &) = delete;
+   // Waits for an image being written.
+@@ -90,6 +99,13 @@ public:
+   // and starts writing it on a thread of its own.
+   [[nodiscard]] bool restore(const metal::AllocationAdmission &admit) override;
+   [[nodiscard]] bool writing() const noexcept override;
++  [[nodiscard]] bool deferredPending() const noexcept override;
++  [[nodiscard]] bool deferredWriting() const noexcept override;
++  [[nodiscard]] bool restoreDeferred(const metal::AllocationAdmission &admit) override;
++  // SPLASH_DEFER_RESTORE's prefixes.
++  [[nodiscard]] static std::vector<std::string> deferredRestorePrefixes();
++  // SPLASH_RELEASE_KEEP_BYTES, 0 unset.
++  [[nodiscard]] static uint64_t releaseKeptBytes();
+   // The writes restore() starts from then on call `notifier` on their thread
+   // as they end.
+   void setCompletionNotifier(std::function<void()> notifier) override { written_ = std::move(notifier); }
+@@ -118,15 +134,27 @@ private:
+   };
+   // Waits for the write in flight and forgets it; returns how it failed.
+   std::exception_ptr endWrite();
++  [[nodiscard]] bool deferred(const Image &image) const noexcept;
++  // Ends the last write, releasing its image if it failed for memory, and
++  // rethrows its failure.
++  void settleWrite();
++  // Admits and allocates images_[index] and starts writing it on its thread.
++  void takeBack(size_t index, const metal::AllocationAdmission &admit);
+ 
+   metal::MetalBackend *backend_;
+   std::string contentIdentity_;
++  std::vector<std::string> deferredPrefixes_;
++  uint64_t keptBytes_ = 0;
+   std::vector<Image> images_;
++  // Which images hold memory, by index: restore() and restoreDeferred() take
++  // them back, the last of them written by writing_'s thread while that is
++  // set, until the next call or release() ends it.
++  std::vector<bool> held_;
+   bool released_ = false;
+-  // The images restore() has taken back since release(), the last of them
+-  // written by writing_'s thread while that is set, until the next restore()
+-  // or release() ends it.
+-  size_t restored_ = 0;
++  // From the first image a restore takes back until release().
++  bool restoring_ = false;
++  // The image writing_ writes, released again if its write fails for memory.
++  size_t writingIndex_ = 0;
+   std::unique_ptr<Writing> writing_;
+   // The completion notifier, which each write copies as it starts.
+   std::function<void()> written_;
+diff --git a/runtime/model/WeightMemory.hpp b/runtime/model/WeightMemory.hpp
+index d765411..f321965 100644
+--- a/runtime/model/WeightMemory.hpp
++++ b/runtime/model/WeightMemory.hpp
+@@ -36,6 +36,14 @@ public:
+   // A part restore() took back is still being written on its thread, which
+   // may allocate and run commands on the backend meanwhile.
+   [[nodiscard]] virtual bool writing() const noexcept { return false; }
++  // Parts restore() leaves released for later (WeightImages: the components
++  // SPLASH_DEFER_RESTORE names): restore() is done without them, and
++  // restoreDeferred() takes them back, a part per call, as restore() does.
++  // A deferred part's write is on its thread while deferredWriting().
++  [[nodiscard]] virtual bool deferredPending() const noexcept { return false; }
++  [[nodiscard]] virtual bool deferredWriting() const noexcept { return false; }
++  // True once no deferred part is left; throws as restore() does.
++  [[nodiscard]] virtual bool restoreDeferred(const metal::AllocationAdmission &) { return true; }
+   // Wakes the engine's loop as the write of a part on its thread ends, for
+   // the writes restore() starts from then on; a part written before restore()
+   // returns never calls it.
