@@ -10,11 +10,17 @@ step in the ``N1'`` baseline. No work is lost in either placement.
 While the flag is down, a ``THROTTLE`` file holding a number of milliseconds
 makes the trainer sleep that long at every checkpoint: it trains on, at a
 lower rate, beside an answer's decode.
+
+``MultiGate`` lets one proxy hold several yielding processes at once (the
+trainer and an image generator): each writes its pid to ``LIVE`` in its run
+dir, and only live ones are flagged and waited for.
 """
+import os
 import time
 from pathlib import Path
 
 FLAG_NAME = "REQ_FLAG"
+LIVE_NAME = "LIVE"
 THROTTLE_NAME = "THROTTLE"
 POLL_S = 0.002
 
@@ -85,3 +91,87 @@ class YieldGate:
         if on_resume is not None:
             on_resume()
         return seen, resumed
+
+
+def mark_live(run_dir):
+    """Yielding side: announce this process to a ``MultiGate``."""
+    path = Path(run_dir) / LIVE_NAME
+    tmp = Path(str(path) + ".tmp")
+    tmp.write_text(str(os.getpid()))
+    tmp.replace(path)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class MultiGate:
+    """Several ``YieldGate`` run dirs raised, waited for and cleared together.
+
+    ``members`` maps a name to ``(run_dir, ack_timeout)``. A member takes part
+    while its ``LIVE`` file names a running process; a dead one has its flag
+    and ack removed. Offers the three methods ``YieldProxy`` calls.
+    ``on_wait(name, seconds or None)`` reports each member's own ack wait.
+    """
+
+    def __init__(self, members, on_wait=None):
+        self.members = {
+            name: (YieldGate(run_dir), timeout)
+            for name, (run_dir, timeout) in members.items()
+        }
+        self.on_wait = on_wait
+        self._raised = []
+
+    def live(self):
+        """Names of the members whose process is running."""
+        names = []
+        for name, (gate, _) in self.members.items():
+            path = gate.flag_path.parent / LIVE_NAME
+            pid = int(path.read_text()) if path.exists() else None
+            if pid is not None and _alive(pid):
+                names.append(name)
+            else:
+                gate.clear_flag()
+                gate.ack_path.unlink(missing_ok=True)
+        return names
+
+    def raise_flag(self):
+        """Flag every live member."""
+        self._raised = self.live()
+        for name in self._raised:
+            self.members[name][0].raise_flag()
+
+    def clear_flag(self):
+        """Clear every member's flag."""
+        for gate, _ in self.members.values():
+            gate.clear_flag()
+
+    def wait_ack(self, timeout=None):  # pylint: disable=unused-argument
+        """Wait for each flagged member up to its own timeout (the proxy's
+        ``timeout`` is not used); the longest wait, ``None`` if any timed
+        out."""
+        started = time.time()
+        waits = {}
+        pending = set(self._raised)
+        while pending:
+            now = time.time() - started
+            for name in sorted(pending):
+                gate, limit = self.members[name]
+                if gate.ack_path.exists():
+                    waits[name] = now
+                elif now >= limit:
+                    waits[name] = None
+                else:
+                    continue
+                pending.discard(name)
+            time.sleep(POLL_S)
+        if self.on_wait is not None:
+            for name, waited in waits.items():
+                self.on_wait(name, waited)
+        if any(w is None for w in waits.values()):
+            return None
+        return max(waits.values(), default=0.0)

@@ -8,6 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tinytune.sched import Suspend, YieldGate, YieldProxy
+from tinytune.sched import gate as gate_lib
 from tinytune.sched import memory
 
 
@@ -466,3 +467,41 @@ def test_linger_keeps_the_upstream_for_the_next_turn(tmp_path):
     assert kinds.count("hold_taken") == 1 and kinds[-1] == "flag_down", kinds
     assert [p for p, _ in _RecordingUpstream.posts
            ].count("/v1/chat/completions") == 0
+
+
+def test_multi_gate_flags_live_members_and_waits_for_each(tmp_path):
+    """Only members with a running LIVE pid are flagged; each one's ack wait
+    is reported, a missing ack times out on that member's own limit, and a
+    dead member's leftover flag is removed."""
+    dirs = {name: tmp_path / name for name in ("trainer", "gen", "gone")}
+    for path in dirs.values():
+        path.mkdir()
+    gate_lib.mark_live(dirs["trainer"])
+    gate_lib.mark_live(dirs["gen"])
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    (dirs["gone"] / gate_lib.LIVE_NAME).write_text(str(dead.pid))
+    (dirs["gone"] / gate_lib.FLAG_NAME).write_text("stale")
+    waits = {}
+    multi = gate_lib.MultiGate(
+        {
+            "trainer": (dirs["trainer"], 1.0),
+            "gen": (dirs["gen"], 0.2),
+            "gone": (dirs["gone"], 1.0)
+        },
+        on_wait=waits.__setitem__)
+    multi.raise_flag()
+    assert (dirs["trainer"] / gate_lib.FLAG_NAME).exists()
+    assert (dirs["gen"] / gate_lib.FLAG_NAME).exists()
+    assert not (dirs["gone"] / gate_lib.FLAG_NAME).exists()
+
+    def ack_trainer():
+        time.sleep(0.05)
+        (dirs["trainer"] / (gate_lib.FLAG_NAME + ".ack")).write_text("")
+
+    threading.Thread(target=ack_trainer).start()
+    assert multi.wait_ack(5.0) is None
+    assert 0.04 < waits["trainer"] < 0.5 and waits["gen"] is None
+    assert set(waits) == {"trainer", "gen"}
+    multi.clear_flag()
+    assert not any((d / gate_lib.FLAG_NAME).exists() for d in dirs.values())
