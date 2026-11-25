@@ -1,0 +1,1758 @@
+{
+ "args": {
+  "size": "512",
+  "steps": "28",
+  "step": "0",
+  "scheduler": "flow_match_euler_discrete",
+  "prompt": "a dog in the snow",
+  "seed": "0",
+  "ref_rows": "128",
+  "h200": "results/infer/h200_layer_rms_512.json",
+  "out": "/Users/Shared/dev/scratch/inkling/work/K3/sched/layer_rms_fm.json"
+ },
+ "summary": {
+  "out_o": 0.02108936374673138,
+  "out_int8_only": 0.021057267236008075,
+  "first_layer_outside_0.5_2x_of_h200": null,
+  "changed_modules": 160,
+  "changed_outside_blocks": []
+ },
+ "tail": {
+  "norm_out_in": {
+   "cumulative": 0.036415101270083614,
+   "rms_ref": 149.21302091343543
+  },
+  "norm_out_out": {
+   "cumulative": 0.041609388023601084,
+   "rms_ref": 0.35558045888577877
+  },
+  "proj_out": {
+   "cumulative": 0.02108936374673138,
+   "rms_ref": 1.0503456347947384
+  }
+ },
+ "changed_modules": {
+  "single_transformer_blocks.0": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.0.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.0.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.0.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.1": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.1.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.1.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.1.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.10": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.10.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.10.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.10.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.11": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.11.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.11.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.11.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.12": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.12.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.12.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.12.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.13": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.13.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.13.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.13.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.14": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.14.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.14.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.14.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.15": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.15.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.15.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.15.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.16": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.16.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.16.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.16.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.17": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.17.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.17.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.17.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.18": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.18.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.18.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.18.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.19": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.19.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.19.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.19.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.2": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.2.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.2.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.2.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.3": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.3.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.3.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.3.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.4": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.4.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.4.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.4.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.5": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.5.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.5.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.5.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.6": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.6.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.6.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.6.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.7": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.7.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.7.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.7.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.8": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.8.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.8.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.8.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.9": [
+   "Flux2SingleTransformerBlock",
+   "FusedNormModSingleBlock"
+  ],
+  "single_transformer_blocks.9.attn": [
+   "Flux2ParallelSelfAttention",
+   "FusedUnpackParallelSelfAttention"
+  ],
+  "single_transformer_blocks.9.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "single_transformer_blocks.9.attn.to_qkv_mlp_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0": [
+   "Flux2TransformerBlock",
+   "FusedNormModDoubleBlock"
+  ],
+  "transformer_blocks.0.attn": [
+   "Flux2Attention",
+   "FusedAttention"
+  ],
+  "transformer_blocks.0.attn.add_k_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.attn.add_q_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.attn.add_v_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.attn.to_add_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.attn.to_k": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.attn.to_q": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.attn.to_v": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.ff.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.0.ff.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.ff.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.ff_context.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.0.ff_context.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.0.ff_context.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1": [
+   "Flux2TransformerBlock",
+   "FusedNormModDoubleBlock"
+  ],
+  "transformer_blocks.1.attn": [
+   "Flux2Attention",
+   "FusedAttention"
+  ],
+  "transformer_blocks.1.attn.add_k_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.attn.add_q_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.attn.add_v_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.attn.to_add_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.attn.to_k": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.attn.to_q": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.attn.to_v": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.ff.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.1.ff.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.ff.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.ff_context.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.1.ff_context.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.1.ff_context.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2": [
+   "Flux2TransformerBlock",
+   "FusedNormModDoubleBlock"
+  ],
+  "transformer_blocks.2.attn": [
+   "Flux2Attention",
+   "FusedAttention"
+  ],
+  "transformer_blocks.2.attn.add_k_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.attn.add_q_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.attn.add_v_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.attn.to_add_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.attn.to_k": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.attn.to_q": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.attn.to_v": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.ff.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.2.ff.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.ff.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.ff_context.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.2.ff_context.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.2.ff_context.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3": [
+   "Flux2TransformerBlock",
+   "FusedNormModDoubleBlock"
+  ],
+  "transformer_blocks.3.attn": [
+   "Flux2Attention",
+   "FusedAttention"
+  ],
+  "transformer_blocks.3.attn.add_k_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.attn.add_q_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.attn.add_v_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.attn.to_add_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.attn.to_k": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.attn.to_q": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.attn.to_v": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.ff.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.3.ff.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.ff.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.ff_context.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.3.ff_context.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.3.ff_context.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4": [
+   "Flux2TransformerBlock",
+   "FusedNormModDoubleBlock"
+  ],
+  "transformer_blocks.4.attn": [
+   "Flux2Attention",
+   "FusedAttention"
+  ],
+  "transformer_blocks.4.attn.add_k_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.attn.add_q_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.attn.add_v_proj": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.attn.to_add_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.attn.to_k": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.attn.to_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.attn.to_q": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.attn.to_v": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.ff.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.4.ff.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.ff.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.ff_context.act": [
+   "Flux2SwiGLU",
+   "FusedSwiGLU"
+  ],
+  "transformer_blocks.4.ff_context.linear_in": [
+   "Linear",
+   "Int8BaseLinear"
+  ],
+  "transformer_blocks.4.ff_context.linear_out": [
+   "Linear",
+   "Int8BaseLinear"
+  ]
+ },
+ "layers": {
+  "transformer_blocks.0.attn.to_q": {
+   "isolated_infer": 0.01002907317529284,
+   "isolated_train": 0.01002907317529284,
+   "kernel_vs_ref": 0.0016451972640769954,
+   "ref_vs_bf16_rows": 0.009919173939165237,
+   "cumulative": 0.010026620201004113,
+   "h200_isolated": 0.010025260038673878,
+   "h200_cumulative": 0.010025260038673878,
+   "infer_over_h200": 1.0003803528890276
+  },
+  "transformer_blocks.0.attn.to_k": {
+   "isolated_infer": 0.011147650645596802,
+   "isolated_train": 0.011147650645596802,
+   "kernel_vs_ref": 0.0016603231222362142,
+   "ref_vs_bf16_rows": 0.011078560343215332,
+   "cumulative": 0.011120392840792723,
+   "h200_isolated": 0.011151750572025776,
+   "h200_cumulative": 0.011151750572025776,
+   "infer_over_h200": 0.9996323513153837
+  },
+  "transformer_blocks.0.attn.to_v": {
+   "isolated_infer": 0.01203476405114864,
+   "isolated_train": 0.01203476405114864,
+   "kernel_vs_ref": 0.0016562525921078458,
+   "ref_vs_bf16_rows": 0.01206712644947311,
+   "cumulative": 0.012100794012805794,
+   "h200_isolated": 0.012014386244118214,
+   "h200_cumulative": 0.012014386244118214,
+   "infer_over_h200": 1.0016961171895404
+  },
+  "transformer_blocks.0.attn.to_out.0": {
+   "isolated_infer": 0.03455359581836253,
+   "isolated_train": 0.03455359581836253,
+   "kernel_vs_ref": 0.0016460400546049983,
+   "ref_vs_bf16_rows": 0.03451857528754143,
+   "cumulative": 0.038412863896515256,
+   "h200_isolated": 0.03463758900761604,
+   "h200_cumulative": 0.038574352860450745,
+   "infer_over_h200": 0.9975750855743728
+  },
+  "transformer_blocks.0.attn.add_q_proj": {
+   "isolated_infer": 0.00494444825885439,
+   "isolated_train": 0.00494444825885439,
+   "kernel_vs_ref": 0.001645652705157392,
+   "ref_vs_bf16_rows": 0.00470854339496257,
+   "cumulative": 0.005036100819783713,
+   "h200_isolated": 0.004939837381243706,
+   "h200_cumulative": 0.004939837381243706,
+   "infer_over_h200": 1.0009334067611602
+  },
+  "transformer_blocks.0.attn.add_k_proj": {
+   "isolated_infer": 0.005200680316342771,
+   "isolated_train": 0.005200680316342771,
+   "kernel_vs_ref": 0.001677546692193172,
+   "ref_vs_bf16_rows": 0.0050061695203235555,
+   "cumulative": 0.005300005838692256,
+   "h200_isolated": 0.0051957545801997185,
+   "h200_cumulative": 0.0051957545801997185,
+   "infer_over_h200": 1.0009480309485408
+  },
+  "transformer_blocks.0.attn.add_v_proj": {
+   "isolated_infer": 0.007407387764031313,
+   "isolated_train": 0.007407387764031313,
+   "kernel_vs_ref": 0.0016685056040435641,
+   "ref_vs_bf16_rows": 0.007225558702769279,
+   "cumulative": 0.0075389977719895335,
+   "h200_isolated": 0.007396677043288946,
+   "h200_cumulative": 0.007396677043288946,
+   "infer_over_h200": 1.001448044936893
+  },
+  "transformer_blocks.0.attn.to_add_out": {
+   "isolated_infer": 0.023076127195654935,
+   "isolated_train": 0.023076127195654935,
+   "kernel_vs_ref": 0.0016684609983987578,
+   "ref_vs_bf16_rows": 0.02307772013169224,
+   "cumulative": 0.02487027735574153,
+   "h200_isolated": 0.022925203666090965,
+   "h200_cumulative": 0.024713998660445213,
+   "infer_over_h200": 1.0065833015820576
+  },
+  "transformer_blocks.0.ff.linear_in": {
+   "isolated_infer": 0.022531445625816285,
+   "isolated_train": 0.022531445625816285,
+   "kernel_vs_ref": 0.0016610510474460115,
+   "ref_vs_bf16_rows": 0.022044291252578934,
+   "cumulative": 0.04023596165997169,
+   "h200_isolated": 0.022172320634126663,
+   "h200_cumulative": 0.03999786078929901,
+   "infer_over_h200": 1.0161969961383688
+  },
+  "transformer_blocks.0.ff.linear_out": {
+   "isolated_infer": 0.025735525724772473,
+   "isolated_train": 0.025735525724772473,
+   "kernel_vs_ref": 0.0016652428351580622,
+   "ref_vs_bf16_rows": 0.02368684156884433,
+   "cumulative": 0.05512015193000237,
+   "h200_isolated": 0.025609850883483887,
+   "h200_cumulative": 0.05471194162964821,
+   "infer_over_h200": 1.0049072851638365
+  },
+  "transformer_blocks.0.ff_context.linear_in": {
+   "isolated_infer": 0.01644266453020856,
+   "isolated_train": 0.01644266453020856,
+   "kernel_vs_ref": 0.0016581897849238163,
+   "ref_vs_bf16_rows": 0.016140563577440883,
+   "cumulative": 0.025305940943783342,
+   "h200_isolated": 0.016539093106985092,
+   "h200_cumulative": 0.025122463703155518,
+   "infer_over_h200": 0.9941696575409079
+  },
+  "transformer_blocks.0.ff_context.linear_out": {
+   "isolated_infer": 0.04225317401646915,
+   "isolated_train": 0.04225317401646915,
+   "kernel_vs_ref": 0.0016815000902184662,
+   "ref_vs_bf16_rows": 0.034978982259954675,
+   "cumulative": 0.049848417414806105,
+   "h200_isolated": 0.04212064668536186,
+   "h200_cumulative": 0.04895039647817612,
+   "infer_over_h200": 1.0031463745582365
+  },
+  "transformer_blocks.1.attn.to_q": {
+   "isolated_infer": 0.01794702064110196,
+   "isolated_train": 0.01794702064110196,
+   "kernel_vs_ref": 0.0017081076811612203,
+   "ref_vs_bf16_rows": 0.01795977768645418,
+   "cumulative": 0.03308404235558883,
+   "h200_isolated": 0.018108045682311058,
+   "h200_cumulative": 0.03385130688548088,
+   "infer_over_h200": 0.9911075416953252
+  },
+  "transformer_blocks.1.attn.to_k": {
+   "isolated_infer": 0.0195863702740499,
+   "isolated_train": 0.0195863702740499,
+   "kernel_vs_ref": 0.0016525972684102825,
+   "ref_vs_bf16_rows": 0.019795584656174155,
+   "cumulative": 0.038842075235050955,
+   "h200_isolated": 0.019633974879980087,
+   "h200_cumulative": 0.03965124860405922,
+   "infer_over_h200": 0.9975753964125355
+  },
+  "transformer_blocks.1.attn.to_v": {
+   "isolated_infer": 0.0296732518837237,
+   "isolated_train": 0.0296732518837237,
+   "kernel_vs_ref": 0.0016561540228906626,
+   "ref_vs_bf16_rows": 0.030246087773291824,
+   "cumulative": 0.05920361580271321,
+   "h200_isolated": 0.029927458614110947,
+   "h200_cumulative": 0.060606177896261215,
+   "infer_over_h200": 0.9915059032019716
+  },
+  "transformer_blocks.1.attn.to_out.0": {
+   "isolated_infer": 0.011096861834224344,
+   "isolated_train": 0.011096861834224344,
+   "kernel_vs_ref": 0.0016566774294955893,
+   "ref_vs_bf16_rows": 0.011048492023664811,
+   "cumulative": 0.03743702468908928,
+   "h200_isolated": 0.011067446321249008,
+   "h200_cumulative": 0.037266168743371964,
+   "infer_over_h200": 1.0026578410341018
+  },
+  "transformer_blocks.1.attn.add_q_proj": {
+   "isolated_infer": 0.019388902192010185,
+   "isolated_train": 0.019388902192010185,
+   "kernel_vs_ref": 0.0016534597155668167,
+   "ref_vs_bf16_rows": 0.019140135876852395,
+   "cumulative": 0.02811075031350379,
+   "h200_isolated": 0.019648240879178047,
+   "h200_cumulative": 0.02804032526910305,
+   "infer_over_h200": 0.9868009208171561
+  },
+  "transformer_blocks.1.attn.add_k_proj": {
+   "isolated_infer": 0.015802440595525068,
+   "isolated_train": 0.015802440595525068,
+   "kernel_vs_ref": 0.0016638070199912838,
+   "ref_vs_bf16_rows": 0.01608820190530537,
+   "cumulative": 0.021935496423261047,
+   "h200_isolated": 0.015932265669107437,
+   "h200_cumulative": 0.02187260426580906,
+   "infer_over_h200": 0.991851436808884
+  },
+  "transformer_blocks.1.attn.add_v_proj": {
+   "isolated_infer": 0.02976201089442711,
+   "isolated_train": 0.02976201089442711,
+   "kernel_vs_ref": 0.001662861954703188,
+   "ref_vs_bf16_rows": 0.03047812985584809,
+   "cumulative": 0.04009074506614553,
+   "h200_isolated": 0.03005666844546795,
+   "h200_cumulative": 0.03998251259326935,
+   "infer_over_h200": 0.9901965997470599
+  },
+  "transformer_blocks.1.attn.to_add_out": {
+   "isolated_infer": 0.014455880671844843,
+   "isolated_train": 0.014455880671844843,
+   "kernel_vs_ref": 0.0016599613507725349,
+   "ref_vs_bf16_rows": 0.01409448585015922,
+   "cumulative": 0.033930559726912224,
+   "h200_isolated": 0.014680198393762112,
+   "h200_cumulative": 0.03483564406633377,
+   "infer_over_h200": 0.9847197077382425
+  },
+  "transformer_blocks.1.ff.linear_in": {
+   "isolated_infer": 0.026699272118716005,
+   "isolated_train": 0.026699272118716005,
+   "kernel_vs_ref": 0.0016589911400563045,
+   "ref_vs_bf16_rows": 0.026077399589345733,
+   "cumulative": 0.04999196867068943,
+   "h200_isolated": 0.026701251044869423,
+   "h200_cumulative": 0.0500761941075325,
+   "infer_over_h200": 0.9999258863882411
+  },
+  "transformer_blocks.1.ff.linear_out": {
+   "isolated_infer": 0.03341689907574814,
+   "isolated_train": 0.03341689907574814,
+   "kernel_vs_ref": 0.0016514489777836995,
+   "ref_vs_bf16_rows": 0.03776372539469447,
+   "cumulative": 0.07359362368219374,
+   "h200_isolated": 0.033685993403196335,
+   "h200_cumulative": 0.07371771335601807,
+   "infer_over_h200": 0.9920116849686652
+  },
+  "transformer_blocks.1.ff_context.linear_in": {
+   "isolated_infer": 0.016763101572427035,
+   "isolated_train": 0.016763101572427035,
+   "kernel_vs_ref": 0.0016569324748190721,
+   "ref_vs_bf16_rows": 0.01670109082270077,
+   "cumulative": 0.03509346150081655,
+   "h200_isolated": 0.016967562958598137,
+   "h200_cumulative": 0.0353492870926857,
+   "infer_over_h200": 0.9879498672455203
+  },
+  "transformer_blocks.1.ff_context.linear_out": {
+   "isolated_infer": 0.05825205759480082,
+   "isolated_train": 0.05825205759480082,
+   "kernel_vs_ref": 0.0016658955294697251,
+   "ref_vs_bf16_rows": 0.05683502372550068,
+   "cumulative": 0.06896827188948874,
+   "h200_isolated": 0.05785101652145386,
+   "h200_cumulative": 0.06921815127134323,
+   "infer_over_h200": 1.00693230815051
+  },
+  "transformer_blocks.2.attn.to_q": {
+   "isolated_infer": 0.018130653423937253,
+   "isolated_train": 0.018130653423937253,
+   "kernel_vs_ref": 0.0016642920805459529,
+   "ref_vs_bf16_rows": 0.018228808879731707,
+   "cumulative": 0.02886959430108509,
+   "h200_isolated": 0.01832355372607708,
+   "h200_cumulative": 0.029160289093852043,
+   "infer_over_h200": 0.989472549647108
+  },
+  "transformer_blocks.2.attn.to_k": {
+   "isolated_infer": 0.015035182672545314,
+   "isolated_train": 0.015035182672545314,
+   "kernel_vs_ref": 0.001687712844170232,
+   "ref_vs_bf16_rows": 0.01513111596765811,
+   "cumulative": 0.02426014470338987,
+   "h200_isolated": 0.015243681147694588,
+   "h200_cumulative": 0.024586491286754608,
+   "infer_over_h200": 0.9863223014750078
+  },
+  "transformer_blocks.2.attn.to_v": {
+   "isolated_infer": 0.03428945258779624,
+   "isolated_train": 0.03428945258779624,
+   "kernel_vs_ref": 0.0016599667020828193,
+   "ref_vs_bf16_rows": 0.03472117002933814,
+   "cumulative": 0.057282130476766835,
+   "h200_isolated": 0.034359339624643326,
+   "h200_cumulative": 0.05712154507637024,
+   "infer_over_h200": 0.9979659959239449
+  },
+  "transformer_blocks.2.attn.to_out.0": {
+   "isolated_infer": 0.015333044657033798,
+   "isolated_train": 0.015333044657033798,
+   "kernel_vs_ref": 0.0016594145082715443,
+   "ref_vs_bf16_rows": 0.015482033906396716,
+   "cumulative": 0.04960641554126865,
+   "h200_isolated": 0.0150517662987113,
+   "h200_cumulative": 0.050796303898096085,
+   "infer_over_h200": 1.018687398723868
+  },
+  "transformer_blocks.2.attn.add_q_proj": {
+   "isolated_infer": 0.01864022846056759,
+   "isolated_train": 0.01864022846056759,
+   "kernel_vs_ref": 0.0016617889826866519,
+   "ref_vs_bf16_rows": 0.019022238416467885,
+   "cumulative": 0.035922537644722544,
+   "h200_isolated": 0.018836067989468575,
+   "h200_cumulative": 0.03609073534607887,
+   "infer_over_h200": 0.9896029506258694
+  },
+  "transformer_blocks.2.attn.add_k_proj": {
+   "isolated_infer": 0.016742413962691976,
+   "isolated_train": 0.016742413962691976,
+   "kernel_vs_ref": 0.0016642900209616661,
+   "ref_vs_bf16_rows": 0.01773035317640497,
+   "cumulative": 0.031166062829956164,
+   "h200_isolated": 0.01697690784931183,
+   "h200_cumulative": 0.0309960525482893,
+   "infer_over_h200": 0.9861874795633435
+  },
+  "transformer_blocks.2.attn.add_v_proj": {
+   "isolated_infer": 0.02608123244829973,
+   "isolated_train": 0.02608123244829973,
+   "kernel_vs_ref": 0.001668123003984409,
+   "ref_vs_bf16_rows": 0.028822067116512095,
+   "cumulative": 0.04742097705075794,
+   "h200_isolated": 0.026493491604924202,
+   "h200_cumulative": 0.04716300964355469,
+   "infer_over_h200": 0.9844392289709429
+  },
+  "transformer_blocks.2.attn.to_add_out": {
+   "isolated_infer": 0.013406973022576858,
+   "isolated_train": 0.013406973022576858,
+   "kernel_vs_ref": 0.0016564414382470736,
+   "ref_vs_bf16_rows": 0.013656680676834317,
+   "cumulative": 0.04270918533984948,
+   "h200_isolated": 0.0132899833843112,
+   "h200_cumulative": 0.042844485491514206,
+   "infer_over_h200": 1.0088028430798315
+  },
+  "transformer_blocks.2.ff.linear_in": {
+   "isolated_infer": 0.026792632284573417,
+   "isolated_train": 0.026792632284573417,
+   "kernel_vs_ref": 0.001657132308345312,
+   "ref_vs_bf16_rows": 0.02638438519530983,
+   "cumulative": 0.052409134394120725,
+   "h200_isolated": 0.026905212551355362,
+   "h200_cumulative": 0.05328238755464554,
+   "infer_over_h200": 0.9958156707899238
+  },
+  "transformer_blocks.2.ff.linear_out": {
+   "isolated_infer": 0.03954800573018496,
+   "isolated_train": 0.03954800573018496,
+   "kernel_vs_ref": 0.0016572131125682365,
+   "ref_vs_bf16_rows": 0.03346040187243125,
+   "cumulative": 0.08203239022350958,
+   "h200_isolated": 0.03999676555395126,
+   "h200_cumulative": 0.08318451792001724,
+   "infer_over_h200": 0.9887800971515814
+  },
+  "transformer_blocks.2.ff_context.linear_in": {
+   "isolated_infer": 0.011987096118110665,
+   "isolated_train": 0.011987096118110665,
+   "kernel_vs_ref": 0.0016579887492609317,
+   "ref_vs_bf16_rows": 0.012181875426053831,
+   "cumulative": 0.03965102593173929,
+   "h200_isolated": 0.012066255323588848,
+   "h200_cumulative": 0.039635784924030304,
+   "infer_over_h200": 0.9934396212117746
+  },
+  "transformer_blocks.2.ff_context.linear_out": {
+   "isolated_infer": 0.06405830988112676,
+   "isolated_train": 0.06405830988112676,
+   "kernel_vs_ref": 0.0016588099624211513,
+   "ref_vs_bf16_rows": 0.0629043720340427,
+   "cumulative": 0.08337699038434618,
+   "h200_isolated": 0.06465933471918106,
+   "h200_cumulative": 0.08252500742673874,
+   "infer_over_h200": 0.9907047475717995
+  },
+  "transformer_blocks.3.attn.to_q": {
+   "isolated_infer": 0.019219241592232348,
+   "isolated_train": 0.019219241592232348,
+   "kernel_vs_ref": 0.0016586589317751745,
+   "ref_vs_bf16_rows": 0.019335950771546723,
+   "cumulative": 0.03574322701890451,
+   "h200_isolated": 0.019280215725302696,
+   "h200_cumulative": 0.0364261269569397,
+   "infer_over_h200": 0.996837476616492
+  },
+  "transformer_blocks.3.attn.to_k": {
+   "isolated_infer": 0.015593500848498951,
+   "isolated_train": 0.015593500848498951,
+   "kernel_vs_ref": 0.0016601955706773699,
+   "ref_vs_bf16_rows": 0.01564101498001953,
+   "cumulative": 0.027603034973491924,
+   "h200_isolated": 0.015638137236237526,
+   "h200_cumulative": 0.02795974165201187,
+   "infer_over_h200": 0.9971456710563237
+  },
+  "transformer_blocks.3.attn.to_v": {
+   "isolated_infer": 0.028590243046833805,
+   "isolated_train": 0.028590243046833805,
+   "kernel_vs_ref": 0.0016573024500806481,
+   "ref_vs_bf16_rows": 0.02902912145074426,
+   "cumulative": 0.054449327859154094,
+   "h200_isolated": 0.028572561219334602,
+   "h200_cumulative": 0.0551622249186039,
+   "infer_over_h200": 1.0006188394300206
+  },
+  "transformer_blocks.3.attn.to_out.0": {
+   "isolated_infer": 0.015333088839227368,
+   "isolated_train": 0.015333088839227368,
+   "kernel_vs_ref": 0.0016553977563732204,
+   "ref_vs_bf16_rows": 0.015269346469468311,
+   "cumulative": 0.04998195277871156,
+   "h200_isolated": 0.015467208810150623,
+   "h200_cumulative": 0.05091942846775055,
+   "infer_over_h200": 0.991328754103634
+  },
+  "transformer_blocks.3.attn.add_q_proj": {
+   "isolated_infer": 0.01553653283073933,
+   "isolated_train": 0.01553653283073933,
+   "kernel_vs_ref": 0.0016617425143201766,
+   "ref_vs_bf16_rows": 0.015725350217610984,
+   "cumulative": 0.04395678338698193,
+   "h200_isolated": 0.01548207551240921,
+   "h200_cumulative": 0.04378698766231537,
+   "infer_over_h200": 1.0035174430125
+  },
+  "transformer_blocks.3.attn.add_k_proj": {
+   "isolated_infer": 0.014098906999575337,
+   "isolated_train": 0.014098906999575337,
+   "kernel_vs_ref": 0.0016589463584169963,
+   "ref_vs_bf16_rows": 0.014535252796836378,
+   "cumulative": 0.03829577469814968,
+   "h200_isolated": 0.014108415693044662,
+   "h200_cumulative": 0.03896516561508179,
+   "infer_over_h200": 0.999326026842687
+  },
+  "transformer_blocks.3.attn.add_v_proj": {
+   "isolated_infer": 0.021382658379076658,
+   "isolated_train": 0.021382658379076658,
+   "kernel_vs_ref": 0.0016548699613525041,
+   "ref_vs_bf16_rows": 0.02303395501387111,
+   "cumulative": 0.05888702199192295,
+   "h200_isolated": 0.021275071427226067,
+   "h200_cumulative": 0.05869781970977783,
+   "infer_over_h200": 1.0050569490315746
+  },
+  "transformer_blocks.3.attn.to_add_out": {
+   "isolated_infer": 0.013979896876324303,
+   "isolated_train": 0.013979896876324303,
+   "kernel_vs_ref": 0.0016594583551086885,
+   "ref_vs_bf16_rows": 0.014154749705051805,
+   "cumulative": 0.05457356632758248,
+   "h200_isolated": 0.013986140489578247,
+   "h200_cumulative": 0.05608099326491356,
+   "infer_over_h200": 0.9995535856901626
+  },
+  "transformer_blocks.3.ff.linear_in": {
+   "isolated_infer": 0.02453737069210836,
+   "isolated_train": 0.02453737069210836,
+   "kernel_vs_ref": 0.0016582036594225448,
+   "ref_vs_bf16_rows": 0.024368739132342523,
+   "cumulative": 0.051344664857491305,
+   "h200_isolated": 0.02489626035094261,
+   "h200_cumulative": 0.05223521217703819,
+   "infer_over_h200": 0.9855845956872529
+  },
+  "transformer_blocks.3.ff.linear_out": {
+   "isolated_infer": 0.042224569246686765,
+   "isolated_train": 0.042224569246686765,
+   "kernel_vs_ref": 0.0016590058305622922,
+   "ref_vs_bf16_rows": 0.03951739536409353,
+   "cumulative": 0.07878002685325942,
+   "h200_isolated": 0.04292569309473038,
+   "h200_cumulative": 0.0801655501127243,
+   "infer_over_h200": 0.9836665689591467
+  },
+  "transformer_blocks.3.ff_context.linear_in": {
+   "isolated_infer": 0.011350887303379053,
+   "isolated_train": 0.011350887303379053,
+   "kernel_vs_ref": 0.001659815047273439,
+   "ref_vs_bf16_rows": 0.01136829920760772,
+   "cumulative": 0.05296361674899713,
+   "h200_isolated": 0.011284267529845238,
+   "h200_cumulative": 0.05304937809705734,
+   "infer_over_h200": 1.0059037747339485
+  },
+  "transformer_blocks.3.ff_context.linear_out": {
+   "isolated_infer": 0.03579415983112353,
+   "isolated_train": 0.03579415983112353,
+   "kernel_vs_ref": 0.0016650642621837083,
+   "ref_vs_bf16_rows": 0.06204203091925854,
+   "cumulative": 0.071091941631146,
+   "h200_isolated": 0.03507047891616821,
+   "h200_cumulative": 0.05716674402356148,
+   "infer_over_h200": 1.020635045123997
+  },
+  "transformer_blocks.4.attn.to_q": {
+   "isolated_infer": 0.016739226413297115,
+   "isolated_train": 0.016739226413297115,
+   "kernel_vs_ref": 0.0016579171160166597,
+   "ref_vs_bf16_rows": 0.01662870677618213,
+   "cumulative": 0.034103980057357784,
+   "h200_isolated": 0.01690136454999447,
+   "h200_cumulative": 0.03457670286297798,
+   "infer_over_h200": 0.990406801994138
+  },
+  "transformer_blocks.4.attn.to_k": {
+   "isolated_infer": 0.01521300315780158,
+   "isolated_train": 0.01521300315780158,
+   "kernel_vs_ref": 0.0016641446925098496,
+   "ref_vs_bf16_rows": 0.015078264563214363,
+   "cumulative": 0.02960911517008793,
+   "h200_isolated": 0.015289117582142353,
+   "h200_cumulative": 0.029909567907452583,
+   "infer_over_h200": 0.995021660083923
+  },
+  "transformer_blocks.4.attn.to_v": {
+   "isolated_infer": 0.023967458850111426,
+   "isolated_train": 0.023967458850111426,
+   "kernel_vs_ref": 0.0016613660025756765,
+   "ref_vs_bf16_rows": 0.024175328040200873,
+   "cumulative": 0.05141138182993882,
+   "h200_isolated": 0.024045690894126892,
+   "h200_cumulative": 0.051968201994895935,
+   "infer_over_h200": 0.9967465254227911
+  },
+  "transformer_blocks.4.attn.to_out.0": {
+   "isolated_infer": 0.013999751493874252,
+   "isolated_train": 0.013999751493874252,
+   "kernel_vs_ref": 0.0016793251608288949,
+   "ref_vs_bf16_rows": 0.013884633574580002,
+   "cumulative": 0.04446274585696443,
+   "h200_isolated": 0.01405314914882183,
+   "h200_cumulative": 0.046955209225416183,
+   "infer_over_h200": 0.9962003068221862
+  },
+  "transformer_blocks.4.attn.add_q_proj": {
+   "isolated_infer": 0.014291918286158426,
+   "isolated_train": 0.014291918286158426,
+   "kernel_vs_ref": 0.0016593611668009856,
+   "ref_vs_bf16_rows": 0.013807461150084539,
+   "cumulative": 0.05373472152579422,
+   "h200_isolated": 0.014348064549267292,
+   "h200_cumulative": 0.05378132313489914,
+   "infer_over_h200": 0.9960868406386049
+  },
+  "transformer_blocks.4.attn.add_k_proj": {
+   "isolated_infer": 0.012474715477546564,
+   "isolated_train": 0.012474715477546564,
+   "kernel_vs_ref": 0.0016643132943832619,
+   "ref_vs_bf16_rows": 0.012511388047021588,
+   "cumulative": 0.045408419033882,
+   "h200_isolated": 0.012551858089864254,
+   "h200_cumulative": 0.044751860201358795,
+   "infer_over_h200": 0.9938540882341569
+  },
+  "transformer_blocks.4.attn.add_v_proj": {
+   "isolated_infer": 0.016746593290098255,
+   "isolated_train": 0.016746593290098255,
+   "kernel_vs_ref": 0.001660586220966366,
+   "ref_vs_bf16_rows": 0.017854530792663866,
+   "cumulative": 0.06255040355109882,
+   "h200_isolated": 0.016832683235406876,
+   "h200_cumulative": 0.06225770339369774,
+   "infer_over_h200": 0.9948855483047686
+  },
+  "transformer_blocks.4.attn.to_add_out": {
+   "isolated_infer": 0.011699078861937495,
+   "isolated_train": 0.011699078861937495,
+   "kernel_vs_ref": 0.0016536383707067364,
+   "ref_vs_bf16_rows": 0.011683440871333033,
+   "cumulative": 0.05597873968247115,
+   "h200_isolated": 0.011755134910345078,
+   "h200_cumulative": 0.057203780859708786,
+   "infer_over_h200": 0.9952313564382617
+  },
+  "transformer_blocks.4.ff.linear_in": {
+   "isolated_infer": 0.018815359193588854,
+   "isolated_train": 0.018815359193588854,
+   "kernel_vs_ref": 0.0016620012307228954,
+   "ref_vs_bf16_rows": 0.01851464191760234,
+   "cumulative": 0.046998122814817814,
+   "h200_isolated": 0.018831400200724602,
+   "h200_cumulative": 0.04911099374294281,
+   "infer_over_h200": 0.9991481776732072
+  },
+  "transformer_blocks.4.ff.linear_out": {
+   "isolated_infer": 0.02447912914046009,
+   "isolated_train": 0.02447912914046009,
+   "kernel_vs_ref": 0.0016577683959234349,
+   "ref_vs_bf16_rows": 0.022809318732576134,
+   "cumulative": 0.04225853669735872,
+   "h200_isolated": 0.023689620196819305,
+   "h200_cumulative": 0.04315260797739029,
+   "infer_over_h200": 1.0333272098531485
+  },
+  "transformer_blocks.4.ff_context.linear_in": {
+   "isolated_infer": 0.015160580008888942,
+   "isolated_train": 0.015160580008888942,
+   "kernel_vs_ref": 0.0016580044698275365,
+   "ref_vs_bf16_rows": 0.014243930364701052,
+   "cumulative": 0.06810670122280633,
+   "h200_isolated": 0.015228232368826866,
+   "h200_cumulative": 0.06539491564035416,
+   "infer_over_h200": 0.9955574384275608
+  },
+  "transformer_blocks.4.ff_context.linear_out": {
+   "isolated_infer": 0.02966048783241917,
+   "isolated_train": 0.02966048783241917,
+   "kernel_vs_ref": 0.0016112914314846847,
+   "ref_vs_bf16_rows": 0.02581896135039668,
+   "cumulative": 0.04674822468377068,
+   "h200_isolated": 0.029659567400813103,
+   "h200_cumulative": 0.0457603894174099,
+   "infer_over_h200": 1.0000310332107556
+  },
+  "single_transformer_blocks.0.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.022104129762773143,
+   "isolated_train": 0.022104129762773143,
+   "kernel_vs_ref": 0.0016621183438080439,
+   "ref_vs_bf16_rows": 0.020774045664959644,
+   "cumulative": 0.04892461738361326,
+   "cumulative_txt": 0.05885794012619583,
+   "cumulative_img": 0.03882810753641805,
+   "h200_isolated": 0.022185305133461952,
+   "h200_cumulative": 0.04803962633013725,
+   "infer_over_h200": 0.9963410297852351
+  },
+  "single_transformer_blocks.0.attn.to_out": {
+   "isolated_infer": 0.016526403761032413,
+   "isolated_train": 0.016526403761032413,
+   "kernel_vs_ref": 0.0016437028333503446,
+   "ref_vs_bf16_rows": 0.016312674652075213,
+   "cumulative": 0.03827129780188252,
+   "cumulative_txt": 0.06215422614951106,
+   "cumulative_img": 0.02106164174658995,
+   "h200_isolated": 0.016666585579514503,
+   "h200_cumulative": 0.03777004033327103,
+   "infer_over_h200": 0.9915890499698755
+  },
+  "single_transformer_blocks.1.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.02044787479374092,
+   "isolated_train": 0.02044787479374092,
+   "kernel_vs_ref": 0.001652572974602167,
+   "ref_vs_bf16_rows": 0.018422243871767215,
+   "cumulative": 0.057711073327326744,
+   "cumulative_txt": 0.06604166886486897,
+   "cumulative_img": 0.050371137523220075,
+   "h200_isolated": 0.020407671108841896,
+   "h200_cumulative": 0.05793701484799385,
+   "infer_over_h200": 1.0019700280685926
+  },
+  "single_transformer_blocks.1.attn.to_out": {
+   "isolated_infer": 0.03293512386235517,
+   "isolated_train": 0.03293512386235517,
+   "kernel_vs_ref": 0.0016572043870966672,
+   "ref_vs_bf16_rows": 0.03506890013527404,
+   "cumulative": 0.09232347382505142,
+   "cumulative_txt": 0.11570282302691777,
+   "cumulative_img": 0.0692547067518357,
+   "h200_isolated": 0.03318516165018082,
+   "h200_cumulative": 0.09215506911277771,
+   "infer_over_h200": 0.992465373817931
+  },
+  "single_transformer_blocks.2.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.017524885790223276,
+   "isolated_train": 0.017524885790223276,
+   "kernel_vs_ref": 0.0016633846453772627,
+   "ref_vs_bf16_rows": 0.015808403111991828,
+   "cumulative": 0.056282017190089434,
+   "cumulative_txt": 0.06831273878072346,
+   "cumulative_img": 0.04663954223500663,
+   "h200_isolated": 0.017436852678656578,
+   "h200_cumulative": 0.05657751113176346,
+   "infer_over_h200": 1.0050486812723063
+  },
+  "single_transformer_blocks.2.attn.to_out": {
+   "isolated_infer": 0.02983038882384773,
+   "isolated_train": 0.02983038882384773,
+   "kernel_vs_ref": 0.0016585963563066184,
+   "ref_vs_bf16_rows": 0.030514617144343493,
+   "cumulative": 0.09511131758178254,
+   "cumulative_txt": 0.12106190018930951,
+   "cumulative_img": 0.07094740471748316,
+   "h200_isolated": 0.030163919553160667,
+   "h200_cumulative": 0.09509307891130447,
+   "infer_over_h200": 0.9889427258044126
+  },
+  "single_transformer_blocks.3.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.015036056854221953,
+   "isolated_train": 0.015036056854221953,
+   "kernel_vs_ref": 0.001669201474677921,
+   "ref_vs_bf16_rows": 0.013569000992165023,
+   "cumulative": 0.05394406654483053,
+   "cumulative_txt": 0.0705407671097805,
+   "cumulative_img": 0.04003475096984041,
+   "h200_isolated": 0.01501806266605854,
+   "h200_cumulative": 0.05441178381443024,
+   "infer_over_h200": 1.0011981697349073
+  },
+  "single_transformer_blocks.3.attn.to_out": {
+   "isolated_infer": 0.03753472969368967,
+   "isolated_train": 0.03753472969368967,
+   "kernel_vs_ref": 0.0016701291540980445,
+   "ref_vs_bf16_rows": 0.03857957792199262,
+   "cumulative": 0.09987691188714073,
+   "cumulative_txt": 0.12671104631839789,
+   "cumulative_img": 0.07488132309020953,
+   "h200_isolated": 0.037986475974321365,
+   "h200_cumulative": 0.10098973661661148,
+   "infer_over_h200": 0.9881077075710557
+  },
+  "single_transformer_blocks.4.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.012873243987566644,
+   "isolated_train": 0.012873243987566644,
+   "kernel_vs_ref": 0.0016561121239553123,
+   "ref_vs_bf16_rows": 0.01152279863049485,
+   "cumulative": 0.049025191461548503,
+   "cumulative_txt": 0.0683881009135555,
+   "cumulative_img": 0.03236518185403796,
+   "h200_isolated": 0.012858347967267036,
+   "h200_cumulative": 0.049880996346473694,
+   "infer_over_h200": 1.0011584707722585
+  },
+  "single_transformer_blocks.4.attn.to_out": {
+   "isolated_infer": 0.05345970909958966,
+   "isolated_train": 0.05345970909958966,
+   "kernel_vs_ref": 0.0016647125632276115,
+   "ref_vs_bf16_rows": 0.05351584213182544,
+   "cumulative": 0.10403666686171041,
+   "cumulative_txt": 0.13654163510741232,
+   "cumulative_img": 0.07517774041534782,
+   "h200_isolated": 0.05406476557254791,
+   "h200_cumulative": 0.10681194812059402,
+   "infer_over_h200": 0.9888086729582439
+  },
+  "single_transformer_blocks.5.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.014746667880200707,
+   "isolated_train": 0.014746667880200707,
+   "kernel_vs_ref": 0.0016632468268384943,
+   "ref_vs_bf16_rows": 0.013251386737732282,
+   "cumulative": 0.05644472383992934,
+   "cumulative_txt": 0.08157609266256609,
+   "cumulative_img": 0.035280593815156185,
+   "h200_isolated": 0.01464866567403078,
+   "h200_cumulative": 0.05736052244901657,
+   "infer_over_h200": 1.0066901797304082
+  },
+  "single_transformer_blocks.5.attn.to_out": {
+   "isolated_infer": 0.028523752671357885,
+   "isolated_train": 0.028523752671357885,
+   "kernel_vs_ref": 0.0017734851771433512,
+   "ref_vs_bf16_rows": 0.02882342965894025,
+   "cumulative": 0.047659596435584435,
+   "cumulative_txt": 0.1212674377413314,
+   "cumulative_img": 0.029705369034956297,
+   "h200_isolated": 0.02916034497320652,
+   "h200_cumulative": 0.04964592680335045,
+   "infer_over_h200": 0.9781692465424001
+  },
+  "single_transformer_blocks.6.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.023676220490119346,
+   "isolated_train": 0.023676220490119346,
+   "kernel_vs_ref": 0.0016586687838046625,
+   "ref_vs_bf16_rows": 0.02228995598562285,
+   "cumulative": 0.07799130114082442,
+   "cumulative_txt": 0.08968921446994149,
+   "cumulative_img": 0.045513385671796074,
+   "h200_isolated": 0.023550838232040405,
+   "h200_cumulative": 0.07817479968070984,
+   "infer_over_h200": 1.0053238978945709
+  },
+  "single_transformer_blocks.6.attn.to_out": {
+   "isolated_infer": 0.022566715625213677,
+   "isolated_train": 0.022566715625213677,
+   "kernel_vs_ref": 0.0016846842840489095,
+   "ref_vs_bf16_rows": 0.02472250046408959,
+   "cumulative": 0.09818753248878193,
+   "cumulative_txt": 0.1432489929129566,
+   "cumulative_img": 0.028632094485412842,
+   "h200_isolated": 0.02261389046907425,
+   "h200_cumulative": 0.09872869402170181,
+   "infer_over_h200": 0.9979138996925325
+  },
+  "single_transformer_blocks.7.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.021884796546491586,
+   "isolated_train": 0.021884796546491586,
+   "kernel_vs_ref": 0.0016598899896867027,
+   "ref_vs_bf16_rows": 0.020440507893305596,
+   "cumulative": 0.07562989590103654,
+   "cumulative_txt": 0.09231406840300449,
+   "cumulative_img": 0.039010521840791096,
+   "h200_isolated": 0.021915219724178314,
+   "h200_cumulative": 0.07574167847633362,
+   "infer_over_h200": 0.9986117785689749
+  },
+  "single_transformer_blocks.7.attn.to_out": {
+   "isolated_infer": 0.024821902644698565,
+   "isolated_train": 0.024821902644698565,
+   "kernel_vs_ref": 0.0016841032759956954,
+   "ref_vs_bf16_rows": 0.029804730523929596,
+   "cumulative": 0.1092615597461302,
+   "cumulative_txt": 0.1509132998633901,
+   "cumulative_img": 0.033950686277250196,
+   "h200_isolated": 0.025060441344976425,
+   "h200_cumulative": 0.1091286763548851,
+   "infer_over_h200": 0.9904814645123687
+  },
+  "single_transformer_blocks.8.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.022769433027518732,
+   "isolated_train": 0.022769433027518732,
+   "kernel_vs_ref": 0.0016620000705512923,
+   "ref_vs_bf16_rows": 0.02128513408154469,
+   "cumulative": 0.08096737247364001,
+   "cumulative_txt": 0.10144393861888053,
+   "cumulative_img": 0.038008023236057766,
+   "h200_isolated": 0.022846059873700142,
+   "h200_cumulative": 0.07991909980773926,
+   "infer_over_h200": 0.9966459491656318
+  },
+  "single_transformer_blocks.8.attn.to_out": {
+   "isolated_infer": 0.031235164417772094,
+   "isolated_train": 0.031235164417772094,
+   "kernel_vs_ref": 0.0016666471993646232,
+   "ref_vs_bf16_rows": 0.04303003138709276,
+   "cumulative": 0.12149421227291066,
+   "cumulative_txt": 0.16471840216133574,
+   "cumulative_img": 0.039935498231371616,
+   "h200_isolated": 0.031521957367658615,
+   "h200_cumulative": 0.11920524388551712,
+   "infer_over_h200": 0.9909018038904917
+  },
+  "single_transformer_blocks.9.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.021919021443927964,
+   "isolated_train": 0.021919021443927964,
+   "kernel_vs_ref": 0.0016610368748056616,
+   "ref_vs_bf16_rows": 0.020395770127618566,
+   "cumulative": 0.08225080978478366,
+   "cumulative_txt": 0.10504663869082581,
+   "cumulative_img": 0.035689658555536345,
+   "h200_isolated": 0.021897783502936363,
+   "h200_cumulative": 0.07945239543914795,
+   "infer_over_h200": 1.0009698671552194
+  },
+  "single_transformer_blocks.9.attn.to_out": {
+   "isolated_infer": 0.029286775437938724,
+   "isolated_train": 0.029286775437938724,
+   "kernel_vs_ref": 0.0016620708999418345,
+   "ref_vs_bf16_rows": 0.04968898463600175,
+   "cumulative": 0.11930193502281201,
+   "cumulative_txt": 0.1684907740292038,
+   "cumulative_img": 0.03607767314316679,
+   "h200_isolated": 0.02972295507788658,
+   "h200_cumulative": 0.11469860374927521,
+   "infer_over_h200": 0.9853251589956354
+  },
+  "single_transformer_blocks.10.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.020515640713688433,
+   "isolated_train": 0.020515640713688433,
+   "kernel_vs_ref": 0.001658766103009952,
+   "ref_vs_bf16_rows": 0.019154778730242957,
+   "cumulative": 0.08106195002932046,
+   "cumulative_txt": 0.11078546190344514,
+   "cumulative_img": 0.03179022613059146,
+   "h200_isolated": 0.020515309646725655,
+   "h200_cumulative": 0.07661325484514236,
+   "infer_over_h200": 1.000016137556219
+  },
+  "single_transformer_blocks.10.attn.to_out": {
+   "isolated_infer": 0.012799467908798556,
+   "isolated_train": 0.012799467908798556,
+   "kernel_vs_ref": 0.0015371440942521964,
+   "ref_vs_bf16_rows": 0.01402423684439608,
+   "cumulative": 0.0547841418498936,
+   "cumulative_txt": 0.17924359616265834,
+   "cumulative_img": 0.0157281266067572,
+   "h200_isolated": 0.012776380404829979,
+   "h200_cumulative": 0.05219560116529465,
+   "infer_over_h200": 1.0018070457545118
+  },
+  "single_transformer_blocks.11.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.015246368424636872,
+   "isolated_train": 0.015246368424636872,
+   "kernel_vs_ref": 0.001639500992432499,
+   "ref_vs_bf16_rows": 0.013920636893282094,
+   "cumulative": 0.07332185517805402,
+   "cumulative_txt": 0.11234081370178388,
+   "cumulative_img": 0.0385047420100728,
+   "h200_isolated": 0.015227938070893288,
+   "h200_cumulative": 0.06922438740730286,
+   "infer_over_h200": 1.0012102987060876
+  },
+  "single_transformer_blocks.11.attn.to_out": {
+   "isolated_infer": 0.023759659100991173,
+   "isolated_train": 0.023759659100991173,
+   "kernel_vs_ref": 0.0016675013376820482,
+   "ref_vs_bf16_rows": 0.030239917897797276,
+   "cumulative": 0.1137191261620188,
+   "cumulative_txt": 0.18576288410713487,
+   "cumulative_img": 0.06993896969863075,
+   "h200_isolated": 0.02390861324965954,
+   "h200_cumulative": 0.10916787385940552,
+   "infer_over_h200": 0.9937698541060098
+  },
+  "single_transformer_blocks.12.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.016899501859423318,
+   "isolated_train": 0.016899501859423318,
+   "kernel_vs_ref": 0.0016583021437826802,
+   "ref_vs_bf16_rows": 0.015397647260239159,
+   "cumulative": 0.08410359294302773,
+   "cumulative_txt": 0.11911522945633363,
+   "cumulative_img": 0.04959156758461797,
+   "h200_isolated": 0.016910821199417114,
+   "h200_cumulative": 0.07851975411176682,
+   "infer_over_h200": 0.9993306451614433
+  },
+  "single_transformer_blocks.12.attn.to_out": {
+   "isolated_infer": 0.02982752681096394,
+   "isolated_train": 0.02982752681096394,
+   "kernel_vs_ref": 0.001653252032051617,
+   "ref_vs_bf16_rows": 0.029729171738869447,
+   "cumulative": 0.13981167509049214,
+   "cumulative_txt": 0.18652268395018884,
+   "cumulative_img": 0.09208767172320195,
+   "h200_isolated": 0.029820295050740242,
+   "h200_cumulative": 0.1328078657388687,
+   "infer_over_h200": 1.000242511357161
+  },
+  "single_transformer_blocks.13.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.017981682088550898,
+   "isolated_train": 0.017981682088550898,
+   "kernel_vs_ref": 0.0016526758406884424,
+   "ref_vs_bf16_rows": 0.016472087670456995,
+   "cumulative": 0.09246541131400969,
+   "cumulative_txt": 0.1284969633015562,
+   "cumulative_img": 0.053984810127413296,
+   "h200_isolated": 0.018029361963272095,
+   "h200_cumulative": 0.08574649691581726,
+   "infer_over_h200": 0.9973554319438299
+  },
+  "single_transformer_blocks.13.attn.to_out": {
+   "isolated_infer": 0.03728652470091236,
+   "isolated_train": 0.03728652470091236,
+   "kernel_vs_ref": 0.0016431627935947267,
+   "ref_vs_bf16_rows": 0.06174114444619788,
+   "cumulative": 0.1579161016071431,
+   "cumulative_txt": 0.19403854145018903,
+   "cumulative_img": 0.10633219319966233,
+   "h200_isolated": 0.03757525980472565,
+   "h200_cumulative": 0.1486416906118393,
+   "infer_over_h200": 0.9923158188309592
+  },
+  "single_transformer_blocks.14.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.017960620693007016,
+   "isolated_train": 0.017960620693007016,
+   "kernel_vs_ref": 0.0016425534641678686,
+   "ref_vs_bf16_rows": 0.01666581736967646,
+   "cumulative": 0.08561692413598437,
+   "cumulative_txt": 0.12385497074809183,
+   "cumulative_img": 0.04716642572027731,
+   "h200_isolated": 0.017970580607652664,
+   "h200_cumulative": 0.07919637858867645,
+   "infer_over_h200": 0.9994457655618869
+  },
+  "single_transformer_blocks.14.attn.to_out": {
+   "isolated_infer": 0.030941278042531096,
+   "isolated_train": 0.030941278042531096,
+   "kernel_vs_ref": 0.0016487247888953272,
+   "ref_vs_bf16_rows": 0.03402135384054114,
+   "cumulative": 0.15667173782264246,
+   "cumulative_txt": 0.19973266043912116,
+   "cumulative_img": 0.0987659194445364,
+   "h200_isolated": 0.03084665536880493,
+   "h200_cumulative": 0.14631855487823486,
+   "infer_over_h200": 1.0030675181018769
+  },
+  "single_transformer_blocks.15.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.01933873854550742,
+   "isolated_train": 0.01933873854550742,
+   "kernel_vs_ref": 0.001656641523162043,
+   "ref_vs_bf16_rows": 0.018118840202380145,
+   "cumulative": 0.0809500341355396,
+   "cumulative_txt": 0.12293186300516123,
+   "cumulative_img": 0.04144246475311386,
+   "h200_isolated": 0.01933240331709385,
+   "h200_cumulative": 0.07432032376527786,
+   "infer_over_h200": 1.0003276999920632
+  },
+  "single_transformer_blocks.15.attn.to_out": {
+   "isolated_infer": 0.0357957456970284,
+   "isolated_train": 0.0357957456970284,
+   "kernel_vs_ref": 0.0016430633079021846,
+   "ref_vs_bf16_rows": 0.050202225910815836,
+   "cumulative": 0.14426844143592513,
+   "cumulative_txt": 0.18942020366381884,
+   "cumulative_img": 0.09500363215623472,
+   "h200_isolated": 0.03573352470993996,
+   "h200_cumulative": 0.13595135509967804,
+   "infer_over_h200": 1.0017412496414364
+  },
+  "single_transformer_blocks.16.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.021662565663618467,
+   "isolated_train": 0.021662565663618467,
+   "kernel_vs_ref": 0.0016678481680477925,
+   "ref_vs_bf16_rows": 0.02068977271861137,
+   "cumulative": 0.07868631811744804,
+   "cumulative_txt": 0.12046066610400152,
+   "cumulative_img": 0.04193763477516113,
+   "h200_isolated": 0.021609684452414513,
+   "h200_cumulative": 0.07247211784124374,
+   "infer_over_h200": 1.0024471070514889
+  },
+  "single_transformer_blocks.16.attn.to_out": {
+   "isolated_infer": 0.03921785129359044,
+   "isolated_train": 0.03921785129359044,
+   "kernel_vs_ref": 0.0016651815922388703,
+   "ref_vs_bf16_rows": 0.044291653688393225,
+   "cumulative": 0.12138393682031595,
+   "cumulative_txt": 0.17009351008586132,
+   "cumulative_img": 0.08532779614390493,
+   "h200_isolated": 0.03916148468852043,
+   "h200_cumulative": 0.11500391364097595,
+   "infer_over_h200": 1.0014393377962643
+  },
+  "single_transformer_blocks.17.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.023818886951144272,
+   "isolated_train": 0.023818886951144272,
+   "kernel_vs_ref": 0.0016680979569090432,
+   "ref_vs_bf16_rows": 0.023099041468700482,
+   "cumulative": 0.07745724151819222,
+   "cumulative_txt": 0.1206423997822792,
+   "cumulative_img": 0.042641278252285475,
+   "h200_isolated": 0.023861154913902283,
+   "h200_cumulative": 0.0710802897810936,
+   "infer_over_h200": 0.9982285868848123
+  },
+  "single_transformer_blocks.17.attn.to_out": {
+   "isolated_infer": 0.04054120287773967,
+   "isolated_train": 0.04054120287773967,
+   "kernel_vs_ref": 0.0016672432157206784,
+   "ref_vs_bf16_rows": 0.0408758245634868,
+   "cumulative": 0.10071984521435041,
+   "cumulative_txt": 0.14200890655033635,
+   "cumulative_img": 0.07917174073623727,
+   "h200_isolated": 0.04048790782690048,
+   "h200_cumulative": 0.09674220532178879,
+   "infer_over_h200": 1.0013163201977995
+  },
+  "single_transformer_blocks.18.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.02818293834274766,
+   "isolated_train": 0.02818293834274766,
+   "kernel_vs_ref": 0.0016576449109268216,
+   "ref_vs_bf16_rows": 0.027357465125174875,
+   "cumulative": 0.08247764353003319,
+   "cumulative_txt": 0.1296081410143199,
+   "cumulative_img": 0.04908896211375264,
+   "h200_isolated": 0.02799796313047409,
+   "h200_cumulative": 0.07587065547704697,
+   "infer_over_h200": 1.0066067381906163
+  },
+  "single_transformer_blocks.18.attn.to_out": {
+   "isolated_infer": 0.0415229855598854,
+   "isolated_train": 0.0415229855598854,
+   "kernel_vs_ref": 0.001642602854296455,
+   "ref_vs_bf16_rows": 0.041899846842473186,
+   "cumulative": 0.07693580845130561,
+   "cumulative_txt": 0.11170536770001487,
+   "cumulative_img": 0.064984281658897,
+   "h200_isolated": 0.041815560311079025,
+   "h200_cumulative": 0.07546313107013702,
+   "infer_over_h200": 0.993003208637716
+  },
+  "single_transformer_blocks.19.attn.to_qkv_mlp_proj": {
+   "isolated_infer": 0.035417662977560646,
+   "isolated_train": 0.035417662977560646,
+   "kernel_vs_ref": 0.0016589590273349665,
+   "ref_vs_bf16_rows": 0.03468470831237296,
+   "cumulative": 0.0778536128679982,
+   "cumulative_txt": 0.11267932898498711,
+   "cumulative_img": 0.05289117701404662,
+   "h200_isolated": 0.03508101403713226,
+   "h200_cumulative": 0.07231811434030533,
+   "infer_over_h200": 1.0095963286600567
+  },
+  "single_transformer_blocks.19.attn.to_out": {
+   "isolated_infer": 0.018558091974120654,
+   "isolated_train": 0.018558091974120654,
+   "kernel_vs_ref": 0.0016489882942676737,
+   "ref_vs_bf16_rows": 0.026852033143711353,
+   "cumulative": 0.06833724499115798,
+   "cumulative_txt": 0.07503898109523559,
+   "cumulative_img": 0.0470211568975681,
+   "h200_isolated": 0.018359996378421783,
+   "h200_cumulative": 0.06137571483850479,
+   "infer_over_h200": 1.010789522591175
+  }
+ }
+}
