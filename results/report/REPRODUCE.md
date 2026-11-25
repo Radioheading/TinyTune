@@ -10,6 +10,7 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 - 每项的日志在 `OUT_DIR/<项名>.log`。
 
 **核对记录**
+- QX6,2026-11-25 16:49 UTC,main `d442b8a` 加上本次改动(#19 PI6 16:5x:抢占节 3.1 补原因,`preempt_table.py` 加读 `overlap_probe.json` 逐窗口重算 S 并 assert,`preempt_tables.md` 末尾加了 3 张表),只跑 CPU 部分,退出码 0,12 个文件全部逐字节相同。
 - QX6,2026-11-25 15:39 UTC,main `b73070e` 加上本次改动(#19 PI6 15:4x 改头条口径:速度节头条改为两边都 offload 编码器的 `s60`,`speed_tables.md` 表序和措辞、`speed_bars.png` 都改了),只跑 CPU 部分,退出码 0,12 个文件全部逐字节相同。
 - QX6,2026-11-25 15:17 UTC,main `c22a739` 加上本次改动(DA6 14:5x 备注 1:附加行的 commit 列改名为"JSON 的 commit 字段",`speed_tables.md` 一行表头变了),只跑 CPU 部分,退出码 0,12 个文件全部逐字节相同。
 - QX6,2026-11-25 14:36 UTC,main `c51b90f` 加上本次改动(加入训练速度节的 `speed_table` / `fig_speed`,#19),h200 只跑 CPU 部分(不给 GPU;#19 预算 0 GPU,GPU 项的输入和脚本都没动),用时 6 s,退出码 0。12 个文件全部逐字节相同(含新加的 `report/speed_tables.md`、`report/speed_bars.png`)。GPU 部分的 7 个文件沿用 13:24 那次的结果。
@@ -49,7 +50,7 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 | 同上,1024² | `infer/h200_rms_1024.json` | `rms1024`(GPU) | `88b490e` | 模型 | 数值相同(差 0) |
 | #18 逐层表(单层 / 累积)+ 尾部三个点 | `infer/h200_layer_rms_512.json` | `layer_rms`(GPU):`benchmark/infer_layer_rms.py` | `c976a1e` | 模型 | 数值相同(差 0) |
 | #18 只量化单流 `to_qkv_mlp_proj`(整层 / qkv 列 / mlp 列) | `infer/h200_single_mlp_512.json` | `single_mlp`(GPU):`benchmark/infer_single_mlp.py` | `1bcb374` | 模型 | 数值相同(差 0) |
-| 抢占一节全部表格(24 GB 终表 + 消融、48 GB 对 naive、负结果);24 / 48 GB 的 56 个倍数从逐请求 TTFT 重算并 assert 与 JSON 一致 | `report/preempt_tables.md` | `preempt_table`:`benchmark/preempt_table.py --out …`(CPU,只读 JSON) | 本次 | `results/preempt_{final_24gb,naive_48gb,share_negative}.json`(M5 实测，原始数据在 M5) | 逐字节 |
+| 抢占一节全部表格(24 GB 终表 + 消融、48 GB 对 naive、负结果);24 / 48 GB 的 56 个倍数从逐请求 TTFT 重算并 assert 与 JSON 一致 | `report/preempt_tables.md` | `preempt_table`:`benchmark/preempt_table.py --out …`(CPU,只读 JSON) | 本次 | `results/preempt_{final_24gb,naive_48gb,share_negative}.json`、`results/overlap_probe.json`(3.1 的原因,16:5x 加入)(M5 实测，原始数据在 M5) | 逐字节 |
 | 训练速度一节全部表格(头条 500 步整段(两边都 offload 编码器)、mflux 默认常驻的脚注、旧 100 层附加行、分母选择、同进程分项、一步拆分、负结果);各 JSON 里存的倍数从逐段 / 逐相数据重算并 assert 一致 | `report/speed_tables.md` | `speed_table`:`benchmark/speed_table.py --out …`(CPU,只读 JSON) | 本次 | `results/{f60_acca,s60_abccba,final_abccba,strict_acca,gate2_abba_recheck,mflux_baseline_512,m5_three_arm_512,fused_*,step_split*,…}.json`(M5 实测,原始数据在 M5) | 逐字节(14:36、15:17、15:39) |
 | 图:头条组 A′ / B′ / C′ 的 500 步整段墙钟和倍数(常驻 2.320× 在图注) | `report/speed_bars.png` | `fig_speed`:`-m benchmark.report_figures speed --root results` | 本次 | `results/{s60_abccba,f60_acca}.json` | 逐字节(14:36、15:17、15:39) |
 | #18 推理画质的逐图分数(CLIP-T、对 bf16 的 CLIP-I / DINO、种子距离)| `infer18/scores.json` | `infer18_score`(GPU):`-m benchmark.infer_quality score --root I/m5_1024 --prompts benchmark/infer_prompts_32.txt --seed_dir I/h200_seed_s/bf16` | `23ff9ad` | I、CLIP / DINO 模型 | 逐字节 |

@@ -12,6 +12,6 @@
 - Splash alone: TTFT cold 2.74–2.88 s / warm 0.07–0.10 s, decode 66–74 tok/s.
 - Bare co-run: TTFT cold 5.26 s, decode 24–29 tok/s.
 - Ours (yield at block boundary, whole answer): TTFT cold 3.40 s / warm 0.11 s, decode 60–82 tok/s, training paused (no lost work), gradients bit-identical.
-- "Yield only during prefill" loses on both sides: Apple GPU time-slices between processes; decode + training do not overlap.
+- "Yield only during prefill" loses on both sides: Apple GPU time-slices between processes; decode + training do not overlap. *(Note: the time-slicing explanation was measured not to hold, #6 PI6 16:5x: a cross-process control of two one-core kernels gives S = 2.00, so two queues do run concurrently; decode and training do not overlap because each fills every GPU core, `results/overlap_probe.json`.)*
 - Naive baselines still to measure: step-boundary yield, SIGSTOP/SIGCONT.
 - 24 GB budget: Splash 19.4 GiB + training 8.4 GiB after clear_cache → over budget; training must drop base weights/optimizer to SSD or stop.
