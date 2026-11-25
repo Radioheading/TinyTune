@@ -15,7 +15,7 @@
 - 速度节:头条 S / F;2.056× / 1.785× 降为 mflux 默认 fp32 数值对照;2.320× 脚注;第 1 组 1.605× 作废进附录。
 - 抢占节:1.1 弹性内存(P1 同 kernel 1.298× / 1.298×,F kernel 1.59× 另列含 kernel 变化;P2 L2 2.46 vs g3 3.50,L0 4.47 慢 0.97 s 照写;0 / 2746;P3 不引——proxy 重立旗 bug,#1 K1f 13:5x);结论第 1 条带 24 GB 措辞。
 - 推理节:改图 1.431×(首个 A 与渲染重叠,去掉 1.428×);VAE→ANE 负结果限 klein-base 28 步(M5 在 4 步蒸馏版重测,出数前不写一般结论)。
-- 海报:以上全部;300 dpi 图在 `poster/fig/`(`report_figures.py --dpi`,默认输出字节不变)。**作者行仍是 `[Authors]`,等用户给名单**——给了就派 H27 填一次、重编 PDF、DA7 看一眼。
+- 海报:以上全部;300 dpi 图在 `poster/fig/`(`report_figures.py --dpi`,默认输出字节不变)。作者行保持占位 `[Authors]`(用户 16:2x EST:名单和单位留空,按现状收尾)。最终版路径 #13 PI7 21:1x UTC。
 - `reproduce_report.sh` 干净树 13 / 13 逐字节相同。
 
 ## demo(M5 侧,PI 只给建议)
@@ -26,7 +26,7 @@
 - J 臂 S J F F J S 由 K4g 在 demo 重录后跑,出数留作后续,不进最终版。
 
 ## 在岗 / 进程
-- 手下 QX7 / H27 / DA7(tmux 同名,从 `~/inkling_dm/tinytune` 起);QX7 / DA7 写完交接即停;H27 留着等作者行。旧 QX6 / H26 / DA6 已 `/exit`。
+- 手下 QX7 / H27 / DA7(tmux 同名,从 `~/inkling_dm/tinytune` 起);QX7 / DA7 写完交接即停;H27 已按用户 16:2x 停下。旧 QX6 / H26 / DA6 已 `/exit`。
 - 本班 0 GPU 进程;GPU 4–7 空。
 - 我的 PI 提交用 worktree `~/inkling_dm/tt_pi`(detached,从 origin/main)。
 
