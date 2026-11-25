@@ -122,6 +122,23 @@ def test_none_mode_never_checks():
     assert gate.checks == 0
 
 
+def release_after_ack(gate, hold_s, seen):
+    """The proxy's side, in a thread: wait for the ack, hold, clear the flag.
+
+    MLX GPU streams are per thread, so the model runs on the main thread and
+    only the flag handling moves to this one.
+    """
+
+    def run():
+        seen.append(gate.wait_ack(5.0))
+        time.sleep(hold_s)
+        gate.clear_flag()
+
+    proxy = threading.Thread(target=run)
+    proxy.start()
+    return proxy
+
+
 def test_block_pause_waits_for_the_flag_and_keeps_the_output(tmp_path):
     """A raised flag stops the step at a block; the result is bit-identical."""
     reference = model()
@@ -131,19 +148,15 @@ def test_block_pause_waits_for_the_flag_and_keeps_the_output(tmp_path):
     gate = YieldGate(tmp_path)
     yielder = DenoiseYield(patched, gate, "block")
     gate.raise_flag()
-    result = []
-    worker = threading.Thread(target=lambda: result.append(
-        patched._predict(patched.transformer)(**inputs())))  # pylint: disable=protected-access
-    worker.start()
-    assert gate.wait_ack(5.0) is not None
-    time.sleep(0.05)
-    assert worker.is_alive()
-    gate.clear_flag()
-    worker.join(5.0)
-    assert not worker.is_alive()
+    seen = []
+    proxy = release_after_ack(gate, 0.05, seen)
+    out = patched._predict(patched.transformer)(**inputs())  # pylint: disable=protected-access
+    mx.eval(out)
+    proxy.join(5.0)
+    assert seen[0] is not None
     assert len(yielder.pauses) == 1
     assert yielder.paused_s() >= 0.05
-    assert mx.array_equal(result[0], expected).item()
+    assert mx.array_equal(out, expected).item()
 
 
 def test_yield_and_resume_hooks_run_around_the_pause(tmp_path):
@@ -159,10 +172,9 @@ def test_yield_and_resume_hooks_run_around_the_pause(tmp_path):
                  on_resume=lambda: calls.append(
                      ("resume", gate.flag_path.exists())))
     gate.raise_flag()
-    worker = threading.Thread(target=lambda: mx.eval(
-        patched._predict(patched.transformer)(**inputs())))  # pylint: disable=protected-access
-    worker.start()
-    assert gate.wait_ack(5.0) is not None
-    gate.clear_flag()
-    worker.join(5.0)
+    seen = []
+    proxy = release_after_ack(gate, 0.0, seen)
+    mx.eval(patched._predict(patched.transformer)(**inputs()))  # pylint: disable=protected-access
+    proxy.join(5.0)
+    assert seen[0] is not None
     assert calls == [("yield", False), ("resume", False)]
