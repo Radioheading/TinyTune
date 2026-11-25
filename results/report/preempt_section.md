@@ -13,7 +13,7 @@
 - **试过、没有收益的共享方式(负结果)**:
   - decode 期间限速并行训练:decode 速率和训练速率(各按单独跑归一)相加 ≈ 1.05,只是在分同一块 GPU;
   - ANE prefill 共驻：有训练时冷 TTFT 反而慢 9%,热持平;
-  - 24 GB 共驻(训练和 Splash 同时常驻)不成立:Splash 最少要 17.67 GiB,判据要求 ≤ 15.1 GiB。**24 GB 下只能按 P3 切换**,切换的收益就是上面的主表。
+  - 24 GB 共驻(训练和 Splash 同时常驻)不成立:Splash 最少要 17.67 GiB,判据要求 ≤ 15.1 GiB。**24 GB 下只能按请求切换内存(训练让出、Splash 恢复，即 P3)**,切换的收益就是上面的主表。
 
 ## 1. 主表:24 GB(第二结果，实测)
 
@@ -23,6 +23,7 @@
 - **f1**:f2 + P2(trainer 每个 block 后检查让出，让出时丢掉底座权重、恢复时读回)。
 - **g4**:B + int8 训练(W8A8G8 `--fused`)+ keep 8.5 GiB,不开 P2。
 - **g3**:P2 + int8 训练 + keep 8.5 GiB。int8 训练把 trainer 峰值降下来，才腾得出 8.5 GiB 给 keep(PI3 05:0x)。
+- **P3** 指 Splash 侧的切换改动(只在 Splash 副本上改):每个请求到达时训练让出,Splash 从 release 状态恢复权重;release 时可以保留前 keep GiB 不释放(恢复时少读这部分),恢复时并行预读下一段(stage-ahead)。表里 f2 / f1 / g4 / g3 四行都用 P3,B 用原版 Splash 的全释放 / 全恢复(#6 PI2 01:31、K1b 22:36、23:44)。
 - f2 / f1 / g4 / g3 的 Splash 都是改过的副本 splash-tt-k1 `f249231`(+ stage-ahead);trainer 和 harness 都是 tt_K1 `e631cd2`。
 
 **对 B = n0 + n5 的 TTFT 倍数，冷 / 热 p50 [两两范围]**(>1 = 比 B 先答出来;范围是 B 与该行所有请求两两之比的最小 / 最大)
@@ -126,7 +127,9 @@ Splash 常驻不 release,trainer(int8 `--fused`)一直训练不让出;对比 Spl
 
 ### 3.3 24 GB 共驻不成立
 
-判据(PI4 09:1x 写死):trainer 选最省内存的 cache 上限 0.5 GB 时峰值 6.7 GiB(引自 #6 K1d 04:1x),24 GB 的共驻判据是两者合计 ≤ 21.8 GiB,所以 Splash 必须 ≤ 15.1 GiB。
+判据(PI4 09:1x 写死):trainer 选 MLX cache 上限 0.5 GB 时峰值 6.7 GiB,两者合计 ≤ 21.8 GiB,所以 Splash 必须 ≤ 15.1 GiB。
+- **21.8 GiB 的出处**:M5 lead 01:2x(#6)定的共驻门槛 = 24 GB 上限 22.355 GiB 再留约 0.5 GiB 余量。它不是第 1 节的超限判据(第 1 节按 22.355 GiB 判)。
+- **trainer 最小峰值有两个口径**:6.7 GiB 是 cache 上限 0.5 GB(每步 1.19 s,引自 #6 K1d 04:1x 的 p2),PI4 判据用的是这个;6.19 GiB 是 cache 上限 0(每步 1.41 s,比默认慢约 70%,引自 #6 K1c 01:31 探针 1、DBd 05:0x 的表)。按 6.19 算 Splash 也必须 ≤ 15.6 GiB,结论不变。
 
 Splash 单跑(去掉 vision 的 language-only assembly)在不同 `--max-memory` 下:
 
@@ -137,7 +140,7 @@ Splash 单跑(去掉 vision 的 language-only assembly)在不同 `--max-memory` 
 | 18G | 否 | 17.99 | warmup 内存审计失败(headroom 0) |
 
 - Splash 的绝对最小需求 17.67 GiB > 15.1 GiB,**判为不成立**(PI4 10:1x 结案)。18G 档的内存计划里固定运行时就有 17.53 GiB,留给 state / KV 的只有 0.47 GiB(context 4081 tokens);这部分固定开销不能靠调 context 去掉，低于最小需求时 Splash 报错退出，不会改成从 SSD 流式读权重。
-- 所以 **24 GB 下训练和 Splash 不能同时常驻，只能按 P3 切换**,切换的收益见第 1 节。
+- 所以 **24 GB 下训练和 Splash 不能同时常驻，只能按请求切换内存(P3)**,切换的收益见第 1 节。
 
 ## 4. 方法
 
