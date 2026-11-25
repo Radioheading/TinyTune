@@ -5,7 +5,8 @@
   "C": "int8 gc0",
   "F": "C + single-block swiglu_concat + q/k norm_rope",
   "G": "F + double-block q/k norm_rope + FF SwiGLU",
-  "H": "G + LayerNorm-modulation + gated residuals (lora.set_fusions)"
+  "H": "G + LayerNorm-modulation + gated residuals (lora.set_fusions)",
+  "I": "H + bf16 attention (lora.set_bf16_attention; opt-in, numerics change)"
  },
  "items": {
   "CGGC": {
@@ -303,6 +304,80 @@
    },
    "queue_item": "08_K2_nm_step_GHHG",
    "commit": "0339561"
+  },
+  "HIIH": {
+   "phases": [
+    {
+     "arm": "H",
+     "median_s": 0.7582165210042149,
+     "peak_gb": 21.995778074,
+     "swap_mb": [
+      2052.88,
+      2052.88
+     ],
+     "first_loss": 0.560143232345581,
+     "mhz": 1254.6296296296296,
+     "watts": 29.744814814814816,
+     "temp_max": 71.1,
+     "samples": 27
+    },
+    {
+     "arm": "I",
+     "median_s": 0.6493335834820755,
+     "peak_gb": 20.993562514,
+     "swap_mb": [
+      2052.88,
+      1972.81
+     ],
+     "first_loss": 0.5604256391525269,
+     "mhz": 1158.1666666666667,
+     "watts": 27.240833333333335,
+     "temp_max": 77.9,
+     "samples": 24
+    },
+    {
+     "arm": "I",
+     "median_s": 0.6310752294375561,
+     "peak_gb": 20.993562514,
+     "swap_mb": [
+      1972.81,
+      1972.81
+     ],
+     "first_loss": 0.5604256391525269,
+     "mhz": 1261.1304347826087,
+     "watts": 31.447391304347825,
+     "temp_max": 75.0,
+     "samples": 23
+    },
+    {
+     "arm": "H",
+     "median_s": 0.7250771879917011,
+     "peak_gb": 21.995778074,
+     "swap_mb": [
+      1972.81,
+      1972.81
+     ],
+     "first_loss": 0.560143232345581,
+     "mhz": 1212.7692307692307,
+     "watts": 26.97346153846154,
+     "temp_max": 73.0,
+     "samples": 26
+    }
+   ],
+   "ratios": {
+    "H": {
+     "measured": 1.0,
+     "equal_freq": 1.0,
+     "mean_mhz": 1233.69943019943
+    },
+    "I": {
+     "measured": 1.1584532174639282,
+     "equal_freq": 1.1814862039406364,
+     "mean_mhz": 1209.6485507246377
+    }
+   },
+   "queue_item": "08_K2_attn_step_HIIH",
+   "commit": "43b41d3"
   }
  },
  "elementwise_split": {
