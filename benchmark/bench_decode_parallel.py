@@ -10,7 +10,9 @@ sleep of ``tN`` = N ms at every block checkpoint (``THROTTLE``).
 Per request: TTFT, decode tok/s (tokens after the first over the time after
 the first token), and the training done inside the decode window in steps,
 from the trainer's step events (a step's work is counted pro rata to its
-overlap with the window). Writes RUN_DIR/requests.jsonl and summary.json.
+overlap with the window). Under ``yield`` the step that holds the pause spans
+the window, so it shows ~0.1 of the solo rate although no training ran.
+Writes RUN_DIR/requests.jsonl and summary.json.
 
 usage: bench_decode_parallel.py RUN_DIR --server-cmd CMD --trainer-cmd CMD
                                 --order ARM ... [--reqs-per-arm N]
@@ -18,7 +20,6 @@ usage: bench_decode_parallel.py RUN_DIR --server-cmd CMD --trainer-cmd CMD
 import argparse
 import http.client
 import json
-import os
 import shlex
 import signal
 import statistics
@@ -202,8 +203,7 @@ def main():
                 shlex.split(args.trainer_cmd.format(run_dir=trainer_dir)),
                 cwd=args.trainer_cwd,
                 stdout=trainer_log,
-                stderr=subprocess.STDOUT,
-                env=dict(os.environ))
+                stderr=subprocess.STDOUT)
             while not (trainer_dir / "TRAIN_READY").exists():
                 assert trainer.poll() is None, "trainer exited"
                 time.sleep(0.1)

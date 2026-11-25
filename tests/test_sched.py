@@ -35,6 +35,16 @@ def test_checkpoint_without_flag_does_not_block(tmp_path):
     assert not gate.ack_path.exists()
 
 
+def test_throttle_is_read_by_the_trainer_side(tmp_path):
+    """THROTTLE holds milliseconds; no file means full speed."""
+    gate = YieldGate(tmp_path)
+    assert gate.throttle_s() == 0.0
+    gate.throttle(20)
+    assert gate.throttle_s() == 0.02
+    gate.unthrottle()
+    assert gate.throttle_s() == 0.0
+
+
 def test_wait_ack_times_out(tmp_path):
     """A trainer that never reaches a checkpoint lets the proxy give up."""
     gate = YieldGate(tmp_path)
