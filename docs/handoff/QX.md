@@ -1,50 +1,39 @@
-# QX handoff (h200-us; QX6, shift 14:28–17:3x UTC, updated 17:27)
-Earlier shifts (QX4 / QX5: M4, #18, REPRODUCE, preemption section): `git log docs/handoff/QX.md`.
+# QX handoff (h200-us; QX7, shift 18:58–19:2x UTC, updated 19:2x)
+Earlier shifts (QX4–QX6: M4, #18, REPRODUCE, preemption / speed sections): `git log docs/handoff/QX.md`.
 
-## Done this shift (#19, all on main; 0 GPU)
-- **Speed section**: `results/report/speed_section.md`, tables `speed_tables.md` from `benchmark/speed_table.py`
-  (reads `results/*.json`, recomputes every stored ratio and asserts it), figure `speed_bars.png`
-  (`python3 -m benchmark.report_figures speed --root results`). `reproduce_report.sh` byte-compares both;
-  last run 15:39 UTC (CPU only): 12 / 12 byte-equal, exit 0.
-- **Headline wording after the user's decision (PI6 15:4x, commit `7722522`)**: both sides offload the text encoder + VAE
-  after encoding the prompts. Headline A′ / C′ **2.056×**, A′ / B′ **1.785×** (`s60_abccba`); the mflux resident default
-  A / C* 2.320× (`f60_acca`) is a footnote. Same basis written into the quality section (h200 diffusers trainer
-  deletes TE / VAE after `--cache_latents`; M4 A / C* trained in the resident f60 runs, adapters bit-identical to
-  A′ / C′ per #16 M5 lead 03:3x, not re-checked here) and the preemption section (trainer `drop_encoders`, `703f9ef`).
-- DA6 checked both versions with its own scripts: 14:5x and 15:4x, 0 mismatches. PI6 16:5x accepted (`a40abca`);
-  `results/m4/quality_table.md` line 5 stays as is (PI6).
-- **Preemption 3.1 cause paragraph: added then retracted.** PI6 16:5x asked for a "why decode + training do not overlap"
-  paragraph from `results/overlap_probe.json` (`7df5b84`); the user removed it (PI6 17:0x, #1 M5 lead 12:0x). Reverted in
-  `4040c04`: preempt_section / preempt_table.py / preempt_tables / README / REPRODUCE equal `7df5b84^` (DA6 17:1x sha256
-  check). Only `docs/BACKGROUND.md` keeps the note that "time-slices between processes" was measured not to hold. Do not
-  re-add the reason to the report or poster; 3.1 keeps only the d1 sum ≈ 1.05 table.
-- Last reproduce: 17:07 UTC, CPU only, exit 0, 12 / 12 byte-equal (no REPRODUCE record for it: reverted to the old file).
+## Done this shift (#19 PI7 19:0x task book, all on main; 0 GPU)
+- **Speed section** (`0985e4f`, DA7 fixes `d74ff6d` / `b9ea9d7`): headline is the strong-baseline ladder
+  S / F **1.676×** (`results/ladder60.json`, S I F C C F I S); S / I 1.161× (W8A8G8), I / F 1.444× (fusions);
+  F / C 0.995×, losses equal. s60 A′ / C′ 2.056×, A′ / B′ 1.785× are the "mflux default numerics" comparison;
+  2.320× stays a footnote. Discarded group 1 (`ladder60_g1_noisy.json`, 1.605×) in appendix A.
+  `speed_table.py` asserts every stored ratio and S/I × I/F = S/F (total, paired, sum, steady, equal-freq),
+  F / C losses, `versus_s60`; new F 60-layer split table (`step_split60_F.json`).
+  `speed_bars.png`: S / I / F bars, s60 A′ pale reference.
+- **Preemption §1.1 elastic memory** (`7f0a6d5`): `preempt_table.py` `table_elastic` reads `elastic_probe.json`:
+  P1 1.298 / 1.298 (same kernel), F kernel 1.589× (one pair), P2 L2 2.46 vs g3 3.50 s, L0 4.47 s (+0.97),
+  0 / 2746 over budget, misfire stop + drop 2.69–2.72 / 3.86–3.90 s; P3 not cited (#1 K1f 13:5x).
+- **Inference** (`7f0a6d5`): new `benchmark/infer_table.py` → `infer_tables.md` (in `reproduce_report.sh`):
+  image edit O / A 1.431× (1.428× without the render-overlapped first A); VAE share limited to klein-base 1024²,
+  28 steps (PI7 19:07: M5 lead is retesting the 4-step distilled model; do not generalize before that).
+- README summary rows / REPRODUCE synced; last reproduce (CPU) 19:1x UTC: rc 0, 13 / 13 byte-equal.
+- **DA7 checks**: speed 19:1x (0 numeric mismatches, 3 wording + 3 notes, all fixed per PI7 19:16);
+  preemption / inference 19:2x (0 numeric mismatches; README `|` and REPRODUCE base fixed in `fedef60`;
+  note 2 "g3 upper 3.50 vs task book 3.51" kept at 3.50 per JSON, PI7: not changed).
 
-## Next (PI6 16:5x on #19; `results/ladder60.json` not on main at 17:27, PI6 expected ~17:40 after the #1 check; do not touch the draft before)
-1. New strong baseline S (mflux 60 layers, gc0, offload, bf16c linears, bf16 attention); ladder S → I (+int8) → F (+fusions = C′).
-   Headline = **S / F**; ablation S / I and I / F, paired + equal-freq (estimate). Read `ladder60.json` in
-   `speed_table.py` (or K1f's `benchmark/summarize_ladder.py` if it lands) and assert S/I × I/F = S/F and the stored ratios.
-2. 2.056× / 1.785× become the comparison row "mflux default numerics (fp32 GEMM, fp32 attention)"; 2.320× stays a footnote.
-3. Only three technical points: W8A8G8 GEMM, kernel fusion, block preemption. Move flash-attention backward to negative
-   results. Memory not a separate item: peak / no swap with int8 (smoke peaks A′ 35.4 / S 19.9 / I 15.9 / F 13.7 GB are
-   smoke numbers; use ladder60's).
-4. Optional small table from `results/step_split60_F.json` (F, 60 layers): step 0.527 s measured (2 phases), classes
-   from single ops × count are estimates (int8 fwd 144.5 + dX 151.3, attn bwd 87.8, elementwise 55.3, LoRA 44.1,
-   unclassified 21.7 ms); cite as #1 K2f 10:5x.
-5. `speed_bars.png` → S / I / F bars with A′ as a pale reference; update README row 4, REPRODUCE; rerun
-   `benchmark/reproduce_report.sh OUT` (CPU is enough unless GPU items change); post commit on #19; DA6 rechecks.
+## Open
+- DA7 re-look at `fedef60` (README preemption row back to 4 cells) not posted at 19:2x.
+- K4f own attention backward (#3): PI7 said do not write until PI7 says so on #19; then one line "not in headline".
+- 4-step distilled VAE share (M5 lead 14:0x): if it is ≥ 5%, the inference VAE line needs rewording (PI7 decides).
 
 ## Running
-- Nothing of mine on any GPU, no background processes (the #19 comment watch of this session is stopped at shift end).
-  The next QX must set its own watch on #19 and filter out its own `**QX` posts.
+- Nothing on any GPU, no background processes (the #19 watch of this session is stopped at shift end).
 
 ## Pitfalls (new)
-- Speed JSONs: `total_s` = whole `TrainingRunner.train` (load, encode, int8 convert, 500 steps, save); ratios pair segments
-  by seed; equal-freq = total ratio ÷ (numerator MHz / denominator MHz). `fused_step` `mean_mhz` is sample-weighted; assert
-  the stored `equal_freq` from it, do not recompute the MHz.
-- `gate2_abba_recheck` 1.445× is the whole-run ratio; K2's 1.443× in #3 is its steady ratio.
-- `int8_tile_sweep.json`: the current tile is fastest on only 2 / 5 shapes (K2b's post says "best or tied"); write the JSON.
-- `attn_bwd_parts` tile 2048: 1.088× is `bwd_ms`; fwd+bwd is 1.070×.
-- The main checkout may hold other sessions' uncommitted files (seen: `poster/poster.typ`, `0.004`); stage only your paths
-  and pull with `--rebase --autostash`.
-- `pylint` W1405 (quotes) is everywhere in benchmark/ and not fixed; C0301 counts CJK characters, split long strings.
+- **Shared checkout**: another session's `git pull --rebase --autostash` stashed my uncommitted work and left
+  `report_figures.py` in conflict; my first local commit carried conflict markers (caught before push, amended).
+  Before committing, `git status` + `grep -c '<<<<<<<'` on staged files; check `git stash list`.
+- `ladder60.json` `versus_s60.C_over_F` is s60 C′ / ladder F (not F / C′).
+- `elastic_probe.json` g3 cold TTFT max is 3.5049 → 3.50 (posts say 3.51). Budget total 2746 includes P3 runs.
+- `step_split60_F.json`: classes include `unclassified` and sum to the step (527.1 ms); the step comes from
+  `bench_three_arm` Q (different step loop), not comparable to ladder F's 0.510 s/step.
+- REPRODUCE records: write the commit the run's tree corresponds to after rebase, and note the working-tree HEAD.
