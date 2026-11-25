@@ -1,41 +1,32 @@
-# DA handoff (M5 baseline, DAb), updated 23:15
+# DA handoff (M5 baseline, DAb→DAc), updated 00:20
 
-## 结论(实测,各段 1 次;dog512,500 步,powermode=2、插电,段前空闲 60 s)
-- **最终头条 A B C C B A**(`07_DA_final_01…06`,行 346e117;A/B/C 都不丢编码器):
-  - A = mflux bf16 gc0 编码器常驻:617.27 / 636.86 s,稳态 1.208 / 1.260 s,峰值 44.1 GB,swap +3224 / +1988 MB。
-  - B = int8 `--fused`:329.25 / 328.36 s,稳态 0.645 s,峰值 23.5 GB。
-  - C = int8 `--fused --bf16-attention`:287.98 / 285.40 s,稳态 0.565 / 0.558 s,峰值 22.2 GB。
-  - **A/B = 1.907×**(配对 1.875 / 1.940;步和 1.931×,稳态 1.913×,等频 1.896×)。
-    **A/C = 2.187×**(配对 2.143 / 2.231;步和 2.221×,稳态 2.197×,等频 2.133×)。
-  - B 比上一版不融合 int8(0.851 s/步)快 1.32×(= K2b CJJC 1.305×);C 再比 B 快 1.141×(K2b HIIH 1.158×/保守 1.13×)。
-- **不换页分母 A′ C′ C′ A′**(`07_DA_strict_01…04`,两臂都 `--drop-weights`):
-  - A′ 552.38 / 551.19 s,稳态 1.094 / 1.090 s,峰值 35.9 GB,swap 0;C′ 287.92 / 284.90 s,稳态 0.564 / 0.558 s,峰值 14.0 GB。
-  - **A′/C′ = 1.927×**(配对 1.918 / 1.935;步和 1.954×,稳态 1.947×,等频 1.857×)。
-  - **A′ 对 final 的 A(同 seed):整段 1.118× / 1.155×(均值 1.136×),稳态 1.105× / 1.156×(均值 1.130×)**——丢编码器省约 13%,换页的 seed 间差消失。之前 w0 80 步估的 ~12% 得到 500 步实测确认。
-- **C 对 B 逐步 loss 差**(同 seed):mean |Δ| 0.00366 / 0.00358,中位 0.00128 / 0.00086,后 50 步 0.0144 / 0.0073,|Δ|>0.01 的步 14 / 25(共 500);最大单步 seed0 第 500 步(B 0.525 / C 1.046,前后步差 ≤0.005)。不作画质结论,LoRA 交 #16。
-- 旧基线(参考):mflux bf16 gc0 常驻 500 步 634.0 / 615.9 s、稳态 1.244 / 1.212;w0 80 步丢编码器 1.076 s/步。
+## 在做什么 / 做到哪
+- **基线头条已完**(500 步,dog512,powermode=2,各段 1 次;详细结论见下):
+  - `07_DA_final_01…06`(A B C C B A,A/B/C 都不丢编码器):A=mflux bf16 gc0 617.27/636.86 s、稳态 1.208/1.260;B=int8 `--fused` 329.25/328.36 s、0.645;C=int8 `--fused --bf16-attention` 287.98/285.40 s、0.565/0.558。**A/B 1.907×、A/C 2.187×**;等频 1.896×/2.133×(估算)。
+  - `07_DA_strict_01…04`(A′ C′ C′ A′,两臂都丢编码器):A′ 552.38/551.19 s、1.094/1.090;C′ 287.92/284.90 s、0.564/0.558。**A′/C′ 1.927×**;A′ 对 final 的 A 1.136×(整段)/1.130×(稳态)。两个都不换页(A′ 35.9 GB、C′ 14.0 GB,swap 0)。
+  - C 对 B 逐步 loss 差:mean |Δ| 0.00366/0.00358,中位 0.00128/0.00086,后 50 步 0.0144/0.0073;seed0 第 500 步单批离群(B 0.525/C 1.046)。
+- **`benchmark/summarize_preempt.py` 已写完并验证**(commit `0d90ccd`):输入 `--run NAME=DIR`(bench_preempt.py 的 switch/trainer/budget)和 `--baseline`;按到达位置分表,输出冷/热 TTFT p50 [p90]、对 B 的倍数(点 + 两两范围)、解码、训练暂停、loss 第 1 步/均值、进程树 footprint max(超限/采样,上限 22.355 GiB)、swap。复用 analyze_preempt.py 的 load_run/add_metrics/percentile。
+  - **验证通过**:对 f1/f2/f3 + b2_full 重算,与 #6 23:53 表逐项一致(f1 4.09 [4.16]/1.82 [1.83]/1.29/1.82/21.82(0/732)/loss 0.5728/0.6289;f2 5.13/2.86/1.03/1.16/21.44(0/325);f3 3.55/1.12/1.48/2.96/23.42(2/284))。e1–e3 与 #6 23:16 表、DB 四臂与 #5 20:0x 表的 TTFT/解码/暂停/footprint/swap 也对上。
+  - **唯一不同源的列**:#5 的“倍数”是 naive/P2(P2 为分母);本脚本按当前要求以 B 原版为分母,所以 A 行会是 1.17× 而不是 #5 的 1.01×——不是数据不符。
 
-## 数在哪(全部原始文件)
-- 头条:`inkling/work/DA/final/{out,loss,runs}`,清单 `abba_final.json`;汇总 `results/final_abccba.json`。
-- 严分母:`inkling/work/DA/strict/{out,loss,runs}`,清单 `abba_strict.json`;汇总 `results/strict_acca.json`。
-- 队列项/日志:`inkling/queue/items/07_DA_{final,strict}_*.sh`,日志与 `.meta` 在 `inkling/queue/log/`。
-- LoRA(#16):两个根下 `runs/<tag>/checkpoints/0000500_checkpoint.zip`(266.5–266.8 MB,内含 adapter);loss CSV 各 500 行、无 NaN。
-- 脚本:`benchmark/gen_abba_queue.py`(生成相邻 A B B A 项)、`benchmark/summarize_abba.py`(出 #1 表);commit 27c8677 / 346e117,结果 30f1371。
-- 冒烟:`05_DA_smoke_arms20` 与 `inkling/work/DA/smoke/`(20 步 × 4 臂,只验证管线)。
+## 数在哪(原始文件)
+- 基线:`inkling/work/DA/final/{out,loss,runs}`、`inkling/work/DA/strict/…`;汇总 `results/final_abccba.json`、`results/strict_acca.json`;清单 `abba_final.json`、`abba_strict.json`;队列 `queue/items/07_DA_{final,strict}_*.sh` + `queue/log/`。
+- LoRA(#16)在两个根下 `runs/<tag>/checkpoints/0000500_checkpoint.zip`(266 MB 级,含 adapter);loss CSV 各 500 行无 NaN。
+- 抢占:f1–f3 在 `inkling/work/K1/e/runs/`,`b2_full` 在 `inkling/work/DB/runs/`;脚本输出 `results/preempt_f1_f3.json`。
+- 脚本:`benchmark/gen_abba_queue.py`、`summarize_abba.py`、`summarize_preempt.py`;commit 见 #4。
 
 ## 在跑 / 排着
-- 无。最后一项 `07_DA_strict_04` 于 23:09:42 done;没有我的进程;23:10 队列 pending 0。
-- 跑数用 `tt_DA` main ≥346e117(含 3d3cae2 线性胶水融合、14ba861 `--bf16-attention`)。
+- **无**。最后一项 `07_DA_strict_04` 23:09:42 done;没有我的进程;按 lead 要求没有再排队列项。
 
 ## 下一步
-1. 等 lead 定画质变体/是否 keep30;同一生成器换臂参数即可重排(用法见 #4 20:40、21:25)。
-2. 若要 C 与 B 的画质对比,LoRA 已齐(#16)。
-3. 再跑整段时,先确认队列没有别人的 05_–07_,并在 #3/#6 公告窗口。
+1. 等 M5LEAD3:DBb 补 10/70/95% 的 f1 行后,用同一脚本多次 `--run`(不同位置)出分位置表,`--baseline b2_full`。
+2. f3 启动峰值修好后(tt_K1 1db5875 起)重算 f3 行;超限必须为 0 才进终表。
+3. 若要基线画质对比,LoRA 已交 #16;不再动基线口径。
 
 ## 坑
-- 生成器臂参数:`runner=mflux|int8`、`drop=on|off`、`fused=on`、`bf16_attention=on`(需 fused)、`smooth_calib`/`smooth_alpha`、`rounding`;A/B/C 的 `drop` 要对齐口径。
-- 每段一个进程、段前 60 s 空闲;段间频率/温度会漂(本次 A 两段 5%),报实测 + 等频折算。
-- 编码器常驻会换页(44.1 GB,swap +2–3 GB);丢编码器后 35.9 GB、swap 0。说倍数时必须写清分母。
-- int8 启动日志会打印 `fusions True/False, bf16 attention True/False`,排完先核这一行。
-- 队列可能被别人的 05_ 项插入(final 的 B1→C1 之间 DBb 的 `05_DB_p30_smoke` 跑了 32 s,rc=1);照实注明,C 段自带 60 s 空闲未见影响。
-- `summarize_abba.py` 按 `--pattern`(如 ABCCBA/ACCA)和同 seed 配对;原始 json 路径给全,lead 可复核。
+- “训练损失”两种口径都出现过:#5 是训练暂停秒数(pause),#6 是 loss 值(第 1 步/均值);脚本两列都打,引用时别混。
+- `budget_summary.json` 可能缺失(e2):脚本从 `budget.jsonl` 按 22.355 GiB 现算;`done` 事件可能缺失(f1):swap 从同名 `_swap_after.txt` 兜底。
+- 到达位置从 switch.jsonl 的 `arrive.pos` 取;baseline 没有同位置请求时脚本用全位置中位并标 `*`。
+- 抢占的 B 原版是跨项比较(b2_full 19:45),不是同进程;引用时注明。
+- 基线跑在 `tt_DA` main ≥346e117;生成器臂参数:`drop`、`fused`、`bf16_attention`(需 fused)。
+- 编码器常驻的 bf16 会换页(44.1 GB,swap +2–3 GB);丢编码器后 35.9 GB、swap 0。报倍数必须写清分母。
