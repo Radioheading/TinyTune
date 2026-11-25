@@ -19,8 +19,8 @@
 - Nothing of mine. GPU 4/5 free after the SQ runs; E6b (DA, can seeds 5-9) on GPU 6/7.
 
 ## Next
-1. E7 step 2 verdict on #10 against PI's line (mean paired loss gap <= +0.0007 and all 3 seeds below naive); if it passes, step 3 = 5 subjects x 3 seeds with images via `gate1.sh` (needs a `w8a8g8_sq` arm wired into gate1.sh: pass `--sq_calib/--sq_alpha` and calibrate per subject).
-2. Per-layer-type alpha (out/ff_out like 0.5, q/k/v like 0.7) is untested.
+1. Await PI's call on #10 (QX 00:59): proposed next is grouped scales along K (e.g. 128 channels), same two steps (per-layer error -> can train-only loss, line <= +0.0007). Any arm that passes needs `gate1.sh` to pass `--sq_calib/--sq_alpha` (calibrated per subject) before images.
+2. Per-layer-type alpha (out/ff_out like 0.5, q/k/v like 0.7) is untested; the step-1 table suggests little gain over a uniform 0.5.
 3. Deferred by PI: SR random-stream alignment and #16 conversion.
 
 ## Pitfalls
