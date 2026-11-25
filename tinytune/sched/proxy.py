@@ -194,8 +194,12 @@ class YieldProxy:
                 self._release_idle.wait()
 
     def _raise(self, rid):
-        self.gate.raise_flag()
-        self._emit("flag_up", rid=rid)
+        # A flag kept up for this request (it arrived during the last release)
+        # already holds the trainer: raising it again would delete the ack the
+        # parked trainer will not repeat, and the request would wait the
+        # whole ack_timeout (07_K5_p3_* every, #1 K1f 13:5x).
+        raised = self.gate.ensure_flag()
+        self._emit("flag_up" if raised else "flag_held", rid=rid)
         waited = self.gate.wait_ack(self.ack_timeout)
         self._emit("ack", rid=rid, wait_s=waited)
 

@@ -360,7 +360,7 @@ def _ack_when_flagged(tmp_path):
     while not gate.flagged():
         time.sleep(0.001)
     time.sleep(0.05)
-    gate.ack_path.write_text("1")
+    gate.ack_path.write_text(str(time.time()))
 
 
 def test_signal_holds_the_trainer_and_restores_before_the_request(tmp_path):
@@ -567,3 +567,24 @@ def test_ensure_flag_keeps_a_parked_waiters_ack(tmp_path):
     assert gate.ensure_flag()
     assert gate.wait_ack(0.05) is None
     gate.clear_flag()
+
+
+def test_a_request_finding_its_flag_kept_does_not_wait_for_a_new_ack(tmp_path):
+    """The trainer parked on a flag that was never cleared acks only once;
+    the next request must not re-raise and wait out ack_timeout."""
+    proxy, upstream = _signal_proxy(tmp_path, misfire_s=1.0)
+    trainer = threading.Thread(target=_ack_when_flagged, args=(tmp_path,))
+    trainer.start()
+    try:
+        # pylint: disable=protected-access
+        proxy._raise(1)
+        trainer.join(1.0)
+        started = time.time()
+        proxy._raise(2)
+        assert time.time() - started < 0.2, "re-raised a kept flag"
+    finally:
+        proxy.close()
+        upstream.shutdown()
+        upstream.server_close()
+    kinds = _kinds(tmp_path)
+    assert kinds.count("flag_up") == 1 and "flag_held" in kinds, kinds
