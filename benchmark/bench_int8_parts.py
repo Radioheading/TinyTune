@@ -2,7 +2,10 @@
 
 For each base-linear shape of ``bench_step_split`` times, as single ops
 after ``--heat`` seconds: the quantize of x (forward) and of dY (dX), and the
-int8 GEMM with its addend epilogue in each layout. Reports ms, the GEMM's
+int8 GEMM with its addend epilogue in each layout, two ways: ``sync``
+evaluates and synchronizes every call (as the other single-op benchmarks
+do), ``batched`` evaluates ``--reps`` calls together, so per-call submit /
+sync overhead is amortized as in the training graph. Reports ms, the GEMM's
 int8 TOPS (2 M K N per call) and the quantize's GB/s (input read + codes
 written), and the per-step sums (x count; estimates, no overlap).
 
@@ -18,6 +21,16 @@ from bench_int8_gemm import time_ms
 from bench_step_split import DX_SKIPPED, LINEARS
 
 from tinytune.ops import int8_gemm
+
+
+def batched_ms(fn, reps):
+    """Mean ms per call of ``reps`` calls evaluated together."""
+    mx.eval([fn() for _ in range(reps)])
+    mx.synchronize()
+    start = time.perf_counter()
+    mx.eval([fn() for _ in range(reps)])
+    mx.synchronize()
+    return (time.perf_counter() - start) / reps * 1e3
 
 
 def part_calls(m, k, n, dtype):
@@ -62,19 +75,27 @@ def main():
     while time.perf_counter() - start < args.heat:
         for key in keys:
             mx.eval(calls[key][1]())
-    times = {key: [] for key in keys}
+    timers = {"sync": time_ms, "batched": batched_ms}
+    times = {(key, t): [] for key in keys for t in timers}
     for r in range(args.rounds):
         for key in keys if r % 2 == 0 else reversed(keys):
-            times[key].append(time_ms(calls[key][1], args.reps))
+            for t, timer in timers.items():
+                times[(key, t)].append(timer(calls[key][1], args.reps))
     rows, totals = {}, {}
     for (name, part), (count, _, work) in calls.items():
-        ms = statistics.median(times[(name, part)])
-        rate = work / ms / 1e9  # TOPS for GEMMs (ops / ms / 1e9), GB/s
-        rows[f"{name}/{part}"] = {"ms": ms, "count": count, "rate": rate}
-        totals[part] = totals.get(part, 0.0) + count * ms
+        row = {"count": count}
+        for t in timers:
+            ms = statistics.median(times[((name, part), t)])
+            # ops / ms / 1e9 = TOPS for GEMMs; bytes / ms / 1e6 = GB/s.
+            rate = work / ms / (1e9 if part.startswith("gemm") else 1e6)
+            row[t] = {"ms": ms, "rate": rate}
+            totals[f"{part}/{t}"] = totals.get(f"{part}/{t}", 0.0) + count * ms
+        rows[f"{name}/{part}"] = row
         unit = "TOPS" if part.startswith("gemm") else "GB/s"
         print(
-            f"{name:20s} {part:9s} {ms:7.3f} ms x{count:2d}  {rate:7.1f} "
+            f"{name:20s} {part:9s} x{count:2d} sync {row['sync']['ms']:7.3f} "
+            f"ms {row['sync']['rate']:6.1f} {unit}, batched "
+            f"{row['batched']['ms']:7.3f} ms {row['batched']['rate']:6.1f} "
             f"{unit}",
             flush=True)
     print(json.dumps({k: round(v, 1) for k, v in totals.items()}), flush=True)
