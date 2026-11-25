@@ -9,10 +9,14 @@ mode the trainer never yields. Every checkpoint acknowledges through
 
 With ``--stash-dir`` the frozen transformer weights are released while yielded
 and restored before the step continues (``WeightStash``), for the 24 GB budget.
+``--base int8`` swaps the block linears for W8A8G8 (``tinytune.lora``), which
+halves the frozen weights the stash holds; ``--fused`` adds every elementwise
+fusion on top.
 The text encoder and VAE are dropped after the data is encoded: the step needs
 only the precomputed latents and prompt embeddings.
 
 usage: trainer.py CONFIG RUN_DIR [--seconds S] [--warm-steps N] [--stash-dir D]
+                  [--base stock|int8] [--fused]
 Writes RUN/trainer.jsonl; reads RUN/{CONTROL,STOP,REQ_FLAG}; writes TRAIN_READY.
 CONTROL is a JSON {"mode": none|block|step, "arm": str}.
 """
@@ -39,6 +43,7 @@ from mflux.models.common.training.trainer import TrainingTrainer
 from mflux.models.flux2.training_adapter.flux2_training_adapter import (
     Flux2TrainingAdapter,)
 
+from tinytune import lora
 from tinytune.sched.checkpoint import drop_trainable, load_state, save_state
 from tinytune.sched.gate import YieldGate
 from tinytune.sched.memory import (
@@ -71,7 +76,11 @@ class Trainer:
                  *,
                  check_grads=False,
                  checkpoint_every=0,
-                 resume=False):
+                 resume=False,
+                 base="stock",
+                 fused=False):
+        assert base in ("stock", "int8"), f"unknown base {base}"
+        assert base == "int8" or not fused, "the fusions need the int8 base"
         self.run_dir = Path(run_dir)
         self.check_grads = check_grads
         self.checkpoint_every = checkpoint_every
@@ -87,7 +96,7 @@ class Trainer:
         self.warm_steps = warm_steps
         self.peak_footprint = 0
         self.step_s = []
-        self._build(config, stash_dir)
+        self._build(config, stash_dir, base, fused)
         if self.resume:
             started = time.time()
             assert self.ckpt_path.exists(), f"no checkpoint at {self.ckpt_path}"
@@ -104,7 +113,7 @@ class Trainer:
                 **fields
             }) + "\n")
 
-    def _build(self, config, stash_dir):
+    def _build(self, config, stash_dir, base, fused):
         t0 = time.time()
         spec = TrainingSpec.resolve(config_path=config, resume_path=None)
         mx.random.seed(spec.seed)
@@ -147,6 +156,9 @@ class Trainer:
         # pylint: disable-next=protected-access
         TrainingTrainer._unfreeze_lora_layers(self.adapter.transformer())
         self.transformer = self.adapter.transformer()
+        if base == "int8":
+            lora.convert_base_linears(self.transformer, "int8")
+            lora.set_fusions(self.transformer, fused)
         self.transformer.gradient_checkpointing = bool(
             spec.gradient_checkpointing)
         self.optimizer = optim.AdamW(learning_rate=spec.optimizer.learning_rate)
@@ -163,6 +175,8 @@ class Trainer:
                    s=time.time() - t0,
                    low_ram=spec.low_ram,
                    quantize=spec.quantize,
+                   base=base,
+                   fused=fused,
                    items=len(self.items),
                    active_gb=mx.get_active_memory() / GB,
                    cache_gb=mx.get_cache_memory() / GB,
@@ -480,6 +494,8 @@ def main():
     ap.add_argument("--check-grads", action="store_true")
     ap.add_argument("--checkpoint-every", type=int, default=0)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--base", choices=("stock", "int8"), default="stock")
+    ap.add_argument("--fused", action="store_true")
     args = ap.parse_args()
     Trainer(args.config,
             args.run_dir,
@@ -487,7 +503,9 @@ def main():
             args.stash_dir,
             check_grads=args.check_grads,
             checkpoint_every=args.checkpoint_every,
-            resume=args.resume).run(args.seconds)
+            resume=args.resume,
+            base=args.base,
+            fused=args.fused).run(args.seconds)
 
 
 if __name__ == "__main__":
