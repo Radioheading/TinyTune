@@ -6,7 +6,8 @@ Each ``--run NAME=DIR`` is one directory written by benchmark/bench_preempt.py
 ``budget_summary.json``). Rows are runs (split by arm when a run has several),
 grouped into one table per arrival position; the multiple of a cell is the
 baseline's TTFT p50 over the row's (>1 = the row answers sooner). Baseline is
-the run named by ``--baseline``.
+the run named by ``--baseline``; several names pool their requests per cell (two
+B runs that bracket the others in time).
 
 Two different "training loss" columns appear in the published tables, so both
 are printed: ``pause`` is the training time lost per request in seconds (the
@@ -33,7 +34,8 @@ def _parse_args() -> argparse.Namespace:
                         help="Run directory; repeat.")
     parser.add_argument("--baseline",
                         required=True,
-                        help="Run name used as the B original.")
+                        nargs="+",
+                        help="Run name(s) used as the B original; pooled.")
     parser.add_argument("--limit",
                         type=float,
                         default=22.355,
@@ -133,6 +135,8 @@ def _rows(name: str, run: dict, limit: float) -> list[dict]:
         row = {
             "run":
                 name,
+            "dir":
+                str(run["dir"]),
             "arm":
                 arm,
             "pos":
@@ -222,8 +226,10 @@ def main() -> None:
         ap.add_metrics(run)
         runs.append(run)
     rows = [row for run in runs for row in _rows(run["name"], run, args.limit)]
-    baseline = [row for row in rows if row["run"] == args.baseline]
-    assert baseline, f"--baseline {args.baseline} is not one of --run"
+    names = {row["run"] for row in rows}
+    for name in args.baseline:
+        assert name in names, f"--baseline {name} is not one of --run"
+    baseline = [row for row in rows if row["run"] in args.baseline]
 
     positions = sorted({row["pos"] for row in rows})
     results = []
@@ -241,7 +247,7 @@ def main() -> None:
             for name in {r["run"] for r in rows}
         }
         for row in [r for r in rows if r["pos"] == pos]:
-            if row["run"] == args.baseline:
+            if args.baseline == [row["run"]]:
                 cold_ratio = hot_ratio = {"p50": 1.0, "min": 1.0, "max": 1.0}
             else:
                 cold_ratio = _ratio(base_cold, row["cold"])
