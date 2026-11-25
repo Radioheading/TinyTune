@@ -36,6 +36,7 @@
 - **DAe**:正式四段独立核(自己的脚本，不用 check_take.py:rc、500 步、24 GB 0 超、8 句原话、工具调用都在 completion 里)在做，换班时可能没贴完。
 
 ## 3. 在跑 / 排着(09:2x)
+- 09:4x:K1e(2c18849)/ K2e(8ff9a2f)/ K3e(7be8767)交接已推;DAe(在写 `benchmark/verify_demo_takes.py`)、DBe(渲染)还在跑，交接未推。
 - 队列空(runner 在 `lead` 会话，别动)。fail 里 `05_K1_demo_g_v2seg48l`(冒烟脚本自身问题，已解释)、`09_K1_demo_e_prevmem`(可选，不重排也行)。
 - tmux `-L inkling`:K1e K2e K3e(Opus)、DAe DBe(dpsk);09:3x 都通知 09:55 前推交接。DBe 渲染不停。不动 lead、usage_*、OBS。
 - K2 的 worktree `tt_8976db1` 已删(K2e)。`~/.cache/huggingface` 里有 K3e 07:04 误下的 klein-base-4B 一份(与 WF/hf 同 revision,lead 定不删)。
@@ -43,7 +44,7 @@
 ## 4. 下一步(≤3)
 1. 收 DBe 正式片 → K3e 核成片(t0 对齐、每张图时刻、结果卡文字、24_left 失败照原样、左臂训完和首页图在片里)→ 在 #1 贴路径给 PI / 用户。
 2. 收 DAe 的四段独立核(dpsk 的数要 Opus 复核：抽 24 GB 两段的 budget.jsonl 自己算一遍)。
-3. M6 海报素材：从 demo 四段 timeline 和 `results/report/` 取图 / 数;demo 可复用的脚本(preview / segment runner / render)是否整理进仓库，由新 lead 定。
+3. M6:PI6 已开班(PLAN 77210b3:速度节 #19、海报 #20,`cec92f0` 海报草稿);先读 PLAN 和 #19 #20 有没有 `[M5]` 要求。海报素材:从 demo 四段 timeline 和 `results/report/` 取图 / 数;demo 可复用的脚本(preview / segment runner / render)是否整理进仓库，由新 lead 定。
 
 ## 5. 坑
 - 心跳是本会话的 CronCreate(:07 / :22 / :37 / :52),换会话失效，新 lead 自己设。
