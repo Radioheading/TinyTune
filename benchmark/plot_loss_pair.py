@@ -4,9 +4,10 @@ Both arms of one seed draw the same items, timesteps and noise, so their loss
 differs only by the numerics of the change (here a bf16-level one). The top
 panel draws each arm's loss (moving mean, raw points faint); the bottom panel
 the paired difference B - A per step with its moving mean, so a drift shows
-up as a trend away from zero. Prints, per seed and averaged over seeds (max for the maximum), the mean of B - A
-over all steps, the first and the last WINDOW steps, the mean |B - A| and the
-maximum |B - A|, and writes them as JSON.
+up as a trend away from zero. Prints, per seed and averaged over seeds (the
+maximum over seeds for max |B - A|), the mean of B - A over all steps, the
+first and the last WINDOW steps, the mean |B - A| and the maximum |B - A|,
+and writes them as JSON.
 
 usage: plot_loss_pair.py --a A_s0.csv --b B_s0.csv [--a A_s1.csv --b B_s1.csv]
            --out-png OUT.png --out-json OUT.json
@@ -109,16 +110,18 @@ def main():
     fig.tight_layout()
     fig.savefig(args.out_png, dpi=150)
     seeds = result["per_seed"]
+    keys = [key for key in seeds[0] if key not in ("a", "b", "n")]
     result["seed_mean"] = {
-        key: (max if key == "max_abs" else statistics.fmean)(
-            row[key] for row in seeds) for key in seeds[0] if key not in
-        ("a", "b", "n")
+        key: (max if key == "max_abs" else statistics.fmean)
+             ([row[key] for row in seeds]) for key in keys
     }
     with open(args.out_json, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1)
     for row in seeds + [result["seed_mean"]]:
-        print({k: round(v, 6) if isinstance(v, float) else v
-               for k, v in row.items()})
+        print({
+            k: round(v, 6) if isinstance(v, float) else v
+            for k, v in row.items()
+        })
 
 
 if __name__ == "__main__":
