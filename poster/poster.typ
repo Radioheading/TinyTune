@@ -67,8 +67,9 @@
     baseline: int8 1.161×, then fusion 1.444× (2 runs per arm)]),
   stat([Quality on par], [int8 LoRA training non-inferior to bf16 (pre-registered,
     80 runs); int8 inference on par with bf16 (32 prompts)]),
-  stat([1.38–1.71× / 2.30–3.34×], [faster LLM first token while training (cold /
-    warm) vs naive switching, within a 24 GB budget (0 / 1174 samples over)]),
+  stat([1.38–1.71× / 2.30–3.34×], [faster LLM first token (cold / warm) vs naive
+    switching; fits LLM + training in 24 GB, switching memory per request
+    (0 / 1174 samples over)]),
 )
 #v(0.18in)
 
@@ -125,7 +126,8 @@
         forward GEMM incl. quantization).
       - *7-GEMM flash-attention backward:* parity with MLX (1.00–1.01×),
         not used.
-      - *24 GB co-residence:* LLM needs ≥ 17.67 GiB, only 15.1 left.
+      - *Both resident at once does not fit* (LLM ≥ 17.67 GiB, 15.1 left)
+        → switch per request.
       - *Training during decode:* normalized rates sum ≈ 1.05.
         *ANE prefill offload:* cold TTFT 9% slower.
       - *SIGSTOP* beats our yield at 48 GB (ours 0.70–0.95×) but frees no
@@ -273,7 +275,8 @@
       ], image("fig/infer_montage.png", width: 100%))
     ])
     #v(0.18in)
-    #panel([Result 4 · Preemption under 24 GB (M5)], [
+    #panel([Result 4 · Fits LLM + training in 24 GB (M5)], [
+      Memory is switched per request, not both resident at once.
       TTFT speed-up of ours (g3) over naive B (whole-step yield + full
       LLM release), p50; request arrives at x% of a training step.
       #table(
@@ -325,9 +328,10 @@
         (int8 1.16×, fusion 1.44× on top); peak memory 19.9 → 13.7 GB.
       + Quality is *non-inferior* to bf16 under the pre-registered per-run
         test; int8 inference is *on par* with bf16 on 32 prompts.
-      + int8 also makes room for the LLM: with block-granular yield, the
-        LLM's first token arrives *1.38–3.34×* sooner (cold to warm) inside
-        24 GB.
+      + int8 also makes room for the LLM: switching memory per request
+        with block-granular yield fits LLM + training in 24 GB (0 / 1174
+        samples over), and the LLM's first token arrives *1.38–3.34×*
+        sooner (cold to warm).
     ])
     #v(0.18in)
     #panel([Limitations], [

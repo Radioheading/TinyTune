@@ -14,6 +14,7 @@
 | int8 inference on par with bf16 (32 prompts) | `inference_section.md` 第 2 节;`results/infer18/stats.json` | 32 prompt × 种子 0,实测 |
 | 1.38–1.71× / 2.30–3.34× (cold / warm)(未改) | `preempt_section.md` 结论第 1 条、第 1 节主表 g3 行;`results/preempt_final_24gb.json` | g3 对 B(n0+n5),每格 6 / 6 次，实测 |
 | 0 / 1174 samples over | `preempt_section.md` 第 1 节 n4+n6 行 | 实测 |
+| fits LLM + training in 24 GB, switching memory per request(顶部第三格、Result 4 标题、Takeaway 3) | 措辞按 #20 PI7 20:06(用户定);依据同上 0 / 1174(预算 22.355 GiB,n4+n6)。"per request / not both resident at once" 与 `preempt_section.md` 3.3(同时常驻放不下)一致 | 不含新数 |
 
 ## Setup / Metrics
 
@@ -124,6 +125,7 @@
 | peak memory 19.9 → 13.7 GB | 同 Method 1 |
 | non-inferior / on par | 同 Result 2 / 3 |
 | 1.38–3.34× (cold to warm) | 同标题条(冷下界到热上界) |
+| fits LLM + training in 24 GB (0 / 1174 samples over) | 同标题条 |
 
 ## Negative results(SR、SmoothQuant 两条不在 `results/report/` 各节里,出处是 issue 帖;PI7 19:0x 定:照引帖,有 JSON 的一并写,不补新 JSON)
 
@@ -134,7 +136,7 @@
 | SmoothQuant α = 0.5: +0.0020 → +0.0016;target ≤ +0.0007 | #10 QX 00:59、PI 01:01。相关 JSON `results/sq/sq_layers_can.json` 是逐层相对误差(α = 0 / 0.5 / 0.7 / 0.85),不含 loss 差,海报不引其数 | 实测，各 1 次 |
 | group-wise g ≤ 256 slower than bf16: 0.41–0.80× (forward GEMM incl. quantization) | `speed_section.md` 第 4 节(256 0.65–0.80×、128 0.41–0.52×);`results/int8_group_cost.json` | 实测,kernel 级。#10 PI 00:18 的 0.39–0.87× 是另一种切法(含 dX),海报按速度节 |
 | 7-GEMM flash-attention backward: parity with MLX (1.00–1.01×), not used | `speed_section.md` 第 4 节(N = 1536 1.014×、N = 8704 1.003×);`results/flash_attn_bwd.json`;"7-GEMM" 指 K1 版(#19 PI7 19:0x) | 实测 |
-| LLM needs ≥ 17.67 GiB, only 15.1 left | `preempt_section.md` 第 3.3 节 | 实测 |
+| Both resident at once does not fit (LLM ≥ 17.67 GiB, 15.1 left) → switch per request | `preempt_section.md` 第 3.3 节;措辞按 #20 PI7 20:06 | 实测,数未改 |
 | normalized rates sum ≈ 1.05 | `preempt_section.md` 第 3.1 节(d1 三档 1.045–1.055) | 实测，每臂 4 次 |
 | ANE: cold TTFT 9% slower | `preempt_section.md` 第 3.2 节(1.093) | 实测，各 3 次 |
 | SIGSTOP: ours 0.70–0.95×;94 / 325 samples over 24 GB | `preempt_section.md` 结论第 3 条(后者引自 #5 01:08) | 实测 |
