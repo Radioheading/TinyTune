@@ -4,16 +4,20 @@
 Reads M5 measurements already on main (#19 task book, PI6 14:4x) and prints
 the markdown tables of ``results/report/speed_section.md``. No new timing:
 
-* 500-step wall clock (``s60_abccba`` headline, encoders offloaded on both
-  sides; ``f60_acca`` mflux's resident default as a footnote; ``final_abccba`` / ``strict_acca`` / ``gate2_abba_recheck``
-  for the old 100-layer config): each arm's means and every stored ratio are
-  recomputed from the segments and asserted equal.
+* 500-step wall clock: the headline ladder ``ladder60`` (strong baseline S,
+  + int8 I, + fusions F; S / I x I / F = S / F asserted; ``ladder60_g1_noisy``
+  is the discarded first group, an appendix), ``s60_abccba`` as the comparison
+  on mflux's default numerics (fp32 GEMM, fp32 attention), ``f60_acca``
+  mflux's resident default as a footnote, ``final_abccba`` / ``strict_acca`` /
+  ``gate2_abba_recheck`` for the old 100-layer config: each arm's means and
+  every stored ratio are recomputed from the segments and asserted equal.
 * Denominator choice (``mflux_baseline_512``): mflux's own options, steady
   state, powermode 2.
 * Same-process steady-state ablations (``m5_three_arm_512``, ``fused_ops``,
   ``fused_step``, ``unpack_proj``, ``keep_lora_h``): stored speedups
   recomputed from the phase medians.
-* Per-step split of the int8 arm and kernel-level numbers (``step_split*``,
+* Per-step split of F at 60 layers (``step_split60_F``), of the old int8 arm
+  and kernel-level numbers (``step_split*``,
   ``int8_parts``, ``m5_three_arm_512`` split, ``sdpa_dtype``).
 * Negative results (``flash_attn_bwd``, ``lora_in_quant_ops``,
   ``lora_epilogue``, ``step_split`` one-eval, ``attn_bwd_parts``,
@@ -27,6 +31,20 @@ import contextlib
 import json
 import statistics as st
 from pathlib import Path
+
+# Headline ladder (#19 PI6 16:5x, PI7 19:0x; numbers judged PI6 17:4x).
+LADDER = {
+    "S": "S = mflux + bf16 线性 + bf16 attention",
+    "I": "I = S + int8 W8A8G8",
+    "F": "F = I + 全部融合",
+    "C": "C = F 的命令跑 s60 代码 `754ca6a`",
+}
+LADDER_ROWS = (
+    ("**S / F**", "S", "F"),
+    ("S / I(int8 W8A8G8)", "S", "I"),
+    ("I / F(融合)", "I", "F"),
+    ("F / C(有无代码回退)", "F", "C"),
+)
 
 # Arm labels used in the section (#1 M5 lead 02:5x / 03:3x, #4 DAc 03:40).
 # Headline wording: both sides offload the text encoder (+ VAE) after the
@@ -48,6 +66,17 @@ FUSED_ARMS = {
     "I": "H + bf16 attention",
     "J": "H + 线性胶水并进 int8 kernel(= `--fused`)",
     "M": "J + bf16 attention(= `--fused --bf16-attention`)",
+}
+
+SPLIT_NAMES = {
+    "int8_fwd": "int8 前向 GEMM(含量化)",
+    "int8_dx": "int8 dX GEMM(含量化)",
+    "attn_bwd": "attention 反向(MLX bf16 SDPA)",
+    "lora": "LoRA 支路(bf16)",
+    "elementwise": "其余逐元素(已融合后)",
+    "attn_fwd": "attention 前向",
+    "optimizer": "AdamW",
+    "unclassified": "未归类(整步 − 各类之和)",
 }
 
 
@@ -134,10 +163,15 @@ def _ratio_header() -> None:
     print("|---|---|---|---|---|---|---|---|")
 
 
-def _ratio_row(name: str, data: dict, base: str, arm: str) -> dict:
+def _ratio_row(name: str,
+               data: dict,
+               base: str,
+               arm: str,
+               stored: dict | None = None) -> dict:
+    """One ratio row; asserts it against the JSON's stored ratio if given."""
     r = abba_ratios(data, base, arm)
-    if arm in data["ratios"] and base == "A":
-        _check_stored(r, data["ratios"][arm], f"{data['note']} {arm}")
+    if stored is not None:
+        _check_stored(r, stored, f"{name} {base}/{arm}")
     a, b = data["arms"][base], data["arms"][arm]
     paired = " / ".join(f"{p:.3f}" for p in r["paired_total_ratios"])
     print(f"| {name} | **{_x(r['total_ratio'])}** | {paired} | "
@@ -147,16 +181,76 @@ def _ratio_row(name: str, data: dict, base: str, arm: str) -> dict:
     return r
 
 
+def _ladder_ratios(data: dict, rows: tuple) -> dict:
+    """Ratio rows of a ladder; asserts S / I x I / F = S / F."""
+    got = {
+        (b, a): _ratio_row(n, data, b, a, data["ratios"][f"{b}/{a}"])
+        for n, b, a in rows
+    }
+    si, i_f, sf = got[("S", "I")], got[("I", "F")], got[("S", "F")]
+    for key in ("total_ratio", "equal_frequency_ratio", "sum_step_ratio",
+                "steady_ratio"):
+        _close(si[key] * i_f[key], sf[key], f"S/I x I/F {key}")
+    for a, b, c in zip(si["paired_total_ratios"], i_f["paired_total_ratios"],
+                       sf["paired_total_ratios"]):
+        _close(a * b, c, "S/I x I/F paired")
+    return got
+
+
+def table_ladder(root: Path) -> None:
+    """Headline ladder S -> I -> F at 60 layers, and the discarded group 1."""
+    data = _load(root, "ladder60")
+    print(f"### 头条:强基线阶梯(`ladder60.json`,{' '.join(data['pattern'])},"
+          "每段 1 个进程、500 步;四臂都在编码完 prompt 后 offload 文本编码器 + VAE,"
+          f"不开检查点;代码 `{data['commit']}`)\n")
+    _segment_table(data, LADDER)
+    print()
+    _ratio_header()
+    _ladder_ratios(data, LADDER_ROWS)
+    arms = data["arms"]
+    print("\n峰值 metal GB(各臂两段最大):" +
+          ",".join(f"{k} {arms[k]['max_peak_metal_gb']:.2f}" for k in LADDER) +
+          "。")
+
+    by_seed = {
+        arm: sorted(arms[arm]["segments"], key=lambda g: g["seed"])
+        for arm in ("F", "C")
+    }
+    for f, c in zip(by_seed["F"], by_seed["C"]):
+        for key in ("loss_first5", "loss_last100_mean"):
+            assert f[key] == c[key], (f["tag"], c["tag"], key)
+    print("\nF 与 C 同种子的 loss(前 5 步、后 100 步均值)逐位相同。")
+
+    s60 = _load(root, "s60_abccba")["arms"]
+    vs = data["versus_s60"]
+    for key, s60_arm, arm in (("A_over_S", "A", "S"), ("C_over_F", "C", "F")):
+        _close(s60[s60_arm]["mean_total_s"] / arms[arm]["mean_total_s"],
+               vs[key]["total_ratio"], key)
+    print(f"\n跨组参考,{vs['kind']}:s60 的 A′ / 本组 S = "
+          f"{s60['A']['mean_total_s']:.2f} / {arms['S']['mean_total_s']:.2f} = "
+          f"{_x(vs['A_over_S']['total_ratio'])};s60 的 C′ / 本组 F = "
+          f"{s60['C']['mean_total_s']:.2f} / {arms['F']['mean_total_s']:.2f} = "
+          f"{_x(vs['C_over_F']['total_ratio'])}。")
+
+    noisy = _load(root, "ladder60_g1_noisy")
+    print(f"\n### 附录:作废的第 1 组(`ladder60_g1_noisy.json`,"
+          f"{' '.join(noisy['pattern'])},同一代码 `{noisy['commit']}`;"
+          "作废原因见正文)\n")
+    _ratio_header()
+    _ladder_ratios(noisy, LADDER_ROWS[:3])
+
+
 def table_headline(root: Path) -> None:
-    """Headline (encoders offloaded) and the resident-default footnote."""
+    """mflux default numerics (s60) and the resident-default footnote."""
     s60 = _load(root, "s60_abccba")
-    print("### 头条(`s60_abccba.json`,A′ B′ C′ C′ B′ A′,每段 1 个进程、500 步、"
+    print("\n### 对照:mflux 默认数值路径(fp32 GEMM、fp32 attention)"
+          "(`s60_abccba.json`,A′ B′ C′ C′ B′ A′,每段 1 个进程、500 步、"
           "段前空闲 60 s;三臂都在编码完 prompt 后 offload 文本编码器 + VAE)\n")
     _segment_table(s60, S60)
     print()
     _ratio_header()
-    _ratio_row("**A′ / C′**", s60, "A", "C")
-    _ratio_row("**A′ / B′**", s60, "A", "B")
+    _ratio_row("**A′ / C′**", s60, "A", "C", s60["ratios"]["C"])
+    _ratio_row("**A′ / B′**", s60, "A", "B", s60["ratios"]["B"])
     _ratio_row("B′ / C′(bf16 attention 单独)", s60, "B", "C")
     print(f"\n配置:{s60['note']};生成器 commit `{s60['commit']}`。")
 
@@ -166,7 +260,7 @@ def table_headline(root: Path) -> None:
     _segment_table(f60, F60)
     print()
     _ratio_header()
-    _ratio_row("A / C\\*", f60, "A", "C")
+    _ratio_row("A / C\\*", f60, "A", "C", f60["ratios"]["C"])
     print(f"\n配置:{f60['note']};生成器 commit `{f60['commit']}`。")
 
     cross = (f60["arms"]["A"]["mean_total_s"] /
@@ -319,29 +413,50 @@ def table_ablation(root: Path) -> None:
         f"(JSON 存 3 位) |")
 
 
+def table_split60(root: Path) -> None:
+    """Op classes of F at 60 layers: single ops x count, two runs."""
+    data = _load(root, "step_split60_F")
+    step = data["step"]
+    _close(
+        st.mean(p["median_s"] for p in step["phases"]) * 1e3, step["median_ms"],
+        "split60 step")
+    runs = data["ops"]
+    for name, run in runs.items():
+        classes = run["classes_ms_per_step"]
+        _close(sum(classes.values()), step["median_ms"], f"split60 {name}")
+        _close(classes["unclassified"], run["unclassified_ms"], name)
+    print(f"\n### F 一步的拆分(60 层,`step_split60_F.json`;整步 "
+          f"`{step['queue_item']}` {step['median_ms']:.1f} ms 实测,"
+          f"{len(step['phases'])} 相中位的均值,{step['mean_mhz']:.1f} MHz;"
+          "各类 = 单算子 batched 计时 × 每步次数,估算,不算重叠;"
+          "未归类 = 整步 − 各类之和)\n")
+    print("| 类 | " + " | ".join(
+        f"`{r['queue_item']}` ms / 步({r['mhz']} MHz)" for r in runs.values()) +
+          " | 占整步(" + "、".join(runs) + ") |")
+    print("|---|" + "---|" * (len(runs) + 1))
+    first = next(iter(runs.values()))["classes_ms_per_step"]
+    for key in sorted(first, key=lambda k: (k == "unclassified", -first[k])):
+        cells = [r["classes_ms_per_step"][key] for r in runs.values()]
+        print(f"| {SPLIT_NAMES[key]} | " +
+              " | ".join(f"{c:.1f}" for c in cells) + " | " +
+              " / ".join(f"{c / step['median_ms']:.1%}" for c in cells) + " |")
+
+
 def table_split(root: Path) -> None:
-    """Per-step split of the int8 arm, then kernel-level numbers."""
+    """Per-step split of the old int8 arm, then kernel-level numbers."""
     split = _load(root, "step_split_unpack")
     keep = _load(root, "keep_lora_h")["step"]
     measured = st.mean(p["total_s"] for p in keep["phases"] if p["arm"] == "P")
     total = sum(split["classes_ms_per_step"].values())
     _close(total, split["sum_ms_per_step"], "split sum")
-    print(f"\n### int8 臂一步的拆分(`step_split_unpack.json`,`{split['queue_item']}`,"
-          f"{split['arm']};单算子 batched 计时 × 每步次数,估算,不算重叠)\n")
+    print(
+        f"\n### 旧 int8 臂一步的拆分(100 层,`step_split_unpack.json`,`{split['queue_item']}`,"
+        f"{split['arm']};单算子 batched 计时 × 每步次数,估算,不算重叠)\n")
     print("| 类 | ms / 步(估算) | 占合计 |")
     print("|---|---|---|")
-    names = {
-        "int8_fwd": "int8 前向 GEMM(含量化)",
-        "int8_dx": "int8 dX GEMM(含量化)",
-        "attn_bwd": "attention 反向(MLX bf16 SDPA)",
-        "lora": "LoRA 支路(bf16)",
-        "elementwise": "其余逐元素(已融合后)",
-        "attn_fwd": "attention 前向",
-        "optimizer": "AdamW",
-    }
     for key, ms in sorted(split["classes_ms_per_step"].items(),
                           key=lambda kv: -kv[1]):
-        print(f"| {names[key]} | {ms:.1f} | {ms / total:.1%} |")
+        print(f"| {SPLIT_NAMES[key]} | {ms:.1f} | {ms / total:.1%} |")
     print(f"| 合计 | {total:.1f} | |")
     print(f"\n同一臂(`--fused --bf16-attention` 含 proj 解包)整步实测 "
           f"{measured:.3f} s(`keep_lora_h.json` 的 P 两段均值,"
@@ -463,10 +578,12 @@ def main() -> None:
             stack.enter_context(
                 contextlib.redirect_stdout(
                     stack.enter_context(args.out.open("w"))))
+        table_ladder(args.results)
         table_headline(args.results)
         table_old(args.results)
         table_denominator(args.results)
         table_ablation(args.results)
+        table_split60(args.results)
         table_split(args.results)
         table_negative(args.results)
 

@@ -18,10 +18,11 @@ Subcommands
            29 are the lowest fidelity values picked from the data (Q DINO,
            O DINO, O CLIP-I), 31 is the text sign.
   speed    #19 training speed: 500-step wall clock per arm (mean bar, one dot
-           per segment) of the headline group s60_abccba.json from --root
-           (results/; both sides offload the text encoder + VAE), with each
-           arm's multiple of mflux bf16; mflux's resident default
-           (f60_acca.json) is a footnote line.
+           per segment) of the headline ladder ladder60.json from --root
+           (results/; S strong baseline, I + int8, F + fusions; all offload
+           the text encoder + VAE), with S / arm; s60's A' (mflux default
+           numerics) is a pale reference bar and mflux's resident default
+           (f60_acca.json) a footnote line.
 
 Usage (from the repo root):
   python -m benchmark.report_figures paired --root ~/inkling_dm/out/tinytune/gate1 \
@@ -273,52 +274,74 @@ def plot_infer(root, scores, out, dpi=110):
     fig.savefig(out, dpi=dpi)
 
 
-SPEED_ARMS = (('A', "A': mflux bf16"), ('B', "B': int8 + fused"),
-              ('C', "C': int8 + fused\n+ bf16 attention"))
+SPEED_ARMS = (('S', 'S: mflux, bf16 linears\n+ bf16 attention'),
+              ('I', 'I: S + int8\nW8A8G8'), ('F', 'F: I + fusions\n(final)'))
 
 
 def plot_speed(root, out, dpi=110):
-    """Bars of mean 500-step wall clock (s60); dots are the two segments."""
-    with open(os.path.join(root, 's60_abccba.json'), encoding='utf-8') as f:
+    """Bars of mean 500-step wall clock (ladder60); dots are the segments.
+
+    s60's A' (mflux default numerics, another session) is a pale reference
+    bar; its multiple is not drawn against S.
+    """
+    with open(os.path.join(root, 'ladder60.json'), encoding='utf-8') as f:
         data = json.load(f)['arms']
+    with open(os.path.join(root, 's60_abccba.json'), encoding='utf-8') as f:
+        s60 = json.load(f)
     with open(os.path.join(root, 'f60_acca.json'), encoding='utf-8') as f:
         resident = json.load(f)['ratios']['C']['total_ratio']
-    base = data['A']['mean_total_s']
-    fig, ax = plt.subplots(figsize=(6, 4.2))
-    for i, (arm, _) in enumerate(SPEED_ARMS):
+    base = data['S']['mean_total_s']
+    ref = s60['arms']['A']
+    fig, ax = plt.subplots(figsize=(6.4, 4.4))
+    ax.bar(0, ref['mean_total_s'], width=0.6, color=BF16_COLOR, alpha=0.3)
+    for seg in ref['segments']:
+        ax.plot(0, seg['total_s'], 'o', color=MUTED, markersize=3)
+    ax.text(0,
+            ref['mean_total_s'] + 10,
+            f"{ref['mean_total_s']:.0f} s",
+            ha='center',
+            va='bottom',
+            fontsize=8,
+            color=MUTED)
+    for i, (arm, _) in enumerate(SPEED_ARMS, start=1):
         mean = data[arm]['mean_total_s']
-        color = BF16_COLOR if arm == 'A' else NAIVE_COLOR
+        color = BF16_COLOR if arm == 'S' else NAIVE_COLOR
         ax.bar(i, mean, width=0.6, color=color)
         for seg in data[arm]['segments']:
             ax.plot(i, seg['total_s'], 'o', color=INK, markersize=3)
         text = f'{mean:.0f} s'
-        if arm != 'A':
-            text += f'\n{base / mean:.3f}x'
+        if arm != 'S':
+            text += f'\nS / {arm} {base / mean:.3f}x'
+        if arm == 'F':
+            text += f"\nI / F {data['I']['mean_total_s'] / mean:.3f}x"
         ax.text(i,
-                mean + 10,
+                max(seg['total_s'] for seg in data[arm]['segments']) + 8,
                 text,
                 ha='center',
                 va='bottom',
                 fontsize=8,
                 color=INK)
-    ax.set_xticks(range(len(SPEED_ARMS)), [label for _, label in SPEED_ARMS],
+    labels = ["A' (reference):\nmflux default\nnumerics, s60"]
+    ax.set_xticks(range(len(SPEED_ARMS) + 1),
+                  labels + [label for _, label in SPEED_ARMS],
                   fontsize=8)
     ax.spines[['top', 'right']].set_visible(False)
     ax.set_ylim(0, 640)
     ax.set_ylabel('500-step wall clock (s), mean of 2 segments', fontsize=8)
     ax.set_title(
-        'M5 Max, DreamBooth dog 512^2, 60 LoRA layers (r16); both sides\n'
-        'offload the text encoder + VAE after encoding the prompts.\n'
-        'Multiple = mflux bf16 / arm (measured, 2 segments per arm)',
+        'M5 Max, DreamBooth dog 512^2, 60 LoRA layers (r16), no checkpointing;\n'
+        'all arms offload the text encoder + VAE after encoding the prompts.\n'
+        'S I F: one S I F C C F I S group (measured, 2 segments per arm)',
         fontsize=8,
         color=INK)
     fig.text(0.01,
-             0.01,
-             f'Footnote: with mflux\'s default (encoders resident, A swaps) '
-             f'A / C* = {resident:.3f}x',
+             0.01, f"A' is another group (pale, not paired with S I F): "
+             f"A' / C' = {s60['ratios']['C']['total_ratio']:.3f}x.\n"
+             f"Footnote: encoders resident (mflux default) A / C* = "
+             f"{resident:.3f}x",
              fontsize=7,
              color=MUTED)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig(out, dpi=dpi)
 
 
