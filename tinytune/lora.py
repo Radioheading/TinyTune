@@ -305,13 +305,15 @@ def convert_base_linears(transformer,
 
     for root in BLOCK_ROOTS:
         for i, block in enumerate(getattr(transformer, root)):
-            leaves = block.leaf_modules()
             block.update_modules(
                 tree_map_with_path(
                     lambda p, m, r=root, i=i: replace(r, i, p, m),
-                    leaves,
+                    block.leaf_modules(),
                     is_leaf=lambda m: isinstance(m, nn.Module)))
-    mx.clear_cache()
+            # Give each block's replaced weights back at once, so that the
+            # stock and converted copies of the base never coexist whole
+            # (the trainer converts under the 24 GB budget).
+            mx.clear_cache()
     return count
 
 
