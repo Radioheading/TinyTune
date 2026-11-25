@@ -14,6 +14,9 @@ needs fused=on; passes --bf16-attention), rounding (int8 only, e.g.
 stochastic), smooth_calib and smooth_alpha (int8 only, SmoothQuant), repo
 and python (per-arm overrides).
 
+``--runner-arg`` appends an extra flag to every segment (e.g. a sigma grid
+shared by all arms).
+
 Example (four arms, 20 steps, one item):
   python benchmark/gen_abba_queue.py --single-item --group smoke_arms20 \
     --prefix 05_DA --steps 20 --kind c --timeout 240 --idle 2 --warmup 0 \
@@ -111,6 +114,12 @@ def _parse_args() -> argparse.Namespace:
                                  "venv_mflux/bin/python"))
     parser.add_argument("--hf-cache",
                         default="/Users/Shared/dev/scratch/inkling/work/WF/hf")
+    parser.add_argument("--runner-arg",
+                        action="append",
+                        default=[],
+                        metavar="ARG",
+                        help="Extra argument appended to every segment, e.g. "
+                        "--runner-arg '--sigma-grid-steps 28'; repeat.")
     parser.add_argument("--single-item",
                         action="store_true",
                         help="Put all segments in one item (smoke).")
@@ -213,6 +222,7 @@ def _segment_command(arm: Arm, args: argparse.Namespace, tag: str,
         f"--data {shlex.quote(args.data)}",
         f"--steps {args.steps}",
         *_arm_flags(arm),
+        *args.runner_arg,
         f"--seed {seed}",
         f"--warmup-steps {args.warmup}",
         f"--idle-s {args.idle}",
@@ -352,6 +362,8 @@ def main() -> None:
                            check=True).stdout.decode().strip(),
         "note":
             args.note,
+        "runner_args":
+            args.runner_arg,
         "items": [{
             "name":
                 item["name"],
