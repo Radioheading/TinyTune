@@ -7,7 +7,7 @@
 +        "--quant",
 +        type=str,
 +        default="none",
-+        choices=["none", "w8a8g8", "w8a8g8_sr", "w8a8"],
++        choices=["none", "w8a8g8", "w8a8g8_sr", "w8a8", "w8a8g8_keep"],
 +        help="Emulate W8A8G8 on the frozen base linears of the transformer blocks (TinyTune emulation/).",
 +    )
 +    parser.add_argument(
@@ -32,7 +32,7 @@
 +        if args.sq_calib is not None:
 +            amax_x = torch.load(args.sq_calib)["amax_x"]
 +            scales = smoothquant.smooth_scales(smoothquant.base_linears(transformer), amax_x, args.sq_alpha)
-+        n = int8_linear.patch_base_linears(transformer, int8_linear.CONFIGS[args.quant], scales)
++        n = int8_linear.patch_arm(transformer, args.quant, scales)
 +        logger.info(f"{args.quant}: replaced {n} base linears, SmoothQuant alpha {args.sq_alpha if scales else None}")
  
      def unwrap_model(model):

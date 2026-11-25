@@ -2,12 +2,14 @@
 # Gate 1 (E2 #8) chain on one GPU: for each SUBJECT:CLASS in order, train one
 # arm with one training seed (500 steps, train.sh recipe), then generate the
 # standard DreamBooth prompts x inference seeds 0-3 into the run directory.
-# ARM none generates on a bf16 base, w8a8g8* on a W8A8 base; ARM base only
-# generates without LoRA (bf16) and ignores SEED. Finished LoRAs are reused.
+# ARM none generates on a bf16 base, w8a8g8_keep on a W8A8 base with the
+# int8_linear.KEEP_BF16 layers in bf16, other w8a8g8* on a W8A8 base; ARM
+# base only generates without LoRA (bf16) and ignores SEED. Finished LoRAs
+# are reused.
 #
 # usage: CUDA_VISIBLE_DEVICES=g gate1.sh ARM SEED SUBJECT:CLASS...
 set -euo pipefail
-(($# >= 3)) || { sed -n 2,9p "$0"; exit 1; }
+(($# >= 3)) || { sed -n 2,10p "$0"; exit 1; }
 arm=$1 seed=$2
 shift 2
 
@@ -27,7 +29,11 @@ for subject_class in "$@"; do
     out=$out_root/$subject/base
   else
     out=$out_root/$subject/${arm}_s$seed
-    [[ $arm == none ]] || base=w8a8
+    case $arm in
+      none) ;;
+      w8a8g8_keep) base=w8a8_keep ;;
+      *) base=w8a8 ;;
+    esac
     mkdir -p "$out"
     [[ -f $out/pytorch_lora_weights.safetensors ]] ||
       "$repo/examples/dreambooth/train.sh" "$out" "$arm" 500 "$seed" \

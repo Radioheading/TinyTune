@@ -7,6 +7,8 @@ Stochastic rounding uses a different random stream; it is checked for its
 support (floor or floor + 1) and for unbiasedness.
 """
 import copy
+import fnmatch
+import json
 import os
 
 import numpy as np
@@ -127,6 +129,78 @@ def test_stochastic_rounding():
     lo = torch.floor(scaled * (1 - 1e-6))
     assert bool(((draws >= lo - 1e-6) & (draws <= lo + 1 + 1e-6)).all())
     assert (draws.mean(0) - scaled).abs().max() < 0.1
+
+
+def _toy_transformer():
+    """Two double- and two single-stream blocks with klein's linear names."""
+    nn = torch.nn
+
+    def module(**children):
+        m = nn.Module()
+        for k, v in children.items():
+            setattr(m, k, v)
+        return m
+
+    torch.manual_seed(0)
+    lin = lambda: nn.Linear(64, 64, device="cuda", dtype=torch.bfloat16)  # pylint: disable=unnecessary-lambda-assignment
+    double = lambda: module(  # pylint: disable=unnecessary-lambda-assignment
+        attn=module(to_q=lin(), to_out=nn.ModuleList([lin()]), to_add_out=lin()
+                   ),
+        ff=module(linear_in=lin(), linear_out=lin()),
+        ff_context=module(linear_in=lin(), linear_out=lin()))
+    single = lambda: module(attn=module(to_qkv_mlp_proj=lin(), to_out=lin()))  # pylint: disable=unnecessary-lambda-assignment
+    return module(transformer_blocks=nn.ModuleList([double(),
+                                                    double()]),
+                  single_transformer_blocks=nn.ModuleList([single(),
+                                                           single()]))
+
+
+def test_keep_arm():
+    """Kept layers equal the bf16 layers bit for bit, the others naive."""
+    base = _toy_transformer()
+    keep, naive = copy.deepcopy(base), copy.deepcopy(base)
+    assert int8_linear.patch_arm(keep, "w8a8g8_keep") == 12
+    assert int8_linear.patch_arm(naive, "w8a8g8") == 18
+    x = torch.randn(32, 64, device="cuda", dtype=torch.bfloat16)
+    dy = torch.randn(32, 64, device="cuda", dtype=torch.bfloat16)
+    n_kept = 0
+    for name, m in base.named_modules():
+        if type(m) is not torch.nn.Linear:  # pylint: disable=unidiomatic-typecheck
+            continue
+        kept = name.endswith(
+            (".ff.linear_out",
+             ".ff_context.linear_out")) or (name.startswith("single") and
+                                            name.endswith(".attn.to_out"))
+        n_kept += kept
+        ref = m if kept else naive.get_submodule(name)
+        got = keep.get_submodule(name)
+        assert type(got) is type(ref), name  # pylint: disable=unidiomatic-typecheck
+        outs = []
+        for layer in (got, ref):
+            xi = x.clone().requires_grad_()
+            y = layer(xi)
+            y.backward(dy)
+            outs.append((y.detach(), xi.grad))
+        assert torch.equal(outs[0][0], outs[1][0]), name
+        assert torch.equal(outs[0][1], outs[1][1]), name
+    assert n_kept == 6
+
+
+def test_keep_patterns_on_klein_names():
+    """On klein's 100 base linears the keep arm leaves 30 layers in bf16."""
+    path = os.path.join(os.path.dirname(__file__), "..", "results", "sq",
+                        "base_linears.json")
+    with open(path, encoding="utf-8") as f:
+        names = [layer["name"] for layer in json.load(f)["layers"]]
+    kept = [
+        n for n in names if any(
+            fnmatch.fnmatchcase(n, p)
+            for p in int8_linear.KEEP_BF16["w8a8g8_keep"])
+    ]
+    assert len(names) == 100 and len(kept) == 30
+    assert {n.split(".", 2)[2] for n in kept
+           } == {"ff.linear_out", "ff_context.linear_out", "attn.to_out"}
+    assert not any(n.endswith("to_out.0") for n in kept)
 
 
 def _klein_block_inputs():

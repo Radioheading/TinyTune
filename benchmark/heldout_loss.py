@@ -1,6 +1,7 @@
 """E6a (#8): denoising loss of trained LoRAs on a fixed batch.
 
-Every LoRA is evaluated with the same base forward (bf16 by default, or W8A8)
+Every LoRA is evaluated with the same base forward (bf16 by default, or a
+quantized base of ``int8_linear.BASES``)
 on the same (image, timestep, noise) triples, so differences between arms
 measure the LoRA itself and not the forward quantization it was trained with.
 The loss is the trainer's: flow matching on BN-normalized, patchified VAE
@@ -23,7 +24,6 @@ from diffusers import FlowMatchEulerDiscreteScheduler, Flux2KleinPipeline
 from PIL import Image, ImageOps
 
 from emulation import int8_linear
-from tinytune import quant
 
 ROOT = os.path.expanduser("~/inkling_dm")
 
@@ -114,8 +114,8 @@ def evaluate_subject(args, subject, class_name):
                         generator=gen,
                         device="cuda",
                         dtype=x0.dtype)
-    if args.forward == "w8a8":
-        int8_linear.patch_base_linears(pipe.transformer, quant.W8A8G8)
+    if args.forward != "bf16":
+        int8_linear.patch_arm(pipe.transformer, int8_linear.BASES[args.forward])
     result = {}
     for name in runs:
         if name == "base":
@@ -160,7 +160,9 @@ def main():
                         nargs="+",
                         default=["none", "w8a8g8", "w8a8g8_sr"])
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
-    parser.add_argument("--forward", choices=["bf16", "w8a8"], default="bf16")
+    parser.add_argument("--forward",
+                        choices=["bf16", *int8_linear.BASES],
+                        default="bf16")
     parser.add_argument("--n_sigma", type=int, default=16)
     parser.add_argument("--n_draw", type=int, default=2)
     parser.add_argument("--noise_seed", type=int, default=0)
@@ -183,6 +185,9 @@ def main():
             "sigmas": sigmas.tolist(),
             "loss_by_sigma": {
                 k: v.mean(dim=(0, 2)).tolist() for k, v in result.items()
+            },
+            "loss_by_image": {
+                k: v.mean(dim=(1, 2)).tolist() for k, v in result.items()
             },
         }
         print(subject, json.dumps(diffs), flush=True)

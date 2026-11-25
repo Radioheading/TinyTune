@@ -5,7 +5,8 @@ and with ``--grid`` also ``grid.jpg`` (one row per seed, one column per
 prompt). All seeds of a prompt run as one batch; each image still draws its
 latents from its own seeded generator. The base
 transformer runs in bf16 or with W8A8 base linears (the forward numerics of
-``emulation/int8_linear.py``; the LoRA branch stays bf16).
+``emulation/int8_linear.py``; the LoRA branch stays bf16); ``w8a8_keep`` keeps
+the layers of ``int8_linear.KEEP_BF16`` in bf16.
 """
 import argparse
 import os
@@ -16,7 +17,6 @@ from PIL import Image
 
 from emulation import int8_linear
 from examples.dreambooth import prompts as db_prompts
-from tinytune import quant
 
 
 def parse_args():
@@ -26,7 +26,9 @@ def parse_args():
                         default=os.path.expanduser(
                             "~/inkling_dm/models/flux2/FLUX.2-klein-base-4B"))
     parser.add_argument("--lora", help="pytorch_lora_weights.safetensors")
-    parser.add_argument("--base", choices=["bf16", "w8a8"], default="bf16")
+    parser.add_argument("--base",
+                        choices=["bf16", *int8_linear.BASES],
+                        default="bf16")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--prompts", help="text file, one prompt per line")
     source.add_argument("--class_name",
@@ -47,9 +49,9 @@ def load_pipeline(model, lora, base):
     pipe.set_progress_bar_config(disable=True)
     if lora:
         pipe.load_lora_weights(lora)
-    if base == "w8a8":
-        # Inference has no backward, so only the W8A8 part of W8A8G8 acts.
-        int8_linear.patch_base_linears(pipe.transformer, quant.W8A8G8)
+    if base != "bf16":
+        # Inference has no backward, so only the W8A8 part of the arm acts.
+        int8_linear.patch_arm(pipe.transformer, int8_linear.BASES[base])
     return pipe
 
 

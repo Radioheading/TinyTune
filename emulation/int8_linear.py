@@ -6,6 +6,8 @@ exact int32 accumulation (``torch._int_mm``), fp32 epilogue. The only
 difference from the numpy reference is the random stream of stochastic
 rounding.
 """
+import fnmatch
+
 import torch
 from torch import nn
 
@@ -16,7 +18,19 @@ CONFIGS = {
     "w8a8g8_sr": quant.W8A8G8_SR,
     # Diagnostic: dY stays unquantized, to attribute a loss to dY rounding.
     "w8a8": quant.QuantConfig(grad=False),
+    "w8a8g8_keep": quant.W8A8G8,
 }
+# Layers left in bf16 per arm (fnmatch patterns on the names of
+# ``smoothquant.base_linears``). ``_keep``: the three layer types with the
+# largest W8A8 error, whose inputs are MLP / attention outputs (E7 step 1,
+# results/sq/sq_layers_can.json; #10 PI2 01:29).
+KEEP_BF16 = {
+    "w8a8g8_keep": ("transformer_blocks.*.ff.linear_out",
+                    "transformer_blocks.*.ff_context.linear_out",
+                    "single_transformer_blocks.*.attn.to_out"),
+}
+# Quantized inference bases and the arm whose forward each one runs.
+BASES = {"w8a8": "w8a8g8", "w8a8_keep": "w8a8g8_keep"}
 
 
 def quantize_rows(x, rounding="nearest"):
@@ -120,38 +134,49 @@ class Int8Linear(nn.Module):
                 f"smooth={self.s_in is not None}")
 
 
-def patch_linears(module, config, scales=None, prefix=""):
+def patch_linears(module, config, scales=None, prefix="", keep=()):
     """Replace every ``nn.Linear`` under ``module`` except LoRA layers.
 
     ``scales`` maps ``prefix + name`` (without peft's ``.base_layer``) to a
     SmoothQuant vector; every replaced layer must have one if it is given.
+    Layers whose such name matches a pattern in ``keep`` stay as they are.
     Returns the number of replaced layers.
     """
-    targets = [(name, m)
-               for name, m in module.named_modules()
-               if type(m) is nn.Linear and "lora_" not in name]  # pylint: disable=unidiomatic-typecheck
-    for name, linear in targets:
+    targets = []
+    for name, m in module.named_modules():
+        key = prefix + name.replace(".base_layer", "")
+        if (type(m) is nn.Linear and "lora_" not in name and  # pylint: disable=unidiomatic-typecheck
+                not any(fnmatch.fnmatchcase(key, p) for p in keep)):
+            targets.append((name, key, m))
+    for name, key, linear in targets:
         in_scale = None
         if scales is not None:
-            in_scale = scales[prefix + name.replace(".base_layer", "")]
+            in_scale = scales[key]
         parent_name, _, attr = name.rpartition(".")
         setattr(module.get_submodule(parent_name), attr,
                 Int8Linear(linear, config, in_scale))
     return len(targets)
 
 
-def patch_base_linears(transformer, config, scales=None):
+def patch_base_linears(transformer, config, scales=None, keep=()):
     """Quantize the base linears of the FLUX.2 transformer blocks.
 
     Covers ``transformer_blocks`` and ``single_transformer_blocks``; LoRA
     ``lora_A`` / ``lora_B`` stay bf16. Call after the LoRA adapter is added,
     so that peft wraps the original layers and LoRA sees the bf16 ``x`` and
     ``dY``. ``scales`` are optional SmoothQuant vectors keyed as in
-    ``smoothquant.base_linears``. Returns the number of replaced layers.
+    ``smoothquant.base_linears``; layers matching a pattern in ``keep``
+    (``KEEP_BF16``) stay bf16. Returns the number of replaced layers.
     """
     count = sum(
         patch_linears(getattr(transformer, prefix), config, scales, prefix +
-                      ".")
+                      ".", keep)
         for prefix in ("transformer_blocks", "single_transformer_blocks"))
     assert count > 0, "no base linear found in the transformer blocks"
     return count
+
+
+def patch_arm(transformer, arm, scales=None):
+    """Quantize the base linears as the training arm ``arm`` (``CONFIGS``)."""
+    return patch_base_linears(transformer, CONFIGS[arm], scales,
+                              KEEP_BF16.get(arm, ()))
