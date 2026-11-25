@@ -447,5 +447,84 @@
     "count": 1
    }
   }
+ },
+ "one_eval_step": {
+  "queue_item": "08_K2_oeval_step",
+  "commit": "9758c15",
+  "pattern": "OMMO",
+  "arms": {
+   "M": "headline int8 arm",
+   "O": "M, whole backward in one eval"
+  },
+  "phases": [
+   {
+    "arm": "O",
+    "median_s": 0.5544655830017291,
+    "peak_gb": 21.498371708,
+    "swap_mb": [
+     2421.19,
+     2421.19
+    ],
+    "first_loss": 0.5604256391525269,
+    "mhz": 1191.8,
+    "watts": 31.603,
+    "temp_max": 71.4,
+    "samples": 20
+   },
+   {
+    "arm": "M",
+    "median_s": 0.559845875017345,
+    "peak_gb": 20.727705212,
+    "swap_mb": [
+     2421.19,
+     2421.19
+    ],
+    "first_loss": 0.5604256391525269,
+    "mhz": 1203.85,
+    "watts": 31.6635,
+    "temp_max": 71.1,
+    "samples": 20
+   },
+   {
+    "arm": "M",
+    "median_s": 0.566222291556187,
+    "peak_gb": 20.727705212,
+    "swap_mb": [
+     2421.19,
+     2421.19
+    ],
+    "first_loss": 0.5604256391525269,
+    "mhz": 1181.15,
+    "watts": 30.3325,
+    "temp_max": 69.1,
+    "samples": 20
+   },
+   {
+    "arm": "O",
+    "median_s": 0.5623351875110529,
+    "peak_gb": 21.498371708,
+    "swap_mb": [
+     2421.19,
+     2421.19
+    ],
+    "first_loss": 0.5604256391525269,
+    "mhz": 1167.05,
+    "watts": 30.021,
+    "temp_max": 69.7,
+    "samples": 20
+   }
+  ],
+  "ratios": {
+   "O": {
+    "measured": 1.0,
+    "equal_freq": 1.0,
+    "mean_mhz": 1179.425
+   },
+   "M": {
+    "measured": 0.9917701287223586,
+    "equal_freq": 0.9808960034116292,
+    "mean_mhz": 1192.5
+   }
+  }
  }
 }
