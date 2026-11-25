@@ -305,6 +305,234 @@ def norm_rope_reference(x, weight, cos, sin, *, eps, out_dtype):
     return out.reshape(n.shape).astype(out_dtype)
 
 
+# Single-stream proj unpack: the to_qkv_mlp_proj output [B, S, W] with
+# W = 3 H D + 2 F is read in place (no split copies). One simdgroup per
+# (token, unit) of D = 128 columns; per token the units are H q heads, H k
+# heads, H v heads and F / D chunks of the mlp half. q / k get the RMSNorm +
+# RoPE of norm_rope (same arithmetic and reduction order), v is cast, the
+# mlp chunk gets the SwiGLU of swiglu_concat. The backward writes the whole
+# d_proj from dq / dk / dv / d_gated in the same layout.
+_UNPACK_HEAD = r"""
+  const uint gid = threadgroup_position_in_grid.x * (TPG / 32) +
+                   simdgroup_index_in_threadgroup;
+  if (gid >= TOKENS * UNITS) return;
+  const uint tok = gid / UNITS, u = gid % UNITS;
+  const uint s = tok % S, b = tok / S;
+  const uint d = thread_index_in_simdgroup * 4;
+  const ulong row = ulong(tok) * W;
+  const ulong head = ((ulong(b) * H + u % H) * S + s) * D + d;
+  const ulong cs = ulong(s) * (D / 2) + d / 2;
+"""
+
+_UNPACK_QK_LOAD = r"""
+    const bool is_k = u >= H;
+    const ulong src = row + (is_k ? H * D : 0) + (u % H) * D + d;
+    const float4 v = float4(float(proj[src]), float(proj[src + 1]),
+                            float(proj[src + 2]), float(proj[src + 3]));
+    const float4 w = is_k ? float4(float(wk[d]), float(wk[d + 1]),
+                                   float(wk[d + 2]), float(wk[d + 3]))
+                          : float4(float(wq[d]), float(wq[d + 1]),
+                                   float(wq[d + 2]), float(wq[d + 3]));
+    const float c0 = float(cos_t[cs]), c1 = float(cos_t[cs + 1]);
+    const float s0 = float(sin_t[cs]), s1 = float(sin_t[cs + 1]);
+    const float r = metal::rsqrt(simd_sum(dot(v, v)) / float(D) + EPS);
+"""
+
+_UNPACK_FWD_SRC = _UNPACK_HEAD + r"""
+  if (u < 2 * H) {
+""" + _UNPACK_QK_LOAD + r"""
+    const float4 n = v * r * w;
+    device QK_T *out = is_k ? k_out : q_out;
+    out[head] = QK_T(n.x * c0 - n.y * s0);
+    out[head + 1] = QK_T(n.y * c0 + n.x * s0);
+    out[head + 2] = QK_T(n.z * c1 - n.w * s1);
+    out[head + 3] = QK_T(n.w * c1 + n.z * s1);
+  } else if (u < 3 * H) {
+    const ulong src = row + 2 * H * D + (u - 2 * H) * D + d;
+    for (uint i = 0; i < 4; ++i) v_out[head + i] = V_T(proj[src + i]);
+  } else {
+    const uint c = (u - 3 * H) * D + d;
+    const ulong j = row + 3 * H * D + c;
+    for (uint i = 0; i < 4; ++i) {
+      const float g = float(proj[j + i]), up = float(proj[j + i + F]);
+      gated[ulong(tok) * F + c + i] =
+          G_T(g * (1.0f / (1.0f + metal::exp(-g))) * up);
+    }
+  }
+"""
+
+_UNPACK_BWD_SRC = _UNPACK_HEAD + r"""
+  if (u < 2 * H) {
+""" + _UNPACK_QK_LOAD + r"""
+    const device QK_T *dy_in = is_k ? dk : dq;
+    const float4 dy = float4(float(dy_in[head]), float(dy_in[head + 1]),
+                             float(dy_in[head + 2]), float(dy_in[head + 3]));
+    const float4 dn = float4(dy.x * c0 + dy.y * s0, dy.y * c0 - dy.x * s0,
+                             dy.z * c1 + dy.w * s1, dy.w * c1 - dy.z * s1);
+    const float4 g = w * dn;
+    const float xg = simd_sum(dot(v, g));
+    const float4 dx = r * g - v * (r * r * r * xg / float(D));
+    d_proj[src] = P_T(dx.x); d_proj[src + 1] = P_T(dx.y);
+    d_proj[src + 2] = P_T(dx.z); d_proj[src + 3] = P_T(dx.w);
+  } else if (u < 3 * H) {
+    const ulong src = row + 2 * H * D + (u - 2 * H) * D + d;
+    for (uint i = 0; i < 4; ++i) d_proj[src + i] = P_T(dv[head + i]);
+  } else {
+    const uint c = (u - 3 * H) * D + d;
+    const ulong j = row + 3 * H * D + c;
+    for (uint i = 0; i < 4; ++i) {
+      const float dy = float(d_gated[ulong(tok) * F + c + i]);
+      const float g = float(proj[j + i]), up = float(proj[j + i + F]);
+      const float sg = 1.0f / (1.0f + metal::exp(-g));
+      d_proj[j + i] = P_T(dy * up * (sg * (1.0f + g * (1.0f - sg))));
+      d_proj[j + i + F] = P_T(dy * (g * sg));
+    }
+  }
+"""
+
+
+@functools.lru_cache(maxsize=None)
+def _unpack_kernels(eps):
+    """Forward and backward unpack kernels for one eps."""
+    literal = f"{float(eps)!r}f"
+    tag = literal.replace(".", "p").replace("-", "m")
+    fwd = mx.fast.metal_kernel(
+        name=f"tt_unpack_fwd_{tag}",
+        input_names=["proj", "wq", "wk", "cos_t", "sin_t"],
+        output_names=["q_out", "k_out", "v_out", "gated"],
+        source=_UNPACK_FWD_SRC.replace("EPS", literal))
+    bwd = mx.fast.metal_kernel(name=f"tt_unpack_bwd_{tag}",
+                               input_names=[
+                                   "dq", "dk", "dv", "d_gated", "proj", "wq",
+                                   "wk", "cos_t", "sin_t"
+                               ],
+                               output_names=["d_proj"],
+                               source=_UNPACK_BWD_SRC.replace("EPS", literal))
+    return fwd, bwd
+
+
+def unpack_single_proj(proj, wq, wk, cos, sin, *, heads, eps, qk_dtype,
+                       v_dtype):
+    """q, k, v ``[B, H, S, D]`` and ``silu(h1) * h2`` ``[B, S, F]`` from the
+    single-stream projection ``proj = [q | k | v | h1 | h2]`` in one pass.
+
+    q / k are RMSNorm + RoPE as ``norm_rope`` (``qk_dtype``), v is cast to
+    ``v_dtype``, the SwiGLU is as ``swiglu_concat`` (dtype of ``proj``).
+    The same values as splitting ``proj`` and calling those kernels, without
+    the copies of the split views; gradients flow to ``proj`` only.
+    """
+    b, s, width = proj.shape
+    d = wq.shape[0]
+    f = (width - 3 * heads * d) // 2
+    assert d == 128 and f % d == 0 and width == 3 * heads * d + 2 * f, (
+        proj.shape, heads, d)
+    units = 3 * heads + f // d
+    groups = -(-b * s * units // (_NORM_ROPE_TPG // 32))
+    fwd, bwd = _unpack_kernels(eps)
+
+    def launch(kernel, inputs, extra, shapes, dtypes):
+        return kernel(inputs=inputs,
+                      template=[("TOKENS", b * s), ("UNITS", units), ("S", s),
+                                ("W", width), ("H", heads), ("D", d), ("F", f),
+                                ("TPG", _NORM_ROPE_TPG)] + extra,
+                      grid=(groups * _NORM_ROPE_TPG, 1, 1),
+                      threadgroup=(_NORM_ROPE_TPG, 1, 1),
+                      output_shapes=shapes,
+                      output_dtypes=dtypes)
+
+    head_shape = (b, heads, s, d)
+
+    @mx.custom_function
+    def apply(proj, wq, wk, cos, sin):
+        return tuple(
+            launch(fwd, [proj, wq, wk, cos, sin], [("QK_T", qk_dtype),
+                                                   ("V_T", v_dtype),
+                                                   ("G_T", proj.dtype)],
+                   [head_shape] * 3 + [(b, s, f)],
+                   [qk_dtype, qk_dtype, v_dtype, proj.dtype]))
+
+    @apply.vjp
+    def apply_vjp(primals, cotangents, _):
+        proj, wq, wk, cos, sin = primals
+        d_q, d_k, d_v, d_g = cotangents
+        d_proj = launch(bwd, [d_q, d_k, d_v, d_g, proj, wq, wk, cos, sin],
+                        [("QK_T", d_q.dtype),
+                         ("P_T", proj.dtype)], [proj.shape], [proj.dtype])[0]
+        return (d_proj,) + tuple(mx.zeros_like(p) for p in primals[1:])
+
+    return apply(proj, wq, wk, cos, sin)
+
+
+_ATTN_CONCAT_FWD_SRC = r"""
+  // One thread per 4 output columns of a token row: [attn -> H*D | gated].
+  const uint K = H * D + F;
+  const uint idx = thread_position_in_grid.x * 4;
+  const uint row = idx / K, c0 = idx % K;
+  const uint b = row / S, s = row % S;
+  for (uint c = c0; c < c0 + 4; ++c) {
+    out[ulong(row) * K + c] = c < H * D
+        ? OUT_T(attn[((ulong(b) * H + c / D) * S + s) * D + c % D])
+        : OUT_T(gated[ulong(row) * F + c - H * D]);
+  }
+"""
+
+_ATTN_CONCAT_BWD_SRC = r"""
+  const uint K = H * D + F;
+  const uint idx = thread_position_in_grid.x * 4;
+  const uint row = idx / K, c0 = idx % K;
+  const uint b = row / S, s = row % S;
+  for (uint c = c0; c < c0 + 4; ++c) {
+    const float dy = float(cot[ulong(row) * K + c]);
+    if (c < H * D) {
+      d_attn[((ulong(b) * H + c / D) * S + s) * D + c % D] = A_T(dy);
+    } else {
+      d_gated[ulong(row) * F + c - H * D] = G_T(dy);
+    }
+  }
+"""
+
+_ATTN_CONCAT_FWD = mx.fast.metal_kernel(name="tt_attn_concat_fwd",
+                                        input_names=["attn", "gated"],
+                                        output_names=["out"],
+                                        source=_ATTN_CONCAT_FWD_SRC)
+_ATTN_CONCAT_BWD = mx.fast.metal_kernel(name="tt_attn_concat_bwd",
+                                        input_names=["cot"],
+                                        output_names=["d_attn", "d_gated"],
+                                        source=_ATTN_CONCAT_BWD_SRC)
+
+
+@mx.custom_function
+def attn_concat(attn, gated):
+    """``concat([attn -> [B, S, H*D], gated], -1)`` in one pass; the
+    ``swiglu_concat`` output when ``gated`` is the SwiGLU already."""
+    b, h, s, d = attn.shape
+    f = gated.shape[-1]
+    assert gated.shape == (b, s, f) and (h * d) % 4 == 0 and f % 4 == 0
+    out_dtype = mx.result_type(attn, gated)
+    return _ATTN_CONCAT_FWD(inputs=[attn, gated],
+                            template=[("H", h), ("S", s), ("D", d), ("F", f),
+                                      ("OUT_T", out_dtype)],
+                            grid=(b * s * (h * d + f) // 4, 1, 1),
+                            threadgroup=(_THREADS, 1, 1),
+                            output_shapes=[(b, s, h * d + f)],
+                            output_dtypes=[out_dtype])[0]
+
+
+@attn_concat.vjp
+def _attn_concat_vjp(primals, cotangent, _):
+    attn, gated = primals
+    b, h, s, d = attn.shape
+    f = gated.shape[-1]
+    return tuple(
+        _ATTN_CONCAT_BWD(inputs=[cotangent],
+                         template=[("H", h), ("S", s), ("D", d), ("F", f),
+                                   ("A_T", attn.dtype), ("G_T", gated.dtype)],
+                         grid=(b * s * (h * d + f) // 4, 1, 1),
+                         threadgroup=(_THREADS, 1, 1),
+                         output_shapes=[attn.shape, gated.shape],
+                         output_dtypes=[attn.dtype, gated.dtype]))
+
+
 # LayerNorm (no affine) + modulation, and the gated residual, of the klein
 # blocks. One threadgroup per token row; each thread holds V float4 of the
 # row in registers, so the row is read once per direction.

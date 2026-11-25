@@ -24,7 +24,9 @@ replacing the blocks' leaf-module trees:
   N: M with the LoRA rank-16 products in the int8 GEMM epilogues
      (``tinytune.lora.set_lora_epilogue``, ``--lora-epilogue``),
   O: M with the whole backward evaluated at once instead of block by block
-     (a step-loop change, not a model one).
+     (a step-loop change, not a model one),
+  P: M with the single-stream projection read in place
+     (``set_fused_single_attention(..., "unpack")``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -78,6 +80,7 @@ ARMS = {
     "M": ("int8", _ALL + ("lora_linear", "bf16_attention")),
     "N": ("int8", _ALL + ("lora_linear", "bf16_attention", "lora_epilogue")),
     "O": ("int8", _ALL + ("lora_linear", "bf16_attention", "one_eval")),
+    "P": ("int8", _ALL + ("lora_linear", "bf16_attention", "unpack")),
 }
 
 
@@ -92,8 +95,9 @@ def convert(transformer, kind):
 
 def set_arm_fusions(transformer, fusions):
     """Switch the ``tinytune.lora`` fusions named in ``fusions``."""
-    single = ("swiglu_norm_rope" if "norm_rope" in fusions else
-              "swiglu" if "swiglu" in fusions else None)
+    single = ("unpack"
+              if "unpack" in fusions else "swiglu_norm_rope" if "norm_rope"
+              in fusions else "swiglu" if "swiglu" in fusions else None)
     lora.set_fused_single_attention(transformer, single)
     lora.set_fused_double_blocks(transformer, "double" in fusions)
     lora.set_fused_norm_mod(transformer, "norm_mod" in fusions)

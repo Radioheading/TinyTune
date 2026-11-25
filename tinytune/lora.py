@@ -384,10 +384,51 @@ class FusedNormRopeParallelSelfAttention(FusedParallelSelfAttention):
             for t, norm in ((query, self.norm_q), (key, self.norm_k)))
 
 
+class FusedUnpackParallelSelfAttention(FusedParallelSelfAttention):
+    """Single-stream attention reading ``to_qkv_mlp_proj``'s output in place.
+
+    ``tinytune.ops.fused.unpack_single_proj`` builds q / k (RMSNorm + RoPE),
+    v and the SwiGLU from the projection without the split copies, and
+    ``attn_concat`` the ``to_out`` input; same values as
+    ``FusedNormRopeParallelSelfAttention``.
+    """
+
+    def __call__(self,
+                 hidden_states,
+                 image_rotary_emb,
+                 kv_cache=None,
+                 kv_cache_layer_idx=None):
+        assert kv_cache is None, "fused path is for training (no kv cache)"
+        assert image_rotary_emb is not None, "fused path needs RoPE tables"
+        assert self.norm_q.eps == self.norm_k.eps
+        dtype = hidden_states.dtype
+        proj = self.to_qkv_mlp_proj(
+            self.compute_precision.to_compute(hidden_states))
+        cos, sin = image_rotary_emb
+        query, key, value, gated = fused.unpack_single_proj(
+            proj,
+            self.norm_q.weight,
+            self.norm_k.weight,
+            cos,
+            sin,
+            heads=self.heads,
+            eps=self.norm_q.eps,
+            qk_dtype=self.compute_precision.dtype_or(ModelConfig.precision),
+            v_dtype=mx.bfloat16 if self.bf16_attention else proj.dtype)
+        attn = mx.fast.scaled_dot_product_attention(query,
+                                                    key,
+                                                    value,
+                                                    scale=1 /
+                                                    mx.sqrt(query.shape[-1]))
+        hidden_states = self.to_out(fused.attn_concat(attn, gated))
+        return self.compute_precision.to_stream(hidden_states, dtype)
+
+
 FUSED_ATTENTION = {
     None: Flux2ParallelSelfAttention,
     "swiglu": FusedParallelSelfAttention,
     "swiglu_norm_rope": FusedNormRopeParallelSelfAttention,
+    "unpack": FusedUnpackParallelSelfAttention,
 }
 
 

@@ -303,6 +303,32 @@ def test_lora_epilogue_matches_addend_path(dtype):
         np.testing.assert_array_equal(g, r)
 
 
+@pytest.mark.parametrize("bf16_attention", [False, True])
+def test_unpack_single_attention_bit_identical(bf16_attention):
+    """Reading the projection in place gives the split path's values: same
+    kernels' arithmetic, only the copies are gone, so output and dX are
+    bit-identical (head dim 128 and an mlp width multiple of 128, as klein).
+    """
+    mx.random.seed(11)
+    attn = lora.Flux2ParallelSelfAttention(dim=256,
+                                           heads=2,
+                                           dim_head=128,
+                                           mlp_ratio=3.0)
+    blocks = _SingleBlocks(attn)
+    x = mx.random.normal((1, 24, 256))
+    cot = mx.random.normal((1, 24, 256))
+    rope = _rope_tables(24, 64)
+
+    def run(mode):
+        lora.set_fused_single_attention(blocks, mode)
+        attn.bf16_attention = bf16_attention
+        (y,), (dx,) = mx.vjp(lambda x: attn(x, rope), [x], [cot])
+        return np.array(y), np.array(dx)
+
+    for got, ref in zip(run("unpack"), run("swiglu_norm_rope")):
+        np.testing.assert_array_equal(got, ref)
+
+
 def _rope_tables(seq, half_dim):
     angles = mx.random.uniform(0, 6.28, (seq, half_dim))
     return mx.cos(angles), mx.sin(angles)
