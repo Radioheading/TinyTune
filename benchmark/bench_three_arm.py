@@ -20,7 +20,9 @@ replacing the blocks' leaf-module trees:
   K / L: C / H with the ``tinytune.lora.KEEP_BF16`` layers (double-stream
      ``ff.linear_out`` / ``ff_context.linear_out``, single-stream
      ``attn.to_out``; 30 of 100) as ``bf16c`` (#10 PI2 01:29, option (a)),
-  M: J with bf16 attention (``int8_baseline.py --fused --bf16-attention``).
+  M: J with bf16 attention (``int8_baseline.py --fused --bf16-attention``),
+  N: M with the LoRA rank-16 products in the int8 GEMM epilogues
+     (``tinytune.lora.set_lora_epilogue``, ``--lora-epilogue``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -72,6 +74,7 @@ ARMS = {
     "K": ("int8keep", ()),
     "L": ("int8keep", _ALL),
     "M": ("int8", _ALL + ("lora_linear", "bf16_attention")),
+    "N": ("int8", _ALL + ("lora_linear", "bf16_attention", "lora_epilogue")),
 }
 
 
@@ -93,6 +96,7 @@ def set_arm_fusions(transformer, fusions):
     lora.set_fused_norm_mod(transformer, "norm_mod" in fusions)
     lora.set_bf16_attention(transformer, "bf16_attention" in fusions)
     lora.set_fused_lora_linears(transformer, "lora_linear" in fusions)
+    lora.set_lora_epilogue(transformer, "lora_epilogue" in fusions)
 
 
 def _stamp():

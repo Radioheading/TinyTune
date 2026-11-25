@@ -8,7 +8,10 @@ the double- and single-stream blocks becomes an ``Int8BaseLinear``; the
 LoRA branch, attention and elementwise ops stay stock unless ``--fused``
 switches on every elementwise fusion (``tinytune.lora.set_fusions``);
 ``--bf16-attention`` (needs ``--fused``) runs the attention in bf16
-(``tinytune.lora.set_bf16_attention``, a numerics change; off by default).
+(``tinytune.lora.set_bf16_attention``, a numerics change; off by default);
+``--lora-epilogue`` (needs ``--fused``) runs the LoRA rank-16 products in
+the int8 GEMM epilogues (``tinytune.lora.set_lora_epilogue``; off by
+default).
 ``--smooth-calib`` / ``--smooth-alpha`` turn on SmoothQuant and
 ``--grad-rounding stochastic`` the SR dY of #10 (both off by default). The
 conversion time is printed; it falls before the first step, so it is in the
@@ -51,10 +54,12 @@ def _install_int8_base(args):
         count = lora.convert_base_linears(transformer, "int8", **variants)
         lora.set_fusions(transformer, args.fused)
         lora.set_bf16_attention(transformer, args.bf16_attention)
+        lora.set_lora_epilogue(transformer, args.lora_epilogue)
         print(
             f"int8_baseline: {count} block linears converted in "
             f"{time.monotonic() - start:.1f} s, fusions {args.fused}, "
             f"bf16 attention {args.bf16_attention}, "
+            f"LoRA epilogue {args.lora_epilogue}, "
             f"smooth {args.smooth_calib} alpha {args.smooth_alpha}, "
             f"dY rounding {args.grad_rounding}",
             flush=True)
@@ -78,6 +83,10 @@ if __name__ == "__main__":
     parser.add_argument("--fused",
                         action="store_true",
                         help="Turn on every elementwise fusion.")
+    parser.add_argument("--lora-epilogue",
+                        action="store_true",
+                        help="LoRA products in the int8 GEMM epilogues "
+                        "(needs --fused).")
     parser.add_argument("--bf16-attention",
                         action="store_true",
                         help="Run the attention in bf16 (needs --fused).")
@@ -91,6 +100,7 @@ if __name__ == "__main__":
                         "training seed, step and layer (quant.sr_seed).")
     own, rest = parser.parse_known_args()
     assert own.fused or not own.bf16_attention, "--bf16-attention needs --fused"
+    assert own.fused or not own.lora_epilogue, "--lora-epilogue needs --fused"
     sys.argv[1:] = rest
     _install_int8_base(own)
     mflux_baseline.main()
