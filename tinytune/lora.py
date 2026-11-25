@@ -51,6 +51,7 @@ from mflux.models.flux2.model.flux2_transformer.transformer_block import (
     Flux2TransformerBlock)
 
 from tinytune import quant
+from tinytune.ops import attn_bwd
 from tinytune.ops import fused
 from tinytune.ops import int8_gemm
 
@@ -329,6 +330,7 @@ class FusedParallelSelfAttention(Flux2ParallelSelfAttention):
     """
 
     bf16_attention = False
+    own_attention_bwd = False
 
     def __call__(self,
                  hidden_states,
@@ -417,11 +419,11 @@ class FusedUnpackParallelSelfAttention(FusedParallelSelfAttention):
             eps=self.norm_q.eps,
             qk_dtype=self.compute_precision.dtype_or(ModelConfig.precision),
             v_dtype=mx.bfloat16 if self.bf16_attention else proj.dtype)
-        attn = mx.fast.scaled_dot_product_attention(query,
-                                                    key,
-                                                    value,
-                                                    scale=1 /
-                                                    mx.sqrt(query.shape[-1]))
+        if self.own_attention_bwd:
+            attn = _own_bwd_attention(query, key, value)
+        else:
+            attn = mx.fast.scaled_dot_product_attention(
+                query, key, value, scale=1 / mx.sqrt(query.shape[-1]))
         hidden_states = self.to_out(fused.attn_concat(attn, gated))
         return self.compute_precision.to_stream(hidden_states, dtype)
 
@@ -453,6 +455,7 @@ class FusedAttention(Flux2Attention):
     """
 
     bf16_attention = False
+    own_attention_bwd = False
 
     def __call__(  # pylint: disable=too-many-positional-arguments
             self,
@@ -475,12 +478,18 @@ class FusedAttention(Flux2Attention):
                         (self.norm_q, self.norm_k))
         query, key, value = (
             mx.concatenate([t, i], axis=2) for t, i in zip(txt, img))
-        attn = AttentionUtils.compute_attention(query=query,
-                                                key=key,
-                                                value=value,
-                                                batch_size=query.shape[0],
-                                                num_heads=self.heads,
-                                                head_dim=self.dim_head)
+        if self.own_attention_bwd:
+            attn = mx.transpose(_own_bwd_attention(query, key, value),
+                                (0, 2, 1, 3))
+            attn = mx.reshape(attn,
+                              (query.shape[0], -1, self.heads * self.dim_head))
+        else:
+            attn = AttentionUtils.compute_attention(query=query,
+                                                    key=key,
+                                                    value=value,
+                                                    batch_size=query.shape[0],
+                                                    num_heads=self.heads,
+                                                    head_dim=self.dim_head)
         context_dtype = encoder_hidden_states.dtype
         encoder_hidden_states = self.compute_precision.to_stream(
             self.to_add_out(attn[:, :n_txt]), context_dtype)
@@ -850,6 +859,29 @@ def set_bf16_attention(transformer, enabled):
             continue
         stock = _STOCK_ATTENTION[type(attn)]
         attn.__class__ = _BF16_SDPA[stock] if enabled else stock
+
+
+def _own_bwd_attention(query, key, value):
+    """bf16 SDPA with ``tinytune.ops.attn_bwd``'s forward and backward."""
+    assert query.dtype == key.dtype == value.dtype == mx.bfloat16, (
+        "own attention backward needs bf16 attention")
+    return attn_bwd.scaled_dot_product_attention(query, key, value,
+                                                 query.shape[-1]**-0.5)
+
+
+def set_own_attention_bwd(transformer, enabled):
+    """Run the fused attentions with ``tinytune.ops.attn_bwd`` (flash forward
+    that keeps L, P / dS kernel + ``mx.matmul`` backward) instead of MLX's
+    SDPA and its VJP. Needs the fused single-stream attention (unpack), the
+    fused double blocks and ``set_bf16_attention``."""
+    attns = [b.attn for b in transformer.transformer_blocks]
+    attns += [b.attn for b in transformer.single_transformer_blocks]
+    for attn in attns:
+        own = (FusedAttention, FusedUnpackParallelSelfAttention)
+        assert isinstance(attn, own) or not enabled, (
+            f"{type(attn).__name__} has no own backward path")
+        if isinstance(attn, (FusedAttention, FusedParallelSelfAttention)):
+            attn.own_attention_bwd = enabled
 
 
 def set_fusions(transformer, enabled):

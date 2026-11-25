@@ -32,8 +32,21 @@ replacing the blocks' leaf-module trees:
      instead of recomputed in the backward (``tinytune.lora.set_keep_lora_h``).
   R: Q with ``x @ A`` / ``dY @ B.T`` computed in the quantize kernels
      (``tinytune.lora.set_lora_in_quant``).
+  T: Q with the attention forward / backward of ``tinytune.ops.attn_bwd``
+     (``tinytune.lora.set_own_attention_bwd``; bf16-level numerics change).
+  S: Q with mflux's step loop pipelined (``tinytune.pipeline``: the next
+     step's graph is built while the GPU runs the last one; a step-loop
+     change, use with ``--trainer-loop``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
+By default a step evaluates the backward block by block from the last
+block (mflux's checkpointing order). ``--trainer-loop`` steps like
+mflux's trainer with checkpointing off instead: read the loss (the
+finiteness check), update, evaluate parameters and optimizer state; a
+step's time is then from its start to the next step's start (the last one
+to a final synchronize), so a pipelined step counts its GPU work, and each
+phase records a hash of its final LoRA weights (equal hashes = bit-equal
+training).
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
 its arm (so the GPU sits at its sustained clock, see M5 #1), then times
 ``--steps`` steps. Every step uses the same data item and noise seed and
@@ -45,6 +58,8 @@ the other arms' weights.
 Example: python benchmark/bench_three_arm.py CONFIG --out ab.json
 """
 import argparse
+import functools
+import hashlib
 import json
 import random
 import statistics
@@ -65,6 +80,7 @@ from mflux.models.flux2.training_adapter.flux2_edit_training_adapter import Flux
 from mflux.models.flux2.training_adapter.flux2_training_adapter import Flux2TrainingAdapter
 
 from tinytune import lora
+from tinytune import pipeline
 from tinytune.sched.memory import drop_weights, frozen_parameters
 
 # label -> (base linear kind or None for stock, fusions on top)
@@ -90,6 +106,9 @@ ARMS = {
           _ALL + ("lora_linear", "bf16_attention", "unpack", "keep_lora_h")),
     "R": ("int8", _ALL + ("lora_linear", "bf16_attention", "unpack",
                           "keep_lora_h", "lora_in_quant")),
+    "S": ("int8", _ALL +
+          ("lora_linear", "bf16_attention", "unpack", "keep_lora_h", "pipeline")
+         ),
 }
 
 
@@ -115,10 +134,19 @@ def set_arm_fusions(transformer, fusions):
     lora.set_lora_epilogue(transformer, "lora_epilogue" in fusions)
     lora.set_keep_lora_h(transformer, "keep_lora_h" in fusions)
     lora.set_lora_in_quant(transformer, "lora_in_quant" in fusions)
+    lora.set_own_attention_bwd(transformer, "own_attn_bwd" in fusions)
+    pipeline.pipeline_mflux_trainer("pipeline" in fusions)
 
 
 def _stamp():
     return time.strftime("%H:%M:%S") + f"{time.time() % 1:.3f}"[1:]
+
+
+def _lora_hash(transformer):
+    sha = hashlib.sha256()
+    for _, p in tree_flatten(transformer.trainable_parameters()):
+        sha.update(memoryview(p.view(mx.uint8)))
+    return sha.hexdigest()[:16]
 
 
 def _swap_used_mb():
@@ -207,6 +235,23 @@ def run(args):
 
     value_and_grad = nn.value_and_grad(model=adapter.model(), fn=loss_fn)
 
+    def trainer_step(opt, pipelined):
+        """Loss of one step as mflux's trainer runs it (checkpointing off)."""
+        marks = [time.perf_counter()]
+        loss, grads = value_and_grad()
+        marks.append(time.perf_counter())
+        assert bool(mx.isfinite(loss).item()), "non-finite loss"
+        marks.append(time.perf_counter())
+        opt.update(transformer, grads["transformer"])
+        evaluate = mx.async_eval if pipelined else mx.eval
+        evaluate(transformer.trainable_parameters(), opt.state)
+        marks.append(time.perf_counter())
+        # Host time of each part; pipelined, the last one only submits.
+        parts = dict(
+            zip(("build_s", "loss_wait_s", "update_s"),
+                (b - a for a, b in zip(marks, marks[1:]))))
+        return float(loss), parts
+
     def step(opt, one_eval):
         """Loss and the wall seconds of forward, backward and optimizer.
 
@@ -238,6 +283,12 @@ def run(args):
             block.update_modules(tree)
         set_arm_fusions(transformer, fusions)
         one_eval = "one_eval" in fusions
+        if args.trainer_loop:
+            run_step = functools.partial(trainer_step,
+                                         pipelined="pipeline" in fusions)
+        else:
+            assert "pipeline" not in fusions, "pipeline needs --trainer-loop"
+            run_step = functools.partial(step, one_eval=one_eval)
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         mx.reset_peak_memory()
@@ -245,20 +296,28 @@ def run(args):
         heat_start, heat_steps = time.perf_counter(), 0
         heat_wall = _stamp()
         while time.perf_counter() - heat_start < args.heat:
-            step(opt, one_eval)
+            run_step(opt)
             heat_steps += 1
+        mx.synchronize()
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         steps = []
         for _ in range(args.steps):
             wall0, start = _stamp(), time.perf_counter()
-            loss, parts = step(opt, one_eval)
+            loss, parts = run_step(opt)
             steps.append({
                 "total_s": time.perf_counter() - start,
+                "start": start,
                 "loss": loss,
                 **parts, "wall0": wall0,
                 "wall1": _stamp()
             })
+        mx.synchronize()
+        end = time.perf_counter()
+        for s, nxt in zip(steps, [s["start"] for s in steps[1:]] + [end]):
+            start = s.pop("start")
+            if args.trainer_loop:
+                s["total_s"] = nxt - start
         median = statistics.median(s["total_s"] for s in steps)
         phases.append({
             "arm": label,
@@ -268,7 +327,8 @@ def run(args):
             "heat_steps": heat_steps,
             "heat_wall0": heat_wall,
             "steps": steps,
-            "median_total_s": median
+            "median_total_s": median,
+            "lora_hash": _lora_hash(transformer)
         })
         print("PHASE",
               label,
@@ -312,6 +372,9 @@ def main():
                         action="store_false",
                         default=None)
     parser.add_argument("--drop-encoders", action="store_true")
+    parser.add_argument("--trainer-loop",
+                        action="store_true",
+                        help="Step like mflux's trainer (see the docstring).")
     args = parser.parse_args()
     result = run(args)
     with open(args.out, "w", encoding="utf-8") as f:

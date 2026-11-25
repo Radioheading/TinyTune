@@ -14,6 +14,10 @@ P3 (``agent`` runs): per strategy the round's wall time, its TTFTs, the
 server's restores and releases, and the training steps finished inside the
 round (steps / s of round wall time), with budget overruns.
 
+Typing runs (misfire path): per cell the key count, when the flag came down
+and the first big step ended after the last key, the trainer's pause, the
+step dropped at the first key, the restores, and budget overruns.
+
 usage: summarize_elastic.py RUN_DIR... [--out JSON]
 """
 import argparse
@@ -267,6 +271,55 @@ def agent(run):
     }
 
 
+def typing(run):
+    switch = read_jsonl(run / "switch.jsonl")
+    trainer = read_jsonl(run / "trainer" / "trainer.jsonl")
+    budget = read_jsonl(run / "budget.jsonl")
+    pid = trainer_pid(budget)
+    gpu = gpustat(run, datetime.date.fromtimestamp(switch[0]["wall"]))
+    restores = restore_events(run)
+    cells = []
+    for begin, action, end in zip(
+        [e for e in switch if e["kind"] == "typing_begin"],
+        [e for e in switch if e["kind"] == "typing_action"],
+        [e for e in switch if e["kind"] == "typing_end"]):
+        t0, t1 = begin["wall"], end["wall"]
+        inside = [e for e in trainer if t0 <= e["wall"] <= t1]
+        request = [
+            e for e in switch
+            if e["kind"] == "request" and t0 <= e["t0"] <= action["wall"]
+        ]
+        cells.append({
+            "cell":
+                begin["cell"],
+            "keys":
+                action["keys"],
+            "flag_down_after_last_key_s":
+                end["flag_down_after_last_key_s"],
+            "first_big_step_after_last_key_s":
+                end["first_big_step_after_last_key_s"],
+            "paused_s":
+                sum(e["paused_s"] for e in inside if e["kind"] == "yield"),
+            "dropped_s":
+                sum(e["lost_s"] for e in inside if e["kind"] == "abort"),
+            "restores":
+                sum(kind == "restore_begin" and t0 <= t <= t1
+                    for kind, t in restores),
+            "restore_end_after_last_key_s":
+                next((t - action["last_key"]
+                      for kind, t in restores
+                      if kind == "restore_end" and t0 <= t <= t1), None),
+            "ttft_s":
+                request[0]["ttft_s"] if request else None,
+            "window": [t0, t1],
+            **window_stats(budget, pid, gpu, t0, t1),
+        })
+    return {
+        "cells": cells,
+        "run_budget": json.loads((run / "budget_summary.json").read_text()),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("runs", nargs="+")
@@ -281,6 +334,8 @@ def main():
             out[run.name] = tiers(run, args.skip)
         elif "round_begin" in kinds:
             out[run.name] = agent(run)
+        elif "typing_begin" in kinds:
+            out[run.name] = typing(run)
         else:
             out[run.name] = signal(run)
         out[run.name]["tt_commit"] = (run /

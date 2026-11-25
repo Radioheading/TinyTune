@@ -20,6 +20,10 @@ runs one experiment (#6, M5 lead 11:5x):
   answer, so only longer tool calls release it; ``resident`` keeps it for the
   whole round. The trainer is held while the server is resident (both do not
   fit in 24 GB), so the strategies trade restores against training time.
+* ``typing`` (misfire path): per cell of ``--cells`` key presses every
+  ``--key-interval`` s for ``--type-s`` s (each a signal), then ``send`` (the
+  request), ``cancel`` (the box cleared) or ``idle`` (no more keys: the hold
+  expires ``--misfire-s`` after the last key). Big tier, keep 0.
 
 Events: ``switch.jsonl`` (segments, signals, requests), ``trainer/proxy.jsonl``
 (flag, ack, restore, release), ``trainer/trainer.jsonl`` (steps with their
@@ -37,7 +41,7 @@ import time
 from bench_preempt import COLD_HOT, BudgetSampler, Runner, wait_http
 from tinytune.sched import YieldGate, YieldProxy
 from tinytune.sched.memory import wait_released
-from tinytune.sched.proxy import SIGNAL_PATH
+from tinytune.sched.proxy import CANCEL_PATH, SIGNAL_PATH
 
 GIB = 2**30
 
@@ -193,6 +197,55 @@ class ElasticRunner(Runner):
         self.proxy.close()
         self.proxy = None
 
+    def post_proxy(self, path):
+        conn = http.client.HTTPConnection("127.0.0.1", self.args.proxy_port, timeout=10)
+        conn.request("POST", path, body=b"")
+        conn.getresponse().read()
+        conn.close()
+
+    def type_keys(self):
+        """One signal per key press for ``--type-s`` seconds; returns the count."""
+        end = time.time() + self.args.type_s
+        count = 0
+        while True:
+            self.post_proxy(SIGNAL_PATH)
+            count += 1
+            if time.time() + self.args.key_interval > end:
+                return count
+            time.sleep(self.args.key_interval)
+
+    def run_typing(self):
+        cells = self.args.cells.split(",")
+        assert set(cells) <= {"send", "cancel", "idle"}, cells
+        self.go("big", first=True)
+        self.tier = "big"
+        self.start_trainer()
+        self.start_proxy()
+        gate = YieldGate(self.trainer_dir)
+        tag, question = COLD_HOT[0]
+        for i, cell in enumerate(cells):
+            self.wait_tier_steps("big", self.args.wait_steps)
+            last = self.tier_steps("big")[-1]["wall"]
+            base = statistics.median(s["s"] for s in self.tier_steps("big")[-10:])
+            time.sleep(max(0.0, self.args.position * base - (time.time() - last)))
+            self.event("typing_begin", cell=cell, i=i)
+            keys = self.type_keys()
+            last_key = time.time()
+            if cell == "send":
+                prefix = f"[typing {cell} {i} {time.time()}]\n" + self.context
+                self.request(self.args.proxy_port, "ours", tag, prefix, question, dict(cell=cell, lead_s=self.args.type_s, tier="big"))
+            elif cell == "cancel":
+                self.post_proxy(CANCEL_PATH)
+            self.event("typing_action", cell=cell, i=i, keys=keys, last_key=last_key)
+            while gate.flagged():
+                time.sleep(0.005)
+            flag_down = time.time()
+            self.wait_tier_steps("big", 1)
+            self.event("typing_end", cell=cell, i=i, flag_down_after_last_key_s=flag_down - last_key,
+                       first_big_step_after_last_key_s=self.tier_steps("big")[-1]["wall"] - last_key)
+        self.proxy.close()
+        self.proxy = None
+
     def run_signal(self):
         cells = self.args.cells.split(",")
         tiers = ["small" if cell == "g3" else "big" for cell in cells]
@@ -254,6 +307,8 @@ class ElasticRunner(Runner):
             self.run_tiers()
         elif self.args.experiment == "agent":
             self.run_agent()
+        elif self.args.experiment == "typing":
+            self.run_typing()
         else:
             self.run_signal()
         self.stop_trainer()
@@ -261,7 +316,7 @@ class ElasticRunner(Runner):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("experiment", choices=("tiers", "signal", "agent"))
+    ap.add_argument("experiment", choices=("tiers", "signal", "agent", "typing"))
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--plan", default="small,big", help="tiers: segment order")
     ap.add_argument("--seg-steps", type=int, default=60)
@@ -270,6 +325,8 @@ def main():
     ap.add_argument("--tools", default="", help="agent: tool seconds of the round (sample_tool_rounds.py)")
     ap.add_argument("--strategies", default="every,linger,resident", help="agent: release after every answer / after linger-s / at round end")
     ap.add_argument("--linger-s", type=float, default=2.0)
+    ap.add_argument("--type-s", type=float, default=1.5, help="typing: seconds of key presses")
+    ap.add_argument("--key-interval", type=float, default=0.2, help="typing: seconds between key presses")
     ap.add_argument("--wait-steps", type=int, default=1)
     ap.add_argument("--misfire-s", type=float, default=10.0)
     ap.add_argument("--keep-bytes", type=int, default=9126805504, help="small tier's server keep (g3: 8.5 GiB)")
