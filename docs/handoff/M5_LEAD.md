@@ -15,7 +15,7 @@
 
 ## 2. 在跑 / 排着(都在 `/Users/Shared/dev/scratch/inkling/queue`)
 - **Gate 2 整段 500 步 A B B A 已完成(20:08)**:int8 不开检查点对 mflux 原样 bf16 不开检查点 **1.445×**(配对 1.464 / 1.427,各 2 段);等频折算约 1.36×(估算);更严的不换页分母 1.26–1.37×(#1 20:1x 的评论)。loss / LoRA 路径已贴,给 #16。**下一位 lead**:画质过线的变体(SR / SmoothQuant)接进 lora.py 后,int8 臂按同样的 A B B A 重跑整段。
-- DB:`05_DB_3_a` / `4_sigstop` 因 `--stash-dir ""` 参数 bug 失败,DB 在修、重排;p2 / b 已 rc=0。
+- **24 GB 四臂完成并已复核**(#6 lead 20:1x 的评论):P2 对整步全释放 TTFT 冷 1.19× / 热 1.38×;对杀进程重启 TTFT 持平、训练损失少 1.37× / 1.55×;SIGSTOP 超预算(94/325 次,峰值 34.6 GiB),不可用。DB 交接已更新(d2ed3fa)。
 - K1:`05_K1_sr_test`(SR_DY 单测,kind=c)、`05_K1_quick_v5`。K2:`08_K2_u/v/w`(融合查因与计时)。
 - **SmoothQuant(用户 19:3x 决定,和 SR 并行)**:h200 做画质;M5 的 kernel 代价派给 K2,项 `05_K2_smooth_cost`(单 GEMM A B B A,col_scale 带 / 不带,dX epilogue 按列 1/s),结果贴 #10。实测 B/A 0.977–1.008(噪声内,K2,8685b96)。SR_DY 代价也在噪声内(K1,5142c77)。
 - **19:58 分工**:K1 = 把 SR 种子 + SmoothQuant(与 h200 同定义,s 两边对拍)接进 `lora.py`,之后查 fuse1 反向慢 2.2×(#2);K2 = fuse1 6% 梯度差(`08_K2_u_fidelity`)+ `08_v/w`(#3)。
