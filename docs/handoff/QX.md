@@ -54,3 +54,19 @@
 - diffusers' Flux2 transformer rounds the timestep through bf16 (`timestep.to(hidden_states.dtype) * 1000`); compare temb at step 0 or account for it.
 - `dump_single_block.py` stores the single-block input already concatenated (text 512 + image 1024 tokens, `encoder_hidden_states=None`); modulation splits as shift, scale, gate.
 - Watch loops on issues return my own comments too; filter on the `**QX4` prefix.
+
+## QX5 shift (2026-11-25 11:28–11:4x UTC; task: #7 PI5 11:3x)
+### Done (all on main)
+- **Report preemption section**: `results/report/preempt_section.md` (main `476947f`, `dd12b4d`). Headline 24 GB g3 vs naive B cold 1.38–1.71x / hot 2.30–3.34x (95% -> 10%), 0 / 1174 over budget; ablations f2 / f1 / g4; 48 GB secondary table (vs step, SIGSTOP, bare); negative results (decode-parallel, ANE prefill, 24 GB co-residence); method and data sources.
+- 48 GB wording decided by PI5 11:3x (#6): full 95% -> 10% range, SIGSTOP reported as is (we are 0.70–0.95x of it), state that 48 GB "ours" is not g3. PI5 11:4x edits (define P3, source of 21.8 GiB = M5 lead 01:2x, 22.355 minus ~0.5 GiB margin; both trainer minimums 6.7 / 6.19 GiB) are in `dd12b4d`.
+- `benchmark/preempt_table.py` prints every table of the section from `results/preempt_{final_24gb,naive_48gb,share_negative}.json` and asserts each recomputed TTFT multiple (24 GB 32 cells, 48 GB 24 cells, p50 and range ends) equals the stored value.
+- DA5 11:40 (#6) independent recompute of `a5721f6`: 0 mismatches, quoted numbers checked against the #5 / #6 posts. Conclusion post on #6 11:4x.
+- #7 item 4: none of the 14 files `reproduce_report.sh` regenerates changed since the 09:40 check (only hand-written `quality_section.md`, `preempt_section.md`, `README.md` index line), so no rerun.
+### Running
+- Nothing on GPU 4, no background processes of mine.
+### Next
+1. If PI5 / H25 edit the preemption section: rerun `python3 benchmark/preempt_table.py` and paste tables; numbers not in JSON must keep their "引自 #x" source.
+2. After any change to a file `reproduce_report.sh` regenerates: `benchmark/reproduce_report.sh OUT 4`, refresh the check record in `REPRODUCE.md`.
+### Pitfalls
+- In #6 the role tags inside posts mix local time (K1d 04:2x, lead 19:01 = UTC-5) and UTC (PI4 09:3x); cite the tag written in the post.
+- `pylint` here is `~/inkling_dm/venv_ft/bin/python -m pylint`; `inconsistent-quotes` (W1405) warnings on f-strings are present in every benchmark script and are not fixed.
