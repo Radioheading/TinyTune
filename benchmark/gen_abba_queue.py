@@ -8,10 +8,10 @@ name) runs them back to back. Use --single-item to put every segment of a
 group into one short item (the 20-step smoke, kind=c).
 
 Arms are given as ``--arm LABEL=key=value;...``. Keys: name, runner (mflux or
-int8), drop, gc, low_ram (on/off), quantize (none/4/8), fusion (int8 only; the
-flag is passed to benchmark/int8_baseline.py, see #3), rounding (int8 only,
-pending K1b), smooth (int8 only, calibration path, pending K1b), repo and
-python (per-arm overrides).
+int8), drop, gc, low_ram (on/off), quantize (none/4/8), fused (int8 only;
+passes --fused to benchmark/int8_baseline.py), rounding (int8 only, pending
+K1b), smooth (int8 only, calibration path, pending K1b), repo and python
+(per-arm overrides).
 
 Example (four arms, 20 steps, one item):
   python benchmark/gen_abba_queue.py --single-item --group smoke_arms20 \
@@ -35,10 +35,9 @@ from pathlib import Path
 
 _RUNNERS = {"mflux": "mflux_baseline.py", "int8": "int8_baseline.py"}
 _ARM_KEYS = {
-    "name", "runner", "drop", "gc", "low_ram", "quantize", "fusion", "rounding",
+    "name", "runner", "drop", "gc", "low_ram", "quantize", "fused", "rounding",
     "smooth", "repo", "python"
 }
-_FUSIONS = {"none", "swiglu", "swiglu_norm_rope"}
 _ROUNDINGS = {"nearest", "stochastic"}
 
 
@@ -52,7 +51,7 @@ class Arm:
     gc: bool
     low_ram: bool
     quantize: str
-    fusion: str
+    fused: bool
     rounding: str
     smooth: str | None
     repo: str
@@ -149,13 +148,12 @@ def _make_arm(text: str, args: argparse.Namespace) -> Arm:
         assert quantize == "none", (
             f"arm {label}: int8 arm replaces the linears itself; keep "
             "quantize=none")
-    fusion = spec.get("fusion", "none")
+    fused = _binary(spec.get("fused", "off"), "fused")
     rounding = spec.get("rounding", "nearest")
     smooth = spec.get("smooth")
     if runner == "mflux":
-        assert fusion == "none" and rounding == "nearest" and smooth is None, (
-            f"arm {label}: fusion/rounding/smooth need runner=int8")
-    assert fusion in _FUSIONS, f"arm {label}: bad fusion {fusion!r}"
+        assert not fused and rounding == "nearest" and smooth is None, (
+            f"arm {label}: fused/rounding/smooth need runner=int8")
     assert rounding in _ROUNDINGS, f"arm {label}: bad rounding {rounding!r}"
     return Arm(label=label,
                name=spec.get("name", label),
@@ -164,7 +162,7 @@ def _make_arm(text: str, args: argparse.Namespace) -> Arm:
                gc=_binary(spec.get("gc", "off"), "gc"),
                low_ram=_binary(spec.get("low_ram", "off"), "low_ram"),
                quantize=quantize,
-               fusion=fusion,
+               fused=fused,
                rounding=rounding,
                smooth=smooth,
                repo=spec.get("repo", args.repo),
@@ -179,8 +177,8 @@ def _arm_flags(arm: Arm) -> list[str]:
     ]
     if arm.drop:
         flags.append("--drop-weights")
-    if arm.fusion != "none":
-        flags.append(f"--fusion {arm.fusion}")
+    if arm.fused:
+        flags.append("--fused")
     if arm.rounding != "nearest":
         flags.append(f"--grad-rounding {arm.rounding}")
     if arm.smooth:
