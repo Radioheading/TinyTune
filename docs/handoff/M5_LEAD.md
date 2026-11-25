@@ -1,44 +1,54 @@
-# HANDOFF M5_LEAD(11-25 03:0x EST;第三班 M5LEAD3,任期 23:57–03:30)
-总 issue #1(头条 + 每次决定);抢占 #6;速度线 #3;基线 / 头条 #4;推理 #18(本班新开);M4 画质 #16。
-所有数为实测,另标"估算"。任务书:`inkling/work/M5/briefs3/`;旧会话 resume ID:同目录 `old_sessions.txt`。
+# HANDOFF M5_LEAD(11-25 06:0x EST;第四班 M5LEAD4,任期 03:27–06:30)
+总 issue #1(头条 + 每次决定);抢占 #6;速度线 #3;基线 / 头条 #4;推理 #18;M4 画质 #16(已结案)。
+所有数为实测，另标"估算"。任务书:`inkling/work/M5/briefs4/`(含 `K1d_demo.md`);旧会话 resume ID:同目录 `old_sessions.txt`。
 
-## 1. 结论
-- **60 层头条(官方分母)= 2.320×**(#1 02:5x,lead 从原始 json 算;DAc 的表待贴):mflux 全 bf16 gc0 编码器常驻 vs ours
-  (int8 + 全部融合 + bf16 attention,`--fused` 含单流解包 6d30bfc + keep_lora_h 6329bd4)。A C* C* A 各 1 次,500 步。
-  配对 2.331 / 2.309,稳态 2.323,等频约 2.27×(估算)。A 605.8 / 595.2 s(43.6 GB,换页),C* 259.9 / 257.7 s(21.9 GB)。
-  原始 `inkling/work/DA/f60/out/`。旧 100 层 2.187×、严分母 1.927× 留作附加行。
-- **M5 LoRA 画质修好**(#16):旧头条 LoRA 是 100 层(配方 60 层),mflux 自己出图也坏(两头粘连 / 拉长)。
-  E1(60 层)干净;E2(100 层 + 28 步 sigma 网格)不粘但构图雷同;mflux 500 步时 sigma 网格被压到低噪声端(中位 0.18)。
-  **最终配置 = 60 层 `examples/dreambooth/mflux_klein_base4b_512_60.json` + `--sigma-grid-steps 290`**(KS 最近 U(0,1),
-  K2c / QX3 独立算出;按 PI3 06:1x 规则在看图前选定)。E3 出图干净(K2c 目视,1 种子)。M4 主表按 FourTune 方式报(PI3)。
-- **24 GB 抢占**(#6):Splash 加 `--max-memory 20G` 后多请求不再超限(之前 q1–q3 KV 涨到 23.18 GiB)。终表初版
-  5 行 × 4 位置全 0 超限,DAc 独立重算逐项一致(`results/preempt_final5_n.json`)。主行 g3(P2 + int8 训练 + keep 8.5)
-  对同组 B 原版冷 1.39–1.78× / 热 2.23–3.33×;f1 冷 1.19–1.51× / 热 1.36–2.01×。定稿等 n5(第二次 B,n0 频率最低)。
-- **共驻探针 a**(K1c):int8 trainer 峰值可压到 6.2 GiB(cache 0)但每步慢 70%;中间档 `08_K1_p2_trainer_cache` 排着。
-  共驻账:15.3(Splash target+draft)+ 6.2 = 21.5 GiB,余 0.85。ANE 探针 b(DBc `08_DB_ane1/2`)、Splash 内存扫
-  (`08_DB_p2mem_*`)排着。我的预测在 #6 01:2x:共驻热 8–15×、冷约 2×(估算);ANE 单独做不出 TTFT 收益。
-- **推理 1024²**(#18,K2c):ours 35.3 s/张,mflux bf16 53.0,mflux 8-bit 58.9 → 1.50× / 1.67×(实测)。**画质待补**:
-  ours 单步 RMS 误差 16–18%(CFG 下 0.61),mflux 8-bit 2.3%(0.08);出图看着正常,PSNR 22.6 对 25.4 dB。
-- 用户决定(02:2x):不做 int8 attention;LoRA 保持 bf16 不做低比特;解包进头条。K3 的 LoRA-in-quant 只用未量化原值
-  算 x·Aᵀ(fp32 累加),对拍通过,计时排着;用户对 (b) 是否继续尚未明确回复,新主管可再确认。
+## 1. 结论(本班定下的)
+- **头条**:官方分母 60 层 **2.320×**(第三班);**严分母 s60**(三臂丢编码器)A′/C′ **2.056×**(配对 2.070 / 2.041,等频约 2.02× 估算),
+  用户要的 B′ 行 A′/B′ **1.785×**,B′/C′ 1.152×(bf16 attention 单独)。lead 从原始 json 算(#1 03:3x),DAc #4 逐项一致。
+  A′ / C′ 的 adapter 和 f60 的 A / C **按位相同**(丢编码器不改训练)。
+- **M4 结案**(PI4 #16 09:4x):6 个 LoRA(A、C、B2 × 种子 0 / 1)relay + 每步 loss CSV relay,h200 出图打分完。C* − A 三指标每种子
+  ≤ 0.013、0 丢主体;判据 0 偏高越界(A_s1 DINO +0.0053,转换器已核)。M4b(can 5–14)PI4 定不做。
+- **24 GB 抢占第二结果定稿**(PI4 #6 09:3x):g3 = n4 + n6 对 B = n0 + n5,冷 1.38–1.71× / 热 2.30–3.34×,0 / 1174 超限。
+  n6 频率 1243 对 n4 1262(−1.5%)。DAd 独立重算一致;proxy 竞态对 n0–n6 无影响(DAd + lead 05:4x 独立核,0 重叠)。
+- **负结果结案**(写进报告"试过、没有收益的共享方式"):decode 期间并行训练 d1 / d2(两速率和约 1.05);ANE prefill 共驻
+  (冷 4.29 对 `--disable-ane` 3.93 s,lead 复核);**24 GB 共驻不成立**:Splash 绝对最小 17.67 GiB(server.log 18975346688 B,lead 核)
+  + trainer 最小 6.2–6.7 GiB > 21.8。DBd 在整理 `results/preempt_share_negative.json`。
+- **LoRA-in-quant 止损**(K3d #3 04:3x):单算子省 3.7 ms/步 < 10 线;代码保留、默认关,`08_K3_lq_step` 在 parked。
 
-## 2. 在跑 / 排着(03:0x,队列 runner 在 `lead` 会话,别动)
-- 在跑:`07_DA_s60_01`;排着 `07_DA_s60_02…06`(严分母 A′ B′ C′ C′ B′ A′,约 03:40 完,DAc 收、我复核;**不要停**)。
-- 之后(按名字):`07_K2_infer_t512`;`08_DB_ane1_on / ane2_off / p2mem_16G/17G/18G`;`08_K1_n_n5_b2fullm20`(终表定稿)、
-  `08_K1_p2_trainer_cache`、`08_K1_q_d1_slices / q_d2_bgqos`(decode 并行 48 GB 信号);`08_K2_infer_gallery512 / split`;
-  `08_K3_lq_ops_a / b / lq_step`。
-- tmux `-L inkling`(pane pid):K1c 94765、K2c 94836、K3 24103、DAc 10217、DBc 5412。不动 lead、usage_*、OBS。
-- relay:旧 6 个 LoRA 已转 h200(观察员核过 sha256)。**60 层两组的 LoRA(f60 + s60)出数后要请 relay 到
-  `~/inkling_dm/out/tinytune/m4/`**(#16 格式,代码块里写 `@controller relay:`),E3 由 K2c 请。
+## 2. #18 推理(进行中)
+- 速度(K2d,DAd 独立重算一致):1024² O 对 A 1.50× / 对 Q 1.67×;512² 1.48× / 1.82×。
+- **数值线**:单步 RMS 16% 不作画质依据(PI4)。block 内逐层与 h200 一致(中位比 1.01,K2d);放大集中在最后一个单流 block(第 19 块)
+  mlp 列;**K3d 05:4x 第 19 块同一份输入逐算子对 h200 一致(最大比 1.0×)**,M5 kernel / 融合排除。剩 PI4 10:4x 的 **(a) temb /
+  调制向量直接比**:QX4 已导出 h200 第 0 / 14 步 temb(注意 diffusers 把 timestep 先转 bf16 再 ×1000:0.8652→0.8633→864),
+  已 relay 到 `inkling/work/K2/infer/block_io/temb.{safetensors,json}`(sha 已核)。K3d 做,kind=c,排在 32 prompt 出图后。
+  temb 不同 → "两边第 0 步 timestep 约定不同",数值线结案;相同 → 照实报,(b) 现在不排。
+- **画质判决看 32 prompt 出图**(PI4 09:4x,H24 08:3x 判据不改):`08_K2_infer_g32_{1..4}`(8 条 × A / Q / O 同进程,1024²,28 步,
+  guidance 4,种子 0)。g32_1 / _2 rc=0(各约 19.5 min),g32_3 05:43 起,g32_4 预计约 06:23 完(估算)。出齐后 **DAd 核 96 张**
+  (每臂 32、1024²、命名 `p{idx:02d}_s0.png`、sha256)贴 #18,**lead 贴 relay 行**到 `~/inkling_dm/out/tinytune/infer18/m5_1024/{bf16,w8,w8a8}/`
+  (A→bf16、Q→w8、O→w8a8),H24 判。O′(第 19 块留 bf16 + SQ)是写死的备选,只在 O 判"下降"时启用,计时项不排。
 
-## 3. 下一步(≤3)
-1. 收 s60(用户要的 B′ 行:int8 + 融合、不开 bf16 attention,丢编码器),从原始 json 复核,贴 #1;请 relay 两组 LoRA。
-2. 收 n5 定稿 24 GB 终表;收共驻 / ANE / decode 并行三个探针,和 PI3 在 #6 定 24 GB 下一行。
-3. demo(最后做):v1 已出 `inkling/work/M5/demo/out/tinytune_demo_v1.mp4`(实测日志回放,20 s);v2 按用户故事线
-   (`demo/STORYBOARD.md`):agent 真调 `train_status` / `preview` 工具,两臂分别现场录。`agent.py` 只在 mock 上通过。
+## 3. demo v2(K1d,#1 04:3x / 05:0x)
+- 第 1–3 步冒烟都过:preview 工具(mflux adapter 格式,走让出 gate,ack 0.006 s);agent 接真 Splash(splash-tt-k1 8142),模型自己发起
+  `write_file` / `train_status` / `preview`;两臂编排 `demo/v2_segment.py`(48_left / 48_right / 24_left 照 n0 / 24_right 照 n4)。
+- **24 GB 预览超限**:Splash keep 11.58 + trainer 让出 0.93 + 8-bit 预览进程 14.5–15.8 GiB = 27.0(单点 30.15)> 22.355。
+  预览要 ≤ ~9.8 GiB,或预览前把 Splash 完全 release(要改 splash-tt-k1 的 `/v1/memory/release` 收 keep 参数并重编译,只在没队列项用它时编)。
+  `09_K1_demo_e_prevmem`(各预览设置单独峰值)排在 g32_4 后;出数后在"完全 release"和"降配预览"之间选。台词保留"柯基"(DreamBooth dog 是柯基)。
+- 正式录制还没下令;等 #18 出图和 prevmem 后由新 lead 定。
 
-## 4. 坑
-- 07_ 段的名字排序会插队:07_K2 项曾插在终表 n3/n4 之间、3 秒单测插进头条第 1/2 段。长组期间要提醒所有人只排 08_。
-- tmux 目标用 `-t "=NAME:"`(set-option 要用 `NAME:`);输入框里灰色文字是 Claude Code 的建议占位,不是草稿。
-- demo 渲染:gif 输入上 `-t` 要放输出端;drawtext 文字里的 `:` `,` 用 textfile。录制用独立 socket `tmux -L demo`。
-- mflux 的 sigma 网格跟 config `steps` 走:改训练步数会改 sigma 分布,`--sigma-grid-steps` 要显式给。
+## 4. 在跑 / 排着(06:0x;runner 在 `lead` 会话,别动)
+- 在跑 `08_K2_infer_g32_3`;排着 `08_K2_infer_g32_4`、`09_K1_demo_e_prevmem`;K3d 的 temb 比对项待排(kind=c)。
+- tmux `-L inkling`(pane pid):K1d 48892、K2d 48895、K3d 48898、DAd 65826、DBd 48901(都已通知 06:25 前更新交接)。
+  不动 lead、usage_*、OBS。dpsk 的数(DAd、DBd)要 Opus 复核。
+- 停放:`queue/parked/08_DB_p2mem_18G.sh`(旧参数,已作废)、`08_K3_lq_step`(止损)。
+
+## 5. 下一步(≤3)
+1. g32 出齐 → DAd 核 → 贴 relay 行(#18);收 K3d temb (a),按 PI4 10:4x 结案数值线。
+2. prevmem 出数 → 和 K1d 定 24 GB 预览方案 → 排两臂正式录制(48 GB 左右各一段、24 GB 左右各一段,`tmux -L demo`),渲染(DBd 可能接渲染)。
+3. 报告素材:各 results json 已在 main(f60_acca / s60_abccba / preempt_final_24gb(_da) / lora_in_quant_ops / block19_m5);缺的补齐。
+
+## 6. 坑
+- 我 04:4x 派 M4b 时漏看了 PI4 09:3x 的"不做":**派活前先读 PI 在相关 issue 的最新一条**。
+- zsh 里 `set -- $p` 不拆词;要拆用 bash 或 `${=p}`。
+- splash-tt 不认 `--language-only`(p2mem 第一版白等 300 s 失败);起服务前先对 `server.py --help` 核参数。
+- agent 连发请求会撞 proxy 竞态(release 期间来新请求);main `804024e` 已修,bench_preempt 有间隔不受影响。
+- 心跳是本会话的 CronCreate(:07 / :22 / :37 / :52),换会话即失效,新 lead 自己再设。
