@@ -22,7 +22,9 @@ input, ``"swiglu_norm_rope"`` also the q / k RMSNorm + RoPE.
 ``set_fused_double_blocks`` fuses the double-stream blocks' image and text
 q / k RMSNorm + RoPE and their feed-forward SwiGLUs.
 ``set_fused_norm_mod`` fuses every block's LayerNorm + modulation and gated
-residual adds. ``set_fusions`` switches all of the above at once.
+residual adds. ``set_fused_lora_linears`` moves the casts and LoRA sums
+around each int8 base linear into its kernels. ``set_fusions`` switches all
+of the above at once.
 ``set_bf16_attention`` runs the fused attentions in bf16 (a numerics change,
 off by default).
 """
@@ -34,6 +36,7 @@ from mlx import nn
 from mlx.utils import tree_map_with_path
 
 from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.lora.layer.linear_lora_layer import LoRALinear
 from mflux.models.flux.model.flux_transformer.common.attention_utils import AttentionUtils
 from mflux.models.flux2.model.flux2_transformer.attention import Flux2Attention
 from mflux.models.flux2.model.flux2_transformer.feed_forward import Flux2SwiGLU
@@ -204,17 +207,22 @@ class Int8BaseLinear(_FrozenBaseLinear):
         self.inv_s = (mx.ones(
             (self.in_dims,), dtype=mx.float32) if s is None else 1 /
                       s.astype(mx.float32))
-        self._smooth = s is not None
+        self.smooth = s is not None
+        self.stochastic = seeds is not None
         self._seeds, self._layer = seeds, layer
         mx.eval(self.w_q, self.s_w, self.inv_s)
         self.freeze()
 
+    def seed(self):
+        """uint32 ``[1]`` dY rounding seed of this layer and step."""
+        if self._seeds is None:
+            return mx.zeros((1,), dtype=mx.uint32)
+        return self._seeds.layer_seed(self._layer)
+
     def _matmul(self, x):
-        seed = (mx.zeros((1,), dtype=mx.uint32)
-                if self._seeds is None else self._seeds.layer_seed(self._layer))
-        return _int8_linear(self._smooth, self._seeds
-                            is not None)(x, self.w_q, self.s_w, self.inv_s,
-                                         seed)
+        return _int8_linear(self.smooth, self.stochastic)(x, self.w_q,
+                                                          self.s_w, self.inv_s,
+                                                          self.seed())
 
 
 class Bf16BaseLinear(_FrozenBaseLinear):
@@ -541,6 +549,86 @@ def set_fused_norm_mod(transformer, enabled):
             block.__class__ = fused_cls if enabled else stock
 
 
+@functools.lru_cache(maxsize=None)
+def _lora_int8_linear(smooth, stochastic, scale):
+    """``Int8BaseLinear`` + LoRA on 2-D ``x`` with the glue in the kernels.
+
+    ``f(x, lora_a, lora_b, w_q, s_w, inv_s, seed)`` returns, in the dtype of
+    ``x``, the bf16-rounded int8 product plus ``scale * (x @ A) @ B``: the
+    quantize kernel reads ``x`` and dY without a bf16 cast pass, the GEMM
+    epilogues add the LoRA output (forward) and the LoRA dX (backward). The
+    numerics are those of mflux ``LoRALinear`` over ``Int8BaseLinear``.
+    """
+
+    def scaled(t):
+        return t if scale == 1.0 else scale * t
+
+    # custom_function differentiates positional array inputs only.
+    @mx.custom_function
+    def apply(x, lora_a, lora_b, w_q, s_w, inv_s, seed):  # pylint: disable=too-many-positional-arguments
+        del seed
+        lora = mx.matmul(mx.matmul(x, lora_a.astype(x.dtype)),
+                         lora_b.astype(x.dtype))
+        codes, s_x = int8_gemm.quantize_rows(x, inv_s if smooth else None)
+        return int8_gemm.gemm(codes,
+                              w_q,
+                              s_x,
+                              s_w,
+                              addend=scaled(lora),
+                              out_dtype=x.dtype)
+
+    @apply.vjp
+    def apply_vjp(primals, cotangent, _):
+        x, lora_a, lora_b, w_q, s_w, inv_s, seed = primals
+        a, b = lora_a.astype(x.dtype), lora_b.astype(x.dtype)
+        d_lora = scaled(cotangent)
+        d_h = mx.matmul(d_lora, b.T)
+        d_a = mx.matmul(x.T, d_h).astype(lora_a.dtype)
+        d_b = mx.matmul(mx.matmul(x, a).T, d_lora).astype(lora_b.dtype)
+        g, s_g = int8_gemm.quantize_rows(cotangent,
+                                         s_w,
+                                         seed=seed if stochastic else None)
+        dx = int8_gemm.gemm(g,
+                            w_q,
+                            s_g,
+                            inv_s,
+                            transpose_b=False,
+                            addend=mx.matmul(d_h, a.T),
+                            out_dtype=x.dtype)
+        return (dx, d_a, d_b) + tuple(mx.zeros_like(p) for p in primals[3:])
+
+    return apply
+
+
+class FusedLoRAInt8Linear(LoRALinear):
+    """mflux ``LoRALinear`` over an ``Int8BaseLinear``, run as one
+    ``_lora_int8_linear``; same parameters (adapters save as before)."""
+
+    def __call__(self, x):
+        base = self.linear
+        assert base.bias is None, "fused LoRA linear has no bias epilogue"
+        y = _lora_int8_linear(base.smooth, base.stochastic,
+                              self.scale)(x.reshape(-1, base.in_dims),
+                                          self.lora_A, self.lora_B, base.w_q,
+                                          base.s_w, base.inv_s, base.seed())
+        return y.reshape(*x.shape[:-1], base.out_dims)
+
+
+def set_fused_lora_linears(transformer, enabled):
+    """Fuse (or unfuse) every block ``LoRALinear`` whose base is
+    ``Int8BaseLinear``; returns how many are fused."""
+    count = 0
+    for root in BLOCK_ROOTS:
+        for block in getattr(transformer, root):
+            for _, module in block.named_modules():
+                if not isinstance(module, LoRALinear):
+                    continue
+                fuse = enabled and isinstance(module.linear, Int8BaseLinear)
+                module.__class__ = FusedLoRAInt8Linear if fuse else LoRALinear
+                count += fuse
+    return count
+
+
 def set_bf16_attention(transformer, enabled):
     """Run every block's attention in bf16 (q / k / v); needs the fused
     attention classes. Changes numerics: stock attention runs in fp32."""
@@ -559,3 +647,4 @@ def set_fusions(transformer, enabled):
                                "swiglu_norm_rope" if enabled else None)
     set_fused_double_blocks(transformer, enabled)
     set_fused_norm_mod(transformer, enabled)
+    set_fused_lora_linears(transformer, enabled)

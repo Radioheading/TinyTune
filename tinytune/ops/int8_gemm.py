@@ -4,18 +4,25 @@ Numerics follow ``tinytune.quant`` (W8A8G8): ``quantize_rows`` produces
 symmetric int8 codes and fp32 per-row scales, ``gemm`` multiplies
 ``a[M, K]`` by ``b`` (``[N, K]`` when ``transpose_b`` else ``[K, N]``)
 with int32 accumulation and the epilogue ``acc * (s_a[m] * s_b[n])``
-written as bf16. The same GEMM kernel also runs bf16 x bf16 (fp32
+rounded to bf16. The same GEMM kernel also runs bf16 x bf16 (fp32
 accumulation, no scales) so the two arms share one code path.
+
+Both kernels can absorb the elementwise work around a LoRA'd base linear
+without changing numerics: ``quantize_rows`` reads fp32 input and rounds it
+to bf16 itself, and ``gemm`` can add an ``addend`` to the bf16-rounded
+result and write fp32.
 """
 import mlx.core as mx
 
 _QUANT_HEADER = r"""
 #define COLS(c) float4(col_scale[c], col_scale[c + 1], col_scale[c + 2], col_scale[c + 3])
+// 4 inputs rounded to bf16 (a no-op for bf16 input), as float.
+#define LOAD4(p) float4(vec<bfloat, 4>(*((device const vec<X_T, 4> *)(p))))
 """
 
 _QUANT_SRC = r"""
   // One threadgroup of TPG threads per (row, group of G columns); G == K is
-  // per-row. Reads 4 bf16 at a time.
+  // per-row. Reads 4 inputs (bf16 or fp32) at a time.
   const uint tg = threadgroup_position_in_grid.x;
   const uint col0 = (tg % (K / G)) * G;
   const uint tid = thread_position_in_threadgroup.x;
@@ -23,7 +30,7 @@ _QUANT_SRC = r"""
   threadgroup float red[32];
   float amax = 0.0f;
   for (uint k = tid * 4; k < G; k += TPG * 4) {
-    float4 v = float4(*((device const vec<bfloat, 4> *)(x + base + k)));
+    float4 v = LOAD4(x + base + k);
     if (COL_SCALE) v *= COLS(col0 + k);
     amax = max(amax, max(max(fabs(v.x), fabs(v.y)), max(fabs(v.z), fabs(v.w))));
   }
@@ -42,7 +49,7 @@ _QUANT_SRC = r"""
   if (tid == 0) scale[tg] = coded ? amax / 127.0f : 0.0f;
   const uint row = tg / (K / G);
   for (uint k = tid * 4; k < G; k += TPG * 4) {
-    float4 v = float4(*((device const vec<bfloat, 4> *)(x + base + k)));
+    float4 v = LOAD4(x + base + k);
     if (COL_SCALE) v *= COLS(col0 + k);
     float4 r = rint(v * inv);
     if (SR) {
@@ -155,7 +162,12 @@ _GEMM_SRC = r"""
 #else
     const float v = float(acc[i]);
 #endif
-    y[ulong(m) * N + n] = bfloat(v);
+#if HAS_ADDEND
+    y[ulong(m) * N + n] =
+        OUT_T(float(bfloat(v)) + float(addend[ulong(m) * N + n]));
+#else
+    y[ulong(m) * N + n] = OUT_T(bfloat(v));
+#endif
   }
 """
 
@@ -170,7 +182,7 @@ def _make_quant():
                                 header=_QUANT_HEADER)
 
 
-def _make_gemm(is_int8, transpose_b, grouped=False):
+def _make_gemm(is_int8, transpose_b, grouped=False, has_addend=False):
     # Layout and dtype change the tensor types, so they are preprocessor
     # switches rather than template arguments.
     subs = {
@@ -179,14 +191,17 @@ def _make_gemm(is_int8, transpose_b, grouped=False):
         "IS_INT8": str(int(is_int8)),
         "GROUPED": str(int(grouped)),
         "TRANS_B": str(int(transpose_b)),
+        "HAS_ADDEND": str(int(has_addend)),
     }
     src = _GEMM_SRC
     for key, value in subs.items():
         src = src.replace(key, value)
     names = ["a", "b", "sa", "sb"] if is_int8 else ["a", "b"]
+    names += ["addend"] if has_addend else []
     layout = "nt" if transpose_b else "nn"
     name = f"tt_gemm_{'i8' if is_int8 else 'bf16'}_{layout}"
     name += "_grouped" if grouped else ""
+    name += "_addend" if has_addend else ""
     return mx.fast.metal_kernel(name=name,
                                 input_names=names,
                                 output_names=["y"],
@@ -195,10 +210,12 @@ def _make_gemm(is_int8, transpose_b, grouped=False):
 
 
 _QUANT = _make_quant()
-# (is_int8, transpose_b, grouped); grouped scales exist only for int8.
+# (is_int8, transpose_b, grouped, has_addend); grouped scales exist only
+# for int8, the addend only for ungrouped int8.
 _GEMM = {
-    (i, t, g): _make_gemm(i, t, g)
-    for i, g in ((False, False), (True, False), (True, True))
+    (i, t, g, a): _make_gemm(i, t, g, a)
+    for i, g, a in ((False, False, False), (True, False, False),
+                    (True, True, False), (True, False, True))
     for t in (True, False)
 }
 
@@ -206,13 +223,17 @@ _GEMM = {
 def quantize_rows(x, col_scale=None, group=None, seed=None):
     """Int8 codes and fp32 scales of bf16 ``x * col_scale``.
 
+    fp32 ``x`` is rounded to bf16 in the kernel, the same as quantizing
+    ``x.astype(mx.bfloat16)`` without the separate cast.
+
     Scales are per row (``[rows]``) or, with ``group``, per row and group of
     ``group`` columns (``[rows, K / group]``). With a uint32 ``seed`` codes are
     stochastically rounded (``tinytune.quant.sr_uniform``), else nearest; pass
     the seed as a uint32 ``mx.array`` of shape ``[1]`` when it changes per
     step, so it is a graph input rather than a constant.
     """
-    assert x.ndim == 2 and x.dtype == mx.bfloat16, (x.shape, x.dtype)
+    assert x.ndim == 2 and x.dtype in (mx.bfloat16, mx.float32), (x.shape,
+                                                                  x.dtype)
     rows, k = x.shape
     g = group or k
     assert g % 4 == 0 and k % g == 0, f"bad group {g} for row length {k}"
@@ -226,7 +247,8 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
         seed = mx.array([int(seed) if sr else 0], dtype=mx.uint32)
     assert seed.dtype == mx.uint32 and seed.shape == (1,), seed
     codes, scale = _QUANT(inputs=[x, col_scale, seed],
-                          template=[("K", k), ("G", g), ("TPG", threads),
+                          template=[("X_T", x.dtype), ("K", k), ("G", g),
+                                    ("TPG", threads),
                                     ("COL_SCALE", int(has_col)),
                                     ("SR", int(sr))],
                           grid=(rows * (k // g) * threads, 1, 1),
@@ -238,10 +260,21 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
     return codes, scale
 
 
-def gemm(a, b, sa=None, sb=None, *, transpose_b=True, group=None, tile=None):
-    """``a @ b.T`` (or ``a @ b``) in bf16; int8 inputs need scales.
+def gemm(a,
+         b,
+         sa=None,
+         sb=None,
+         *,
+         transpose_b=True,
+         group=None,
+         tile=None,
+         addend=None,
+         out_dtype=mx.bfloat16):
+    """``a @ b.T`` (or ``a @ b``) rounded to bf16; int8 inputs need scales.
 
     ``sa`` is ``[M]``, or ``[M, K / group]`` for per-group scales on ``a``.
+    With ``addend`` (``[M, N]``, int8 per-row only) the result is
+    ``float(bf16 product) + addend`` rounded once to ``out_dtype``.
     """
     t = dict(TILE, **(tile or {}))
     is_int8 = a.dtype == mx.int8
@@ -255,17 +288,23 @@ def gemm(a, b, sa=None, sb=None, *, transpose_b=True, group=None, tile=None):
     if grouped:
         assert is_int8 and group % t["BK"] == 0 and k % group == 0, (group, t)
         assert sa.shape == (m, k // group), sa.shape
+    has_addend = addend is not None
+    if has_addend:
+        assert is_int8 and not grouped and addend.shape == (m,
+                                                            n), (addend.shape,
+                                                                 (m, n))
     tiles = -(-m // t["BM"]) * (n // t["BN"])
     inputs = [a, b, sa, sb] if is_int8 else [a, b]
+    inputs += [addend] if has_addend else []
     if group is not None and not grouped:
         inputs[2] = sa.reshape(m)
     cap = t["BM"] * t["BN"] // (32 * t["NSG"])
-    return _GEMM[is_int8, transpose_b,
-                 grouped](inputs=inputs,
-                          template=[("M", m), ("N", n), ("K", k),
-                                    ("G", group or k),
-                                    ("CAP", cap)] + list(t.items()),
-                          grid=(tiles * 32 * t["NSG"], 1, 1),
-                          threadgroup=(32 * t["NSG"], 1, 1),
-                          output_shapes=[(m, n)],
-                          output_dtypes=[mx.bfloat16])[0]
+    return _GEMM[is_int8, transpose_b, grouped,
+                 has_addend](inputs=inputs,
+                             template=[("OUT_T", out_dtype), ("M", m), ("N", n),
+                                       ("K", k), ("G", group or k),
+                                       ("CAP", cap)] + list(t.items()),
+                             grid=(tiles * 32 * t["NSG"], 1, 1),
+                             threadgroup=(32 * t["NSG"], 1, 1),
+                             output_shapes=[(m, n)],
+                             output_dtypes=[out_dtype])[0]

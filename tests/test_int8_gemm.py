@@ -218,3 +218,43 @@ def test_smoothquant_matches_reference():
     rel = np.abs(np.array(dx.astype(mx.float32)) -
                  ref).max() / np.abs(ref).max()
     assert rel < 0.02, rel
+
+
+def test_fp32_input_and_addend_match_cast_path():
+    """fp32 input to the quantizer and the GEMM addend are bit-identical to
+    casting to bf16 first and adding in MLX afterwards (no new numerics)."""
+    rng = np.random.default_rng(9)
+    x = mx.array(rng.standard_normal((70, 256)).astype(np.float32))
+    w_q, s_w = int8_gemm.quantize_rows(
+        mx.array(rng.standard_normal((128, 256))).astype(mx.bfloat16))
+    col = mx.array(rng.uniform(0.5, 2.0, 256).astype(np.float32))
+    seed = mx.array([77], dtype=mx.uint32)
+    for kwargs in ({}, {"col_scale": col, "seed": seed}):
+        got = int8_gemm.quantize_rows(x, **kwargs)
+        ref = int8_gemm.quantize_rows(x.astype(mx.bfloat16), **kwargs)
+        for g, r in zip(got, ref):
+            np.testing.assert_array_equal(np.array(g), np.array(r))
+    codes, s_x = int8_gemm.quantize_rows(x)
+    addend = mx.array(rng.standard_normal((70, 128)).astype(np.float32))
+    ref = int8_gemm.gemm(codes, w_q, s_x, s_w).astype(mx.float32) + addend
+    got = int8_gemm.gemm(codes,
+                         w_q,
+                         s_x,
+                         s_w,
+                         addend=addend,
+                         out_dtype=mx.float32)
+    np.testing.assert_array_equal(np.array(got), np.array(ref))
+    dy = mx.array(rng.standard_normal((70, 128)).astype(np.float32))
+    g, s_g = int8_gemm.quantize_rows(dy, s_w)
+    ones = mx.ones((256,), dtype=mx.float32)
+    add_x = mx.array(rng.standard_normal((70, 256)).astype(np.float32))
+    ref = int8_gemm.gemm(g, w_q, s_g, ones, transpose_b=False).astype(
+        mx.float32) + add_x
+    got = int8_gemm.gemm(g,
+                         w_q,
+                         s_g,
+                         ones,
+                         transpose_b=False,
+                         addend=add_x,
+                         out_dtype=mx.float32)
+    np.testing.assert_array_equal(np.array(got), np.array(ref))

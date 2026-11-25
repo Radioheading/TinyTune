@@ -11,10 +11,12 @@ replacing the blocks' leaf-module trees:
      (``tinytune.lora.set_fused_single_attention``),
   G: F with the double-stream blocks' q / k RMSNorm + RoPE and FF SwiGLUs
      also fused (``tinytune.lora.set_fused_double_blocks``),
-  H: C with every fusion (G plus LayerNorm + modulation and gated
-     residuals, ``tinytune.lora.set_fusions``),
+  H: G plus LayerNorm + modulation and gated residuals
+     (``tinytune.lora.set_fused_norm_mod``),
   I: H with the attention in bf16 (``tinytune.lora.set_bf16_attention``;
-     changes numerics).
+     changes numerics),
+  J: C with every fusion (H plus the cast / LoRA-sum glue of the base
+     linears in the int8 kernels, ``tinytune.lora.set_fusions``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -50,20 +52,31 @@ from mflux.models.flux2.training_adapter.flux2_training_adapter import Flux2Trai
 from tinytune import lora
 from tinytune.sched.memory import drop_weights, frozen_parameters
 
-# label -> (base linear kind or None for stock, fused single attention mode,
-#           fused double blocks, fused norm + modulation / gated residuals,
-#           bf16 attention)
+# label -> (base linear kind or None for stock, fusions on top)
+_ALL = ("swiglu", "norm_rope", "double", "norm_mod")
 ARMS = {
-    "A": (None, None, False, False, False),
-    "B": ("bf16c", None, False, False, False),
-    "C": ("int8", None, False, False, False),
-    "D": ("bf16c", "swiglu", False, False, False),
-    "E": ("int8", "swiglu", False, False, False),
-    "F": ("int8", "swiglu_norm_rope", False, False, False),
-    "G": ("int8", "swiglu_norm_rope", True, False, False),
-    "H": ("int8", "swiglu_norm_rope", True, True, False),
-    "I": ("int8", "swiglu_norm_rope", True, True, True),
+    "A": (None, ()),
+    "B": ("bf16c", ()),
+    "C": ("int8", ()),
+    "D": ("bf16c", ("swiglu",)),
+    "E": ("int8", ("swiglu",)),
+    "F": ("int8", ("swiglu", "norm_rope")),
+    "G": ("int8", ("swiglu", "norm_rope", "double")),
+    "H": ("int8", _ALL),
+    "I": ("int8", _ALL + ("bf16_attention",)),
+    "J": ("int8", _ALL + ("lora_linear",)),
 }
+
+
+def set_arm_fusions(transformer, fusions):
+    """Switch the ``tinytune.lora`` fusions named in ``fusions``."""
+    single = ("swiglu_norm_rope" if "norm_rope" in fusions else
+              "swiglu" if "swiglu" in fusions else None)
+    lora.set_fused_single_attention(transformer, single)
+    lora.set_fused_double_blocks(transformer, "double" in fusions)
+    lora.set_fused_norm_mod(transformer, "norm_mod" in fusions)
+    lora.set_bf16_attention(transformer, "bf16_attention" in fusions)
+    lora.set_fused_lora_linears(transformer, "lora_linear" in fusions)
 
 
 def _stamp():
@@ -167,14 +180,10 @@ def run(args):
 
     phases = []
     for label in args.pattern:
-        kind, fused_mode, fused_double, fused_norm_mod, bf16_attention = ARMS[
-            label]
+        kind, fusions = ARMS[label]
         for block, tree in zip(blocks, trees[kind]):
             block.update_modules(tree)
-        lora.set_fused_single_attention(transformer, fused_mode)
-        lora.set_fused_double_blocks(transformer, fused_double)
-        lora.set_fused_norm_mod(transformer, fused_norm_mod)
-        lora.set_bf16_attention(transformer, bf16_attention)
+        set_arm_fusions(transformer, fusions)
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         mx.reset_peak_memory()

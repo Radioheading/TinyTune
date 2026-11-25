@@ -233,6 +233,41 @@ def test_bf16_attention_close_to_stock():
         assert np.abs(got - ref).max() <= 2.0**-5 * np.abs(ref).max()
 
 
+@pytest.mark.parametrize("smooth", [False, True])
+@pytest.mark.parametrize("stochastic", [False, True])
+def test_fused_lora_int8_linear_matches_unfused(smooth, stochastic):
+    """``FusedLoRAInt8Linear`` equals mflux ``LoRALinear`` over
+    ``Int8BaseLinear``: output and dX bit for bit (same roundings, the
+    sums move into the GEMM epilogue), LoRA grads to fp32 rounding."""
+    mx.random.seed(8)
+    lin = nn.Linear(512, 256, bias=False)
+    lin.set_dtype(mx.bfloat16)
+    s = mx.exp(mx.random.uniform(-1, 1, (512,))) if smooth else None
+    seeds = lora.StepSeed(5) if stochastic else None
+    module = LoRALinear.from_linear(lin, r=16)
+    module.linear = lora.Int8BaseLinear(lin, s=s, seeds=seeds, layer=2)
+    module.lora_B = 0.1 * mx.random.normal(module.lora_B.shape)
+    x = mx.random.normal((2, 48, 512))
+    cot = mx.random.normal((2, 48, 256))
+
+    def run():
+
+        def f(x, a, b):
+            module.lora_A, module.lora_B = a, b
+            return module(x)
+
+        (y,), grads = mx.vjp(f, [x, module.lora_A, module.lora_B], [cot])
+        return [np.array(t) for t in [y] + list(grads)]
+
+    refs = run()
+    module.__class__ = lora.FusedLoRAInt8Linear
+    got = run()
+    for g, r in zip(got[:2], refs[:2]):
+        np.testing.assert_array_equal(g, r)
+    for g, r in zip(got[2:], refs[2:]):
+        np.testing.assert_allclose(g, r, rtol=1e-5, atol=1e-5 * np.abs(r).max())
+
+
 def _rope_tables(seq, half_dim):
     angles = mx.random.uniform(0, 6.28, (seq, half_dim))
     return mx.cos(angles), mx.sin(angles)
