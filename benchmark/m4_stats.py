@@ -17,9 +17,10 @@ to diffusers and generates the Gate 1 grid (25 prompts x inference seeds
 Usage (from the repo root):
   python -m benchmark.m4_stats --h200_root ~/inkling_dm/out/tinytune/gate1 \
       --scores A:0:path/scores.json ... C:1:path/scores.json \
-      --loss A:0:path/loss.jsonl ... --out results/m4/stats.json
+      --loss A:0:path/loss.csv ... --out results/m4/stats.json
 """
 import argparse
+import csv
 import json
 
 import numpy as np
@@ -95,17 +96,19 @@ def paired(grids, arm, seed, ref):
 
 
 def read_loss(path):
+    """Per-step loss of an M5 run (mflux_baseline CSV: step,...,loss)."""
     with open(path, encoding='utf-8') as f:
-        loss = np.array([json.loads(line)['loss'] for line in f])
-    assert len(loss) == STEPS, f'{path}: {len(loss)} steps, want {STEPS}'
-    return loss
+        rows = list(csv.DictReader(f))
+    steps = [int(r['step']) for r in rows]
+    assert steps == list(range(1, STEPS + 1)), f'{path}: steps not 1..{STEPS}'
+    return np.array([float(r['loss']) for r in rows])
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n', maxsplit=1)[0])
     ap.add_argument('--h200_root', required=True, help='gate1 tree root')
     ap.add_argument('--scores', nargs='+', required=True, help='ARM:SEED:PATH')
-    ap.add_argument('--loss', nargs='+', help='ARM:SEED:PATH (loss.jsonl)')
+    ap.add_argument('--loss', nargs='+', help='ARM:SEED:PATH (M5 per-step loss CSV)')
     ap.add_argument('--out')
     args = ap.parse_args()
 
