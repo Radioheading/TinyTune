@@ -19,7 +19,8 @@ replacing the blocks' leaf-module trees:
      linears in the int8 kernels, ``tinytune.lora.set_fusions``),
   K / L: C / H with the ``tinytune.lora.KEEP_BF16`` layers (double-stream
      ``ff.linear_out`` / ``ff_context.linear_out``, single-stream
-     ``attn.to_out``; 30 of 100) as ``bf16c`` (#10 PI2 01:29, option (a)).
+     ``attn.to_out``; 30 of 100) as ``bf16c`` (#10 PI2 01:29, option (a)),
+  M: J with bf16 attention (``int8_baseline.py --fused --bf16-attention``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -70,6 +71,7 @@ ARMS = {
     "J": ("int8", _ALL + ("lora_linear",)),
     "K": ("int8keep", ()),
     "L": ("int8keep", _ALL),
+    "M": ("int8", _ALL + ("lora_linear", "bf16_attention")),
 }
 
 
