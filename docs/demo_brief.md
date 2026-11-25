@@ -1,6 +1,6 @@
 # Demo brief v2(用户 11-25 14:5x 看完 v3-short 后的要求;做 demo 的会话先读这份,逐条自查)
 
-**首要参考:VC-Attention 宣传片**(用户自己做的,58.5 s):`inkling/work/M5/demo/ref/vc_attn/vc-attn-demo-v15.mp4`,源码 `ref/vc_attn/vc-attn-demo-v15-src/`(HTML 动画 + build.py 渲帧 + 混音,README 里有管线)。**照它的版式、节奏、动画方式做,直接复用它的管线**。其次参考 ref/ 里的 DuoAttention / HART / QDA / DFlash / Sana Sprint。
+**首要参考:VC-Attention 宣传片**(用户自己做的,58.5 s):`inkling/work/M5/demo/ref/vc_attn/vc-attn-demo-v15.mp4`,源码 `ref/vc_attn/vc-attn-demo-v15-src/`(HTML 动画 + build.py 渲帧 + 混音,README 里有管线)。**学它的版式、节奏和动画方式,不要直接复用它的 HTML / 管线**。其次参考 ref/ 里的 DuoAttention / HART / QDA / DFlash / Sana Sprint。
 
 ## 收拢后的故事(约 60 s,一个场景讲到底)
 **场景:用户让 coding agent 给自家柯基做一个个性化网页。** agent 一边写网页代码,一边在后台用 5 张照片训练柯基 LoRA,训完把生成的柯基图放进网页。用户在训练期间照常和 agent 对话改网页。
@@ -16,8 +16,16 @@
    - 用户提问 → 首字出现这一刻 **1x 实时**,首字秒数大字高亮。
    - **速度和内存要 highlight**(大号数字或高亮框,比如峰值 35 GB vs 14 GB)。
    - 去掉 "Preview the LoRA mid-training" 和 "Final image while baseline trains" 两段。
-7. **结果卡(约 5 s)**:乘号一律用 \times(LaTeX 渲染或 ×),不要字母 x。建议内容:1.68\times faster LoRA training(same quality);replies while training up to 3.3\times faster;1.5\times image generation / 1.4\times image editing;peak memory 35 GB → 14 GB。**"0 / 1174 samples over the 24 GB budget" 不要放**;24 GB 如要提,只说一句 "fits LLM + training in 24 GB",或干脆不提。
+7. **结果卡(约 5 s)**:乘号一律用 \times(LaTeX 渲染或 ×),不要字母 x。建议内容:1.68\times faster LoRA training(same quality);replies while training up to 3.3\times faster;1.5\times image generation / 1.4\times image editing;peak memory 35 GB → 14 GB。**"0 / 1174 samples over the 24 GB budget" 不要放**;24 GB 就直接写一句 "fits LLM + training in 24 GB"。
 
 ## 验收
 - 交付前抽 8 帧拼图,和 VC-Attention 成片对应帧并排贴 #1;观察员逐帧看过才给用户。
 - 渲染 / CPU 重活开跑前查队列当前项 kind,计时项期间不跑。
+
+## 实测段怎么体现抢占和速度(用户 14:5x 追问后补)
+- **抢占在故事里的样子**:agent 自己在做网页,是一个多轮工具循环(写文件、跑构建/截图、看结果再改),每一轮都要调用本地 LLM;用户中途还会插话 steer("header 大一点"、"加个联系表单")。每一次 LLM 调用都会打断训练。
+  - 基线:每次调用都要等当前整步训完(或整段 release/restore),agent 每一轮都慢一点,累积下来网页做得明显更慢。
+  - 我们:按 block 让出,agent 几乎不等。
+- **画面上用两条进度条讲清**:"Website built"(agent 完成的轮数/页面完成度)和 "LoRA trained"(步数),左右两边同时跑。我们这边两条都先到头。终点:网页里放上训好的柯基图。
+- **速度要看得见**:画面上方放同一个墙钟时刻;在同一时刻对比两边(例如我们已训完、出了清晰的柯基图,基线还在半路、图还没出来),而不是只报 s/step。
+- **需要实测的新数**:同一个 agent 工具循环(固定的 N 轮脚本 + 2–3 次用户插话)和训练同时跑,两边分别记录"网页完成时间"和"LoRA 完成时间"。这个数也进结果卡。
