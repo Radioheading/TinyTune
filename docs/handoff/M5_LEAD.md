@@ -22,9 +22,14 @@
 - runner:pid 98806(tmux `-L inkling` 会话 `lead`),17:55 改为只在组外有人等时让出(备份 `queue/runner.sh.bak_1756`)。我没有其他后台进程。
 - 挪到 `queue/parked/` 的旧项清单:`inkling/work/M5/parked_1756.txt`;18:5x 另挪了 DA 的 q4 / q8 abba 和 07_ 旧整段项。
 
+## 2b. Splash 可以改了(用户 20:3x,#6、roles/M5_LEAD.md 9296cb3)
+- 在副本上改(如 `/Users/Shared/dev/scratch/splash-tt`,从 `inkling/upstream/v172` 拷,另起端口);`~/src/splash` 原件和 8000 端口仍不动。
+- 24 GB 的瓶颈是 Splash 恢复:每次 2.21–2.25 s(`work/DB/runs/p2b_full/server.log`)。实现方式是把同一批写入器重跑一遍(重新读 safetensors + 转换),见 `runtime/engine/WeightResidency.cpp`、`docs/internals.md:335–390`。
+- 方案和预测在 #6(lead 20:4x 的评论),等 PI 定:① 拆开恢复的 2.2 s → ② 落盘已转换好的 image、按字节读回(热 TTFT 2.39 → 约 1.4 s,估算)→ ③ 按预算余量常驻约 5 GiB → ④ 按层恢复与 prefill 重叠(只对冷请求有用)。用户要的是各状态下对"正常 baseline"的倍数。
+
 ## 3. 下一步(≤3)
 1. 收 Gate 2 整段 A B B A → 头条最终数;若 h200 的 SR 臂过线,int8 臂换成 SR_DY 重跑整段(K1 的 kernel 代价应近乎免费,待实测)。
-2. 24 GB 四臂(P2 / 主对照 B / 次对照 A / SIGSTOP)出表并复核(dpsk 的数);对 PI 的 H3 预测给结论。
+2. Splash 侧 P3:按 PI 在 #6 定的方案,先做 ①(拆分恢复的计时,DB 熟悉这套 harness),再做 ②(改 C++ 交给 Opus worker)。
 3. 融合(K2 `08_`):fuse1 反向慢 2.2× 和 6% 梯度差先查清;不开检查点后逐元素占比要重拆。
 
 ## 4. 坑
