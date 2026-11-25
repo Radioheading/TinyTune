@@ -234,12 +234,20 @@ def run(args):
 
     def trainer_step(opt, pipelined):
         """Loss of one step as mflux's trainer runs it (checkpointing off)."""
+        marks = [time.perf_counter()]
         loss, grads = value_and_grad()
+        marks.append(time.perf_counter())
         assert bool(mx.isfinite(loss).item()), "non-finite loss"
+        marks.append(time.perf_counter())
         opt.update(transformer, grads["transformer"])
         evaluate = mx.async_eval if pipelined else mx.eval
         evaluate(transformer.trainable_parameters(), opt.state)
-        return float(loss), {}
+        marks.append(time.perf_counter())
+        # Host time of each part; pipelined, the last one only submits.
+        parts = dict(
+            zip(("build_s", "loss_wait_s", "update_s"),
+                (b - a for a, b in zip(marks, marks[1:]))))
+        return float(loss), parts
 
     def step(opt, one_eval):
         """Loss and the wall seconds of forward, backward and optimizer.
