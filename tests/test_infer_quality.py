@@ -71,3 +71,27 @@ def test_pilot_without_seed_pairs_has_no_verdict():
     out = iq.stats(s, n_boot=200)
     assert isinstance(out['calls'], str)
     assert out['paired']['w8a8']['clip_t_vs_bf16']['prompts'] == 32
+
+
+def test_ref_arm_and_one_seed_with_external_pairs():
+    # M5 layout: seed 0 only, Q as the reference arm, s from another run.
+    rng = np.random.default_rng(1)
+    rec = {}
+    for arm, ci in (('bf16', 1.0), ('q', 0.97), ('w8a8', 0.99)):
+        rec[arm] = [{
+            'prompt': p,
+            'seed': 0,
+            'clip_t': 0.31 + rng.normal(0, 0.002),
+            'clip_i_ref': ci + rng.normal(0, 0.002),
+            'dino_ref': ci + rng.normal(0, 0.002),
+        } for p in range(32)]
+    pairs = [{'prompt': p, 'clip_i': 0.8, 'dino': 0.6} for p in range(32)]
+    out = iq.stats({
+        'records': rec,
+        'bf16_seed_pairs': pairs
+    },
+                   ref_arm='q',
+                   n_boot=2000)
+    assert out['calls']['w8a8']['verdict'] == 'on par'
+    assert out['calls']['q'] == {'clip_t': 'not worse'}
+    assert out['paired']['w8a8']['clip_t_halfwidth'] < 0.004
