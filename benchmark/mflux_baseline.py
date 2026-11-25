@@ -6,13 +6,20 @@ gradient checkpointing and low-RAM mode can be overridden, and records the wall
 time of every training step (from the iterator), the setup time before the first
 step, the total wall time and peak memory.
 
-Two opt-in switches leave mflux's trainer as is and change the transformer
+Three opt-in switches leave mflux's trainer as is and change the transformer
 once it starts training (data encoded, LoRA injected): ``--bf16-linear``
 makes every block linear a ``tinytune.lora.Bf16BaseLinear`` (input cast to
 bf16, bf16 GEMM, custom vjp; same base weights, no quantization) instead of
 mflux's fp32 GEMM on the fp32 residual stream, and ``--bf16-attention`` casts
 q / k / v to bf16 at the attention (``tinytune.lora.set_bf16_attention``).
-Both are numerics changes, off by default.
+Both are numerics changes, off by default. ``--fused-elementwise`` switches on
+the elementwise fusions that do not depend on int8 (the single-stream
+attention read in place with q / k RMSNorm + RoPE and SwiGLU, the double
+blocks' RMSNorm + RoPE and SwiGLUs, every LayerNorm + modulation and gated
+residual): with ``--bf16-linear --bf16-attention`` it is the F arm of
+``int8_baseline.py --fused`` without int8, the LoRA glue fused into the int8
+kernels and the kept LoRA ``h``. The fused RMSNorm + RoPE rounds once, so it
+is a bf16-level numerics change too; off by default.
 """
 
 from __future__ import annotations
@@ -127,6 +134,10 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--bf16-attention",
                         action="store_true",
                         help="Cast q / k / v to bf16 at the attention.")
+    parser.add_argument("--fused-elementwise",
+                        action="store_true",
+                        help="Elementwise fusions that need no int8 (the "
+                        "--fused of int8_baseline.py minus the LoRA linears).")
     parser.add_argument("--idle-s",
                         type=int,
                         default=0,
@@ -233,18 +244,26 @@ def _install_weight_drop(n_images: int, info: dict) -> None:
     Flux2TrainingAdapter.encode_data = encode_then_drop
 
 
-def _install_bf16(bf16_linear: bool, bf16_attention: bool) -> None:
-    """Apply --bf16-linear / --bf16-attention when mflux starts training."""
+def _install_bf16(bf16_linear: bool, bf16_attention: bool,
+                  fused_elementwise: bool) -> None:
+    """Apply --bf16-linear / --bf16-attention / --fused-elementwise when mflux
+    starts training."""
     train = TrainingTrainer.train
 
     def bf16_train(**kwargs):
         transformer = kwargs["adapter"].transformer()
         count = (lora.convert_base_linears(transformer, "bf16c")
                  if bf16_linear else 0)
+        if fused_elementwise:
+            # The fused attention classes take the bf16 flag, so they go first.
+            lora.set_fused_single_attention(transformer, "unpack")
+            lora.set_fused_double_blocks(transformer, True)
+            lora.set_fused_norm_mod(transformer, True)
         lora.set_bf16_attention(transformer, bf16_attention)
         print(
             f"mflux_baseline: {count} block linears bf16c, "
-            f"bf16 attention {bf16_attention}",
+            f"bf16 attention {bf16_attention}, "
+            f"fused elementwise {fused_elementwise}",
             flush=True)
         return train(**kwargs)
 
@@ -306,15 +325,19 @@ def main(arm: dict | None = None) -> None:
     """
     args = _parse_args()
     if arm is None:
-        if args.bf16_linear or args.bf16_attention:
-            _install_bf16(args.bf16_linear, args.bf16_attention)
+        if args.bf16_linear or args.bf16_attention or args.fused_elementwise:
+            _install_bf16(args.bf16_linear, args.bf16_attention,
+                          args.fused_elementwise)
         arm = {
             "base_linears": "bf16c" if args.bf16_linear else "mflux",
             "bf16_attention": args.bf16_attention,
+            "fused_elementwise": args.fused_elementwise,
         }
     else:
-        assert not (args.bf16_linear or args.bf16_attention), (
-            "the caller sets the arm; drop --bf16-linear / --bf16-attention")
+        assert not (args.bf16_linear or args.bf16_attention or
+                    args.fused_elementwise), (
+                        "the caller sets the arm; drop --bf16-linear / "
+                        "--bf16-attention / --fused-elementwise")
     config, n_images = _make_config(args)
     config_path = args.out.parent / f"{args.tag}.config.json"
     config_path.parent.mkdir(parents=True, exist_ok=True)
