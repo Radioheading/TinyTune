@@ -17,7 +17,8 @@
 - **Gate 2 整段 500 步 A B B A**:`07_DA_w1_bf16gc0_seed0`(done)→ `07_DA_w1b_K2_int8gc0_seed0`(在跑)→ `07_DA_w1c_K2_int8gc0_seed1` → `07_DA_w2_bf16gc0_seed1`。名字是 lead 改的,让它们按字母序交错;DA 出 bf16 臂、K2 出 int8 臂,每段存 LoRA + 每步 loss(#16,控制器转 h200)。**下一位 lead:四段齐后算整段墙钟倍数(含 / 不含载模型),贴 #1 和 #13。**
 - DB:`05_DB_3_a` / `4_sigstop` 因 `--stash-dir ""` 参数 bug 失败,DB 在修、重排;p2 / b 已 rc=0。
 - K1:`05_K1_sr_test`(SR_DY 单测,kind=c)、`05_K1_quick_v5`。K2:`08_K2_u/v/w`(融合查因与计时)。
-- **SmoothQuant(用户 19:3x 决定,和 SR 并行)**:h200 做画质;M5 的 kernel 代价派给 K2,项 `05_K2_smooth_cost`(单 GEMM A B B A,col_scale 带 / 不带,dX epilogue 按列 1/s),结果贴 #10。lead 预期额外代价 1–3%(估算)。
+- **SmoothQuant(用户 19:3x 决定,和 SR 并行)**:h200 做画质;M5 的 kernel 代价派给 K2,项 `05_K2_smooth_cost`(单 GEMM A B B A,col_scale 带 / 不带,dX epilogue 按列 1/s),结果贴 #10。实测 B/A 0.977–1.008(噪声内,K2,8685b96)。SR_DY 代价也在噪声内(K1,5142c77)。
+- **19:58 分工**:K1 = 把 SR 种子 + SmoothQuant(与 h200 同定义,s 两边对拍)接进 `lora.py`,之后查 fuse1 反向慢 2.2×(#2);K2 = fuse1 6% 梯度差(`08_K2_u_fidelity`)+ `08_v/w`(#3)。
 - runner:pid 98806(tmux `-L inkling` 会话 `lead`),17:55 改为只在组外有人等时让出(备份 `queue/runner.sh.bak_1756`)。我没有其他后台进程。
 - 挪到 `queue/parked/` 的旧项清单:`inkling/work/M5/parked_1756.txt`;18:5x 另挪了 DA 的 q4 / q8 abba 和 07_ 旧整段项。
 
