@@ -188,14 +188,25 @@ class Trainer:
 
     def checkpoint(self, where, mode, arm):
         """Yield at a block/step boundary if the proxy raised the flag."""
-        timings = {"release_s": 0.0, "restore_s": 0.0}
+        timings = {
+            "release_s": 0.0,
+            "restore_s": 0.0,
+            "state_save_s": 0.0,
+            "base_release_s": 0.0,
+            "base_restore_s": 0.0,
+            "state_load_s": 0.0
+        }
 
         def release():
             started = time.time()
             if mode == "release_all":
                 assert self.stash is not None, "release_all needs --stash-dir"
+                step = time.time()
                 save_state(self.release_path, self.transformer, self.optimizer)
+                timings["state_save_s"] = time.time() - step
+                step = time.time()
                 self.stash.release()
+                timings["base_release_s"] = time.time() - step
                 drop_trainable(self.transformer, self.optimizer)
                 mx.clear_cache()
             elif self.stash is not None:
@@ -205,8 +216,12 @@ class Trainer:
         def restore():
             started = time.time()
             if mode == "release_all":
+                step = time.time()
                 self.stash.restore()
+                timings["base_restore_s"] = time.time() - step
+                step = time.time()
                 load_state(self.release_path, self.transformer, self.optimizer)
+                timings["state_load_s"] = time.time() - step
             elif self.stash is not None:
                 self.stash.restore()
             timings["restore_s"] = time.time() - started

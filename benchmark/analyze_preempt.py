@@ -387,10 +387,11 @@ def main():
     print(
         "\n== multiples (TTFT: naive / ours; decode: ours / naive; >1 = ours better) =="
     )
-    print(
-        f"  {'pos':>4s} {'tag':4s}  {'step TTFT':>16s} {'step dec':>16s} "
-        f"{'suspend TTFT':>16s} {'suspend dec':>16s} {'bare TTFT':>16s} {'bare dec':>16s}"
-    )
+    columns = ("step TTFT", "step dec", "suspend TTFT", "suspend dec",
+               "bare TTFT", "bare dec", "rel_all TTFT", "rel_all dec",
+               "restart TTFT", "restart dec")
+    print(f"  {'pos':>4s} {'tag':4s}  " +
+          "  ".join(f"{name:>16s}" for name in columns))
     for (pos, tag) in sorted({(k[0], k[1]) for k in cells},
                              key=lambda x: (x[0] is None, x[0], x[1])):
         arms = {
@@ -401,7 +402,7 @@ def main():
         if "ours" not in arms:
             continue
         line, mult = [], {}
-        for other in ("step", "suspend", "bare"):
+        for other in ("step", "suspend", "bare", "release_all", "restart"):
             if other not in arms:
                 mult[other] = None
                 line += ["-", "-"]
@@ -458,7 +459,7 @@ def main():
         if "ours" not in mhz:
             continue
         entry = {}
-        for other in ("step", "suspend", "bare"):
+        for other in ("step", "suspend", "bare", "release_all", "restart"):
             if other not in mhz:
                 continue
             diff = abs(mhz["ours"] - mhz[other]) / (
@@ -490,6 +491,13 @@ def main():
                 f"  {run['name']:14s} setup footprint={gb(setup, 'footprint_gb')} GB "
                 f"active={gb(setup, 'active_gb')} GB items={setup.get('items')} "
                 f"swap={setup.get('swap')}")
+        summary = run["dir"] / "budget_summary.json"
+        if summary.exists():
+            budget = json.loads(summary.read_text())
+            print(
+                f"  {run['name']:14s} budget: max={budget['max_gib']:.2f} GiB "
+                f"over={budget['over']}/{budget['samples']} (limit {budget['limit_gib']} GiB)"
+            )
         if "done" in run:
             done = run["done"]
             print(

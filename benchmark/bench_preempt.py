@@ -207,19 +207,23 @@ class Runner:
         self.set_control(TRAINER_MODE.get(self.current_arm, "none"),
                          self.current_arm)
         start = time.time()
-        self.trainer = subprocess.Popen(
-            self.command(self.args.trainer_cmd,
-                         config=self.args.trainer_config,
-                         run_dir=self.trainer_dir,
-                         seconds=self.args.trainer_seconds,
-                         warm_steps=0 if resume else self.args.warm_steps,
-                         stash_dir=self.args.stash_dir,
-                         checkpoint_every=self.args.checkpoint_every,
-                         resume="--resume" if resume else ""),
-            cwd=self.args.trainer_cwd,
-            stdout=open(self.trainer_dir / "trainer.log", "ab"),
-            stderr=subprocess.STDOUT,
-            env=dict(os.environ, **self.env()))
+        self.trainer = subprocess.Popen(self.command(
+            self.args.trainer_cmd,
+            config=self.args.trainer_config,
+            run_dir=self.trainer_dir,
+            seconds=self.args.trainer_seconds,
+            warm_steps=0 if resume else self.args.warm_steps,
+            stash_dir=self.args.stash_dir,
+            stash_arg=("--stash-dir " + shlex.quote(self.args.stash_dir)
+                       if self.args.stash_dir else ""),
+            checkpoint_every=self.args.checkpoint_every,
+            resume="--resume" if resume else ""),
+                                        cwd=self.args.trainer_cwd,
+                                        stdout=open(
+                                            self.trainer_dir / "trainer.log",
+                                            "ab"),
+                                        stderr=subprocess.STDOUT,
+                                        env=dict(os.environ, **self.env()))
         while not (self.trainer_dir / "TRAIN_READY").exists():
             if self.trainer.poll() is not None:
                 raise SystemExit(
@@ -483,6 +487,8 @@ class Runner:
             self.release_upstream("idle_before_arms")
         if solo in ("start", "both"):
             self.solo_phase("start")
+            if self.args.release_upstream_at_start:
+                self.release_upstream("after_solo")
         if arms:
             self.start_trainer()
             for arm in arms:
