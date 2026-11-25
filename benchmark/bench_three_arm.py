@@ -12,7 +12,9 @@ replacing the blocks' leaf-module trees:
   G: F with the double-stream blocks' q / k RMSNorm + RoPE and FF SwiGLUs
      also fused (``tinytune.lora.set_fused_double_blocks``),
   H: C with every fusion (G plus LayerNorm + modulation and gated
-     residuals, ``tinytune.lora.set_fusions``).
+     residuals, ``tinytune.lora.set_fusions``),
+  I: H with the attention in bf16 (``tinytune.lora.set_bf16_attention``;
+     changes numerics).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -49,16 +51,18 @@ from tinytune import lora
 from tinytune.sched.memory import drop_weights, frozen_parameters
 
 # label -> (base linear kind or None for stock, fused single attention mode,
-#           fused double blocks, fused norm + modulation / gated residuals)
+#           fused double blocks, fused norm + modulation / gated residuals,
+#           bf16 attention)
 ARMS = {
-    "A": (None, None, False, False),
-    "B": ("bf16c", None, False, False),
-    "C": ("int8", None, False, False),
-    "D": ("bf16c", "swiglu", False, False),
-    "E": ("int8", "swiglu", False, False),
-    "F": ("int8", "swiglu_norm_rope", False, False),
-    "G": ("int8", "swiglu_norm_rope", True, False),
-    "H": ("int8", "swiglu_norm_rope", True, True),
+    "A": (None, None, False, False, False),
+    "B": ("bf16c", None, False, False, False),
+    "C": ("int8", None, False, False, False),
+    "D": ("bf16c", "swiglu", False, False, False),
+    "E": ("int8", "swiglu", False, False, False),
+    "F": ("int8", "swiglu_norm_rope", False, False, False),
+    "G": ("int8", "swiglu_norm_rope", True, False, False),
+    "H": ("int8", "swiglu_norm_rope", True, True, False),
+    "I": ("int8", "swiglu_norm_rope", True, True, True),
 }
 
 
@@ -163,12 +167,14 @@ def run(args):
 
     phases = []
     for label in args.pattern:
-        kind, fused_mode, fused_double, fused_norm_mod = ARMS[label]
+        kind, fused_mode, fused_double, fused_norm_mod, bf16_attention = ARMS[
+            label]
         for block, tree in zip(blocks, trees[kind]):
             block.update_modules(tree)
         lora.set_fused_single_attention(transformer, fused_mode)
         lora.set_fused_double_blocks(transformer, fused_double)
         lora.set_fused_norm_mod(transformer, fused_norm_mod)
+        lora.set_bf16_attention(transformer, bf16_attention)
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         mx.reset_peak_memory()

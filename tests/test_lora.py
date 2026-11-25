@@ -196,6 +196,43 @@ def test_fused_norm_mod_blocks_match_stock():
         assert np.abs(got - ref).max() <= 1e-4 * np.abs(ref).max()
 
 
+def test_bf16_attention_close_to_stock():
+    """bf16 attention (opt-in) stays within bf16 level of stock fp32.
+
+    q / k / v round to bf16 before attention, so the bound is the 2^-5 of
+    the largest value used for the single-stream norm + RoPE fusion.
+    """
+    mx.random.seed(7)
+    model = nn.Module()
+    double, single = nn.Module(), nn.Module()
+    double.attn = lora.Flux2Attention(dim=64,
+                                      heads=2,
+                                      dim_head=32,
+                                      added_kv_proj_dim=64)
+    double.ff = Flux2FeedForward(dim=64, mult=3.0)
+    double.ff_context = Flux2FeedForward(dim=64, mult=3.0)
+    single.attn = lora.Flux2ParallelSelfAttention(dim=64, heads=2, dim_head=32)
+    model.transformer_blocks = [double]
+    model.single_transformer_blocks = [single]
+    img, txt = mx.random.normal((1, 24, 64)), mx.random.normal((1, 8, 64))
+    cots = [mx.random.normal((1, 24, 64)), mx.random.normal((1, 8, 64))]
+    rope = _rope_tables(32, 16)
+
+    def run():
+        outs, grads = mx.vjp(
+            lambda img, txt: double.attn(img, txt, rope) +
+            (single.attn(mx.concatenate([txt, img], axis=1), rope),),
+            [img, txt], cots + [mx.concatenate(cots[::-1], axis=1)])
+        return [np.array(a) for a in list(outs) + list(grads)]
+
+    refs = run()
+    lora.set_fused_single_attention(model, "swiglu_norm_rope")
+    lora.set_fused_double_blocks(model, True)
+    lora.set_bf16_attention(model, True)
+    for got, ref in zip(run(), refs):
+        assert np.abs(got - ref).max() <= 2.0**-5 * np.abs(ref).max()
+
+
 def _rope_tables(seq, half_dim):
     angles = mx.random.uniform(0, 6.28, (seq, half_dim))
     return mx.cos(angles), mx.sin(angles)

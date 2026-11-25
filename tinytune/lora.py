@@ -23,6 +23,8 @@ input, ``"swiglu_norm_rope"`` also the q / k RMSNorm + RoPE.
 q / k RMSNorm + RoPE and their feed-forward SwiGLUs.
 ``set_fused_norm_mod`` fuses every block's LayerNorm + modulation and gated
 residual adds. ``set_fusions`` switches all of the above at once.
+``set_bf16_attention`` runs the fused attentions in bf16 (a numerics change,
+off by default).
 """
 import fnmatch
 import functools
@@ -291,7 +293,11 @@ class FusedParallelSelfAttention(Flux2ParallelSelfAttention):
 
     Identical to the stock ``__call__`` except that SwiGLU, the concat and
     the attention transpose run as ``tinytune.ops.fused.swiglu_concat``.
+    ``bf16_attention`` (see ``set_bf16_attention``) also casts v to bf16;
+    stock's fp32 v promotes the attention to fp32.
     """
+
+    bf16_attention = False
 
     def __call__(self,
                  hidden_states,
@@ -311,6 +317,8 @@ class FusedParallelSelfAttention(Flux2ParallelSelfAttention):
 
         query, key, value = (heads(t) for t in mx.split(qkv, 3, axis=-1))
         query, key = self._norm_rope(query, key, image_rotary_emb)
+        if self.bf16_attention:
+            value = value.astype(mx.bfloat16)
         attn = mx.fast.scaled_dot_product_attention(query,
                                                     key,
                                                     value,
@@ -369,7 +377,10 @@ class FusedAttention(Flux2Attention):
     first rows of the rotary tables and the image q / k the rest. The q / k
     dtype stays stock (the dtype of the projections); as in the single
     stream, only stock's rounding between the norm and RoPE is dropped.
+    ``bf16_attention`` (see ``set_bf16_attention``) makes q / k / v bf16.
     """
+
+    bf16_attention = False
 
     def __call__(  # pylint: disable=too-many-positional-arguments
             self,
@@ -417,14 +428,15 @@ class FusedAttention(Flux2Attention):
             return mx.transpose(t, (0, 2, 1, 3))
 
         query, key, value = (heads(proj(x)) for proj in projs)
+        dtype = mx.bfloat16 if self.bf16_attention else value.dtype
         query, key = (fused.norm_rope(t,
                                       norm.weight,
                                       cos,
                                       sin,
                                       eps=norm.eps,
-                                      out_dtype=t.dtype)
+                                      out_dtype=dtype)
                       for t, norm in zip((query, key), norms))
-        return query, key, value
+        return query, key, value.astype(dtype)
 
 
 class FusedSwiGLU(Flux2SwiGLU):
@@ -527,6 +539,18 @@ def set_fused_norm_mod(transformer, enabled):
         for block in blocks:
             assert isinstance(block, stock)
             block.__class__ = fused_cls if enabled else stock
+
+
+def set_bf16_attention(transformer, enabled):
+    """Run every block's attention in bf16 (q / k / v); needs the fused
+    attention classes. Changes numerics: stock attention runs in fp32."""
+    attns = [b.attn for b in transformer.transformer_blocks]
+    attns += [b.attn for b in transformer.single_transformer_blocks]
+    for attn in attns:
+        assert not enabled or isinstance(
+            attn, (FusedAttention, FusedParallelSelfAttention)), (
+                "bf16 attention needs the fused attention path")
+        attn.bf16_attention = enabled
 
 
 def set_fusions(transformer, enabled):
