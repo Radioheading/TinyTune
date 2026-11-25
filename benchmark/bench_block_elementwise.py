@@ -14,6 +14,10 @@ left after the fusions of ``tinytune.lora.set_fusions``. Groups:
   gated_resid   ``h + gate * y``
   joint_concat  concat of the text and image v and the split of the
                 attention output (double; not fused)
+  proj_split    single block: split of the to_qkv_mlp_proj output into
+                head-transposed q / k / v and the mlp half, made contiguous
+                as the fused kernels read them, and the gradient assembled
+                back (the copies a strided-reading kernel would avoid)
   linear_glue   per base linear with LoRA: x fp32 -> bf16 for the int8
                 GEMM, its bf16 output -> fp32, ``base + scale * lora``, and
                 in the backward the casts back and the dX sum (not fused;
@@ -29,7 +33,7 @@ import statistics
 
 import mlx.core as mx
 from mlx import nn
-from bench_int8_gemm import time_ms
+from bench_int8_gemm import batched_ms, time_ms
 from mflux.models.flux.model.flux_transformer.common.attention_utils import AttentionUtils
 
 from tinytune.ops import fused
@@ -140,6 +144,18 @@ def _swiglu_concat(m):
     return fused.swiglu_concat_reference, fused.swiglu_concat, [attn, mlp]
 
 
+def _proj_split(m):
+    proj = _normal((1, m, 3 * DIM + 2 * FF))
+
+    def fn(proj):
+        q, k, v, mlp = mx.split(proj, [DIM, 2 * DIM, 3 * DIM], axis=-1)
+        return tuple(
+            mx.contiguous(t)
+            for t in (_heads(q, m), _heads(k, m), _heads(v, m), mlp))
+
+    return fn, None, [proj]
+
+
 def _swiglu(m):
     return fused.swiglu_reference, fused.swiglu, [3 * _normal((1, m, 2 * FF))]
 
@@ -179,6 +195,7 @@ def groups(m_img, m_txt):
         "single.ln_mod": (s, _ln_mod(m)),
         "single.qk_norm_rope": (s, _qk_single(m)),
         "single.swiglu_concat": (s, _swiglu_concat(m)),
+        "single.proj_split": (s, _proj_split(m)),
         "single.gated_resid": (s, _gated(m)),
         "single.linear_glue.qkv_mlp": (s, _linear_glue(m, DIM,
                                                        3 * DIM + 2 * FF)),
@@ -225,7 +242,13 @@ def main():
     parser.add_argument("--txt-tokens", type=int, default=512)
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--reps", type=int, default=20)
+    parser.add_argument("--timer",
+                        choices=("sync", "batched"),
+                        default="sync",
+                        help="sync: eval + sync every call; batched: --reps "
+                        "calls per eval.")
     args = parser.parse_args()
+    timer = {"sync": time_ms, "batched": batched_ms}[args.timer]
     specs = groups(args.img_tokens, args.txt_tokens)
     calls = {}
     for name, (_, stock, fused_fn, inputs) in specs.items():
@@ -236,7 +259,7 @@ def main():
     times = {key: [] for key in keys}
     for r in range(args.rounds):
         for key in keys if r % 2 == 0 else reversed(keys):
-            times[key].append(time_ms(calls[key], args.reps))
+            times[key].append(timer(calls[key], args.reps))
     rows = {}
     for name, (count, _, fused_fn, _) in specs.items():
         stock_ms = statistics.median(times[(name, "stock")])
