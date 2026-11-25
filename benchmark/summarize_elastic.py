@@ -214,10 +214,13 @@ def agent(run):
     for begin, end in zip([e for e in switch if e["kind"] == "round_begin"],
                           [e for e in switch if e["kind"] == "round_end"]):
         t0, t1 = begin["wall"], end["wall"]
-        ttft = [
-            e["ttft_s"] for e in switch if e["kind"] == "request" and
+        requests = [
+            e for e in switch if e["kind"] == "request" and
             e.get("strategy") == begin["strategy"] and t0 <= e["t0"] <= t1
         ]
+        # An answer of only the end token has no content delta: its first
+        # (and only) token arrives with the end of the response.
+        ttft = [e["ttft_s"] or e["total_s"] for e in requests]
         steps = [
             e for e in trainer if e["kind"] == "step" and t0 <= e["wall"] <= t1
         ]
@@ -234,6 +237,8 @@ def agent(run):
                 end["answered_s"],
             "turns":
                 len(ttft),
+            "empty_answers":
+                sum(e["ttft_s"] is None for e in requests),
             "ttft_s":
                 ttft,
             "ttft_median_s":
