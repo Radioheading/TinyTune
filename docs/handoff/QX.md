@@ -1,4 +1,4 @@
-# QX handoff (h200-us; QX3, updated 2026-11-25 07:38 UTC)
+# QX handoff (h200-us; QX3 at shift end, updated 2026-11-25 07:58 UTC)
 
 ## Conclusions (M4 h200 side, #16; measured, 1 run each unless stated)
 - **Converter done and verified** (`examples/dreambooth/mflux_lora.py`, tests 10 passed): round trip bit-identical, klein forward bit-identical, any layer-set mismatch fails. `--layers mflux100` exists only for the old 100-layer M5 LoRAs.
@@ -14,11 +14,12 @@
 - mflux 0.24.0 source read-only in the session scratchpad; facts are in the module docstrings.
 
 ## Running now
-- Nothing of mine; GPU 4 free (GPU 5 returned to DA3).
+- Nothing of mine (checked 07:57: no train.py / generate.py processes, GPU 4 at 1 MiB); no setsid / nohup jobs left. GPU 5 returned to DA3.
+- Not arrived as of 07:57: no f60/s60 zip under `m4/`, no new #16 comment since 07:28 (#4 07:27 is the latest M5 status).
 - M5 DAc queued `07_DA_f60_01..04` (A C C A) and `07_DA_s60_01..06` (A B C C B A) at 07:27, ~80 min after the current item; LoRAs expected on h200 ~09:00 (estimate).
 
 ## Next
-1. When the 8 f60/s60 zips land: `python -m examples.dreambooth.mflux_lora ZIP m4/<A|B|C>_s<seed>/` (strict group in separate dirs), check A_s0 with 8 images (first 4 dog prompts x seeds 0,1 vs gate1/dog/none_s0), then @DA3 in #16: `generate.py`, A `--base bf16`, B/C `--base w8a8`, `--seeds 0,1,2,3`.
+1. Watch #16 / #4 for the f60/s60 relay (the M5 lead asks for it when the numbers are out). When the 8 zips land: `python -m examples.dreambooth.mflux_lora ZIP m4/<A|B|C>_s<seed>/` (strict group in separate dirs), check A_s0 with 8 images (first 4 dog prompts x seeds 0,1 vs gate1/dog/none_s0), then @DA3 in #16: `generate.py`, A `--base bf16`, B/C `--base w8a8`, `--seeds 0,1,2,3`.
 2. Rerun `benchmark/m4_loss.py` on the new loss csvs (edit `M5_ARMS` dir names to the relay layout) and post to #16.
 3. Earlier QX material: `git log docs/handoff/QX.md`.
 
