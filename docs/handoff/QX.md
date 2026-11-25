@@ -1,34 +1,36 @@
-# QX handoff (h200-us; QX3 at shift end, updated 2026-11-25 07:58 UTC)
+# QX handoff (h200-us; QX4, updated 2026-11-25 09:45 UTC)
 
-## Conclusions (M4 h200 side, #16; measured, 1 run each unless stated)
-- **Converter done and verified** (`examples/dreambooth/mflux_lora.py`, tests 10 passed): round trip bit-identical, klein forward bit-identical, any layer-set mismatch fails. `--layers mflux100` exists only for the old 100-layer M5 LoRAs.
-- **Old M5 LoRAs (final_01-06) are bad in mflux itself** (merged / duplicated dogs). Cause on M5: 100 layers together with mflux's 500-step sigma grid (median 0.18); K2c E1 (60 layers) and E2 (sigma fix) each remove it. On h200's diffusers trainer none of 100 layers / mflux sigma / both reproduces the merging (`results/m4/h200_sigma_diag.jpg`); mflux sigma mainly weakens identity there.
-- **M5 final config = 60 layers + `--sigma-grid-steps 290`** (KS to U(0,1) 0.00345; QX3 rechecked K2c's 290 with `mflux_sigma.py`). E3 (that config, seed 0) converted on h200: default recipe check passes, 8 images all a single corgi (`results/m4/E3_check.jpg`). Converted file: `~/inkling_dm/out/tinytune/m4/E3_l60g290_s0/`.
-- **Loss** on the old LoRAs (`results/m4/loss.json`): M5 C-A +0.00282 / -0.00257, h200 dog naive-none +0.00147 / +0.00217 / +0.00228. Mean-loss level gap (0.836 vs 0.655) comes from the sigma grid (h200 with mflux sigma 0.80-0.82).
-- Side finding: h200 trains with Qwen3 layers (10, 20, 30) but infers with (9, 18, 27) (upstream defaults); PI3 says note it in the report only.
-- `quant.sr_uniform` alignment closed (#10).
+## Conclusions (measured, 1 run each unless stated)
+### M4 (#16): closed by PI4 09:4x
+- Six 60-layer + `--sigma-grid-steps 290` M5 LoRAs relayed (A / C / B2 x seeds 0, 1; A' / C' are bit-identical to A / C and were not relayed). sha256 / `testzip` checked, converted to `~/inkling_dm/out/tinytune/m4/{A,C,B2}_s{0,1}/pytorch_lora_weights.safetensors`. A_s0 check images pass (`results/m4/A_s0_check.jpg`); A_s0 is the same adapter as E3 (sha `c3e46b2d…`, images pixel-identical).
+- Criterion 0 failed on the high side (A_s1 DINO 0.7793 > 0.7740). The converter check of A_s1 (`results/m4/convert_check_A_s1.json`, `benchmark/m4_convert_check.py`) found nothing: re-conversion is bit-identical; per-layer dW is identical once the factors are cast to bf16 as diffusers holds them (vs fp32 dW max rel 0.31 %, the same for every LoRA); layer set / r 16 / scale 1 equal to A_s0.
+- Loss (`results/m4/loss.json`): C - A 500-step mean +0.0019 / -0.0042 (limit 0.0099), B' - A' -0.0001 / -0.0047, using A's csv for A' (bit-identical adapter, recorded as `A2_source`). M5 A mean loss 0.686 / 0.698 (old 100-layer runs 0.836; h200 0.653-0.667).
+### #18 inference line: closed for QX by PI4 09:5x
+- `w8` arm in `emulation/int8_linear.py` (`WeightOnlyLinear`, `generate.py --base w8`): mlx affine 8-bit group-64 weights, bf16 activations; approximates mflux `--quantize 8` (differences in the docstring). Tests in `tests/test_emulation.py`.
+- h200 single-step RMS vs bf16 (no CFG, 512² and 1024², steps 0 / 14): w8a8 about 0.02, w8 about 0.006, w8a8_keep about 0.013-0.019; M5 O is 0.16-0.18. Per-layer (`results/infer/h200_layer_rms_512.json`) the isolated layer errors match M5 (K2d, median ratio 1.01).
+- The M5 gap is in mflux: K2d located it in the last single block (19) `to_qkv_mlp_proj` mlp columns -> SwiGLU -> `norm_out`. On h200 quantizing only the 20 single `to_qkv_mlp_proj` gives 0.019 / 0.009 (M5 0.146 / 0.149) (`results/infer/h200_single_mlp_512.json`); h200 block 19 alone: block-output error 1.6 %.
+- Inference quality is judged on M5 images (H24 criteria), not on single-step RMS; h200 emulated inference images are cancelled (PI4 09:4x). O' (block 19 two linears bf16 + SQ alpha 0.5) is a pre-registered fallback only if O fails on the 32 prompts.
+### Reproducibility (#7): `results/report/REPRODUCE.md`
+- `benchmark/reproduce_report.sh OUT_DIR [GPU]` regenerates the 14 h200 report files and compares (`benchmark/compare_results.py`); 09:40 run: 10 byte-equal, 4 JSON numerically equal (diff 0), exit 0, 70 s on GPU 4. `criteria_table.md` is hand-written (numbers checked against the JSONs except severe-run counts and issue citations).
+- Full `pytest tests/` on h200: 49 passed, 0 failed; 7 files cannot be collected (`mlx` x 6, `mflux` x 1; M5 only).
 
 ## Where things are
-- `examples/dreambooth/mflux_sigma.py` + trainer `--sigma_grid mflux500` (diagnostic, default off). h200 diag runs: `~/inkling_dm/out/tinytune/m4/h200diag/`.
-- Old M5 files: `m4/{bf16,w8a8g8,w8a8g8_fp32attn}_s{0,1}/` (do not use for M4).
-- mflux 0.24.0 source read-only in the session scratchpad; facts are in the module docstrings.
+- Module-level dump for K2d: `~/inkling_dm/out/tinytune/infer/block17_io/block{17,19}{,_weights}.safetensors` + `.json` (`benchmark/dump_single_block.py`); relay lines and sha256 on #18 09:43. Not relayed yet (after the 32-prompt run, M5 lead decides).
+- Scripts: `benchmark/{infer_rms,infer_layer_rms,infer_single_mlp,dump_single_block,m4_loss,m4_convert_check,compare_results}.py`, `benchmark/reproduce_report.sh`.
+- My worktree: `~/inkling_dm/tinytune_qx2`, branch `qx4` (pushed to main directly, nothing pending).
 
 ## Running now
-- Nothing of mine (checked 07:57: no train.py / generate.py processes, GPU 4 at 1 MiB); no setsid / nohup jobs left. GPU 5 returned to DA3.
-- Not arrived as of 07:57: no f60/s60 zip under `m4/`, no new #16 comment since 07:28 (#4 07:27 is the latest M5 status).
-- M5 DAc queued `07_DA_f60_01..04` (A C C A) and `07_DA_s60_01..06` (A B C C B A) at 07:27, ~80 min after the current item; LoRAs expected on h200 ~09:00 (estimate).
+- Nothing of mine on GPU 4 (checked 09:45).
 
 ## Next
-1. Watch #16 / #4 for the f60/s60 relay (the M5 lead asks for it when the numbers are out). When the 8 zips land: `python -m examples.dreambooth.mflux_lora ZIP m4/<A|B|C>_s<seed>/` (strict group in separate dirs), check A_s0 with 8 images (first 4 dog prompts x seeds 0,1 vs gate1/dog/none_s0), then @DA3 in #16: `generate.py`, A `--base bf16`, B/C `--base w8a8`, `--seeds 0,1,2,3`.
-2. Rerun `benchmark/m4_loss.py` on the new loss csvs (edit `M5_ARMS` dir names to the relay layout) and post to #16.
-3. Earlier QX material: `git log docs/handoff/QX.md`.
+1. If K2d asks, relay the block 17 / 19 dump (#18 09:43) or redo it at another step / resolution with `dump_single_block.py --at / --resolution`.
+2. If PI4 reopens h200 inference quality: `generate.py --base w8a8|w8|w8a8_keep` works; criteria are H24's.
+3. Re-run `benchmark/reproduce_report.sh` after any change to the report files and update REPRODUCE.md's check record.
 
 ## Pitfalls
-- mflux `steps` in the train config is the sigma-grid length (t is drawn uniformly over its indices), not only the step count; its adapter has no alpha (scale = alpha/rank from config, 1 if absent); double-stream `attn.to_out` = diffusers `attn.to_out.0`.
-- `torch._int_mm` needs M > 16 rows; toy tests must use >= 17 tokens.
-- `KEEP_BF16` patterns are fnmatch on the full name: `single_transformer_blocks.*.attn.to_out` must not match double-stream `attn.to_out.0`; a test pins exactly 30 klein layers.
-- CUDA turns `tensor / python_scalar` into a multiply by the rounded reciprocal; divide by a tensor (scales would otherwise be 1 ulp off).
-- The trainer casts the model to bf16 at the end; train with `--skip_final_inference` (train.sh does) and generate with `generate.py`.
-- A relayed zip can still be copying when the watch fires: check `testzip` / size again before trusting it.
-- Others leave untracked files in `~/inkling_dm/tinytune`; commit from your own worktree of origin/main (mine: `~/inkling_dm/tinytune_qx2`, branch `qx2`). `format.sh` skips untracked new files, so run yapf/pylint on them by hand.
-- GPU rule: <= 4 processes per card; check `nvidia-smi --query-compute-apps` first.
+- `venv_ft` has no matplotlib; the figures need `~/miniconda3/bin/python` (the script sets this).
+- `generate.py` and the benchmark scripts need `PYTHONPATH=.` (repo root) with `venv_ft`.
+- diffusers holds a loaded LoRA in the pipeline dtype (bf16): compare dW after casting the mflux factors to bf16, not in fp32.
+- In zsh an unquoted `$VAR` holding several arguments is not split; use bash (the scripts do) or arrays.
+- The M4 zips carry an empty `0000500_loss.json`; per-step loss is a separate mflux_baseline CSV (`work/DA/<group>/loss/<run>.csv` on M5) that needs its own relay.
+- Earlier QX pitfalls (mflux sigma grid, `_int_mm` M > 16, KEEP_BF16 fnmatch, CUDA scalar division, trainer bf16 cast, zip still copying, untracked files in the main checkout, <= 4 processes per GPU) still hold: `git log docs/handoff/QX.md`.
