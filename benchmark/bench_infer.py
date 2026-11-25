@@ -18,9 +18,10 @@ Each phase of ``--pattern`` (e.g. ``AQOOQA``) first generates untimed for
 given), then times ``--images`` images: wall clock of
 ``generate_image`` (prompt encoding, which mflux caches after the first
 call, 28 denoising steps with CFG, VAE decode), the end of every denoising
-step (an in-loop callback evaluates the latents, as mflux does right after)
-and the decode after the loop. Wall stamps go to the JSON so a gpustat
-recording can be cut per phase.
+step (an in-loop callback evaluates the latents, as mflux does right after),
+the decode after the loop and the VAE decode in it. ``--fresh-prompts``
+gives every timed image a new prompt so its encoding is timed too. Wall
+stamps go to the JSON so a gpustat recording can be cut per phase.
 
 ``--gallery`` saves every prompt x seed for each arm
 (``benchmark/score_infer_clip.py`` scores them); ``--gallery-first`` /
@@ -64,10 +65,25 @@ ARM_DIRS = {"A": "bf16", "Q": "w8", "O": "w8a8", "P": "w8a8_p"}
 
 
 class _StepClock:
-    """mflux in-loop callback: wall time at the end of every step."""
+    """mflux in-loop callback: wall time at the end of every step; also
+    times the VAE decode (``time_vae``)."""
 
     def __init__(self):
         self.stamps = []
+        self.vae_s = None
+
+    def time_vae(self, model):
+        """Wrap ``model.vae.decode_packed_latents`` to record its seconds."""
+        decode = model.vae.decode_packed_latents
+
+        def timed(*args, **kwargs):
+            start = time.perf_counter()
+            out = decode(*args, **kwargs)
+            mx.eval(out)
+            self.vae_s = time.perf_counter() - start
+            return out
+
+        model.vae.decode_packed_latents = timed
 
     def call_before_loop(self, *, latents, **_):
         mx.eval(latents)
@@ -127,6 +143,7 @@ class Arms:
         for model in (self.bf16, self.q8):
             if model is not None:
                 model.callbacks.register(self.clock)
+                self.clock.time_vae(model)
         mx.eval(self.bf16.parameters())
         mx.clear_cache()
 
@@ -158,11 +175,12 @@ def _generate(model, args, seed, prompt=None):
                                 **extra)
 
 
-def _timed_image(model, clock, args, seed):
-    """Seconds of one image: total, per denoising step, decode."""
+def _timed_image(model, clock, args, seed, prompt=None):
+    """Seconds of one image: total, before the loop (prompt encoding unless
+    cached), per denoising step, after the loop and its VAE decode."""
     mx.synchronize()
     start = time.perf_counter()
-    _generate(model, args, seed)
+    _generate(model, args, seed, prompt)
     mx.synchronize()
     end = time.perf_counter()
     stamps = clock.stamps
@@ -173,7 +191,16 @@ def _timed_image(model, clock, args, seed):
         "before_loop_s": stamps[0] - start,
         "step_s": steps,
         "after_loop_s": end - stamps[-1],
+        "vae_decode_s": clock.vae_s,
+        "prompt": prompt or args.prompt,
     }
+
+
+def _fresh_prompt(args, phase, image):
+    """With ``--fresh-prompts`` a prompt no earlier image used, so mflux's
+    prompt cache misses and the encoding is timed; else None (``--prompt``)."""
+    return (f"{args.prompt}, picture {phase}.{image}"
+            if args.fresh_prompts else None)
 
 
 def run_pattern(arms, args):
@@ -191,7 +218,8 @@ def run_pattern(arms, args):
         mx.reset_peak_memory()
         start = _stamp()
         images = [
-            _timed_image(model, arms.clock, args, args.seed + i)
+            _timed_image(model, arms.clock, args, args.seed + i,
+                         _fresh_prompt(args, len(phases), i))
             for i in range(args.images)
         ]
         totals = [im["total_s"] for im in images]
@@ -338,6 +366,9 @@ def main():
                         type=int,
                         default=0,
                         help="steps of the heat images (0: --steps)")
+    parser.add_argument("--fresh-prompts",
+                        action="store_true",
+                        help="a new prompt per timed image (times encoding)")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--check-step", type=int, default=0)
     parser.add_argument("--gallery",
