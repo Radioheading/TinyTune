@@ -47,10 +47,19 @@ image (``image_<n>.npy``) in fp32: the reference of
 ``benchmark/coreml_vae.py``. The saving lands inside the timed decode, so do
 not time with it.
 
+``--handoff DIR`` hands the VAE decode of every timed image to another
+process (``benchmark/coreml_vae.py serve``): the unpacked latent goes to
+``DIR/latent_<n>.npy`` (written whole by a rename) and the image becomes
+zeros, so the next image starts while the other process decodes; with
+``--handoff-wait`` the decode waits for ``DIR/done_<n>`` instead (serial
+decode elsewhere). Phases record ``wall_start`` / ``wall_end`` (epoch
+seconds) to match that process's stamps.
+
 Example: python benchmark/bench_infer.py --pattern AQOOQA --out infer.json
 """
 import argparse
 import json
+import os
 import statistics
 import subprocess
 import time
@@ -81,13 +90,17 @@ ARM_DIRS = {"A": "bf16", "Q": "w8", "O": "w8a8", "P": "w8a8_p"}
 class _StepClock:
     """mflux in-loop callback: wall time at the end of every step; also
     times the VAE decode (``time_vae``) and, given ``dump_dir``, saves its
-    input latent and output image."""
+    input latent and output image, or, once ``handoff_dir`` is set, hands
+    the decode to another process."""
 
-    def __init__(self, dump_dir=None):
+    def __init__(self, dump_dir=None, handoff_wait=False):
         self.stamps = []
         self.vae_s = None
         self.dump_dir = dump_dir
         self.dumped = 0
+        self.handoff_dir = None
+        self.handoff_wait = handoff_wait
+        self.handed = 0
 
     def time_vae(self, model):
         """Wrap ``model.vae.decode_packed_latents`` to record its seconds."""
@@ -95,7 +108,10 @@ class _StepClock:
 
         def timed(*args, **kwargs):
             start = time.perf_counter()
-            out = decode(*args, **kwargs)
+            if self.handoff_dir:
+                out = self._handoff(model.vae.unpack_packed_latents(args[0]))
+            else:
+                out = decode(*args, **kwargs)
             mx.eval(out)
             self.vae_s = time.perf_counter() - start
             if self.dump_dir:
@@ -103,6 +119,19 @@ class _StepClock:
             return out
 
         model.vae.decode_packed_latents = timed
+
+    def _handoff(self, latent):
+        """Write the latent for the decoding process; zeros as the image."""
+        latent = np.array(latent.astype(mx.float32))
+        tmp = self.handoff_dir / f".latent_{self.handed}.npy"
+        np.save(tmp, latent)
+        os.replace(tmp, self.handoff_dir / f"latent_{self.handed}.npy")
+        done = self.handoff_dir / f"done_{self.handed}"
+        while self.handoff_wait and not done.exists():
+            time.sleep(0.001)
+        self.handed += 1
+        batch, _, height, width = latent.shape
+        return mx.zeros((batch, 3, 8 * height, 8 * width), dtype=mx.bfloat16)
 
     def _dump(self, latent, image):
         for name, array in (("latent", latent), ("image", image)):
@@ -166,7 +195,7 @@ class Arms:
             transformer, p_kwargs)
         if args.dump_latents:
             args.dump_latents.mkdir(parents=True, exist_ok=True)
-        self.clock = _StepClock(args.dump_latents)
+        self.clock = _StepClock(args.dump_latents, args.handoff_wait)
         for model in (self.bf16, self.q8):
             if model is not None:
                 model.callbacks.register(self.clock)
@@ -243,12 +272,16 @@ def run_pattern(arms, args):
             _generate(model, heat_args, args.seed)
             heat_images += 1
         mx.reset_peak_memory()
+        arms.clock.handoff_dir = args.handoff
         start = _stamp()
+        wall_start = time.time()
         images = [
             _timed_image(model, arms.clock, args, args.seed + i,
                          _fresh_prompt(args, len(phases), i))
             for i in range(args.images)
         ]
+        wall_end = time.time()
+        arms.clock.handoff_dir = None
         totals = [im["total_s"] for im in images]
         steps = [s for im in images for s in im["step_s"]]
         phase = {
@@ -258,6 +291,10 @@ def run_pattern(arms, args):
                 start,
             "end":
                 _stamp(),
+            "wall_start":
+                wall_start,
+            "wall_end":
+                wall_end,
             "heat_images":
                 heat_images,
             "median_total_s":
@@ -425,6 +462,12 @@ def main():
     parser.add_argument("--dump-latents",
                         type=Path,
                         help="save every decode's latent and image (npy)")
+    parser.add_argument("--handoff",
+                        type=Path,
+                        help="hand timed VAE decodes to coreml_vae.py serve")
+    parser.add_argument("--handoff-wait",
+                        action="store_true",
+                        help="wait for each handed-off decode")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     assert not (args.check and args.reference), "--check is text-to-image"
@@ -444,6 +487,8 @@ def main():
         "prompt": args.prompt,
         "reference": args.reference,
         "scheduler": args.scheduler,
+        "handoff": str(args.handoff) if args.handoff else None,
+        "handoff_wait": args.handoff_wait,
         "converted_linears": arms.converted,
         "p_keep": args.p_keep,
         "p_smooth_calib": args.p_smooth_calib,

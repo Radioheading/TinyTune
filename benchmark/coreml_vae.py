@@ -14,6 +14,11 @@ output the image in [-1, 1] ([1, 3, size, size]), so it replaces mflux's
   ``benchmark/bench_infer.py --dump-latents``) ``--reps`` times each, and
   compare every image with the MLX decode saved next to it (PSNR and max
   difference on the 0-255 scale).
+* ``serve``: the decoder of ``benchmark/bench_infer.py --handoff DIR``:
+  load and warm the model, create ``DIR/READY``, then decode
+  ``DIR/latent_<n>.npy`` for n = 0 .. ``--count`` - 1 in order, creating
+  ``DIR/done_<n>`` after each; epoch stamps of every arrival (first seen),
+  start and end go to ``--out``.
 
 Example:
   python benchmark/coreml_vae.py convert --vae SNAPSHOT/vae --out vae.mlpackage
@@ -113,9 +118,9 @@ def _device_name(device):
 
 def plan(args):
     """Operations and estimated cost per preferred device."""
+    # Only a loaded model has a compiled (.mlmodelc) path.
     compiled = ct.models.MLModel(
-        args.model, compute_units=UNITS[args.units],
-        skip_model_load=True).get_compiled_model_path()
+        args.model, compute_units=UNITS[args.units]).get_compiled_model_path()
     compute_plan = MLComputePlan.load_from_path(compiled,
                                                 compute_units=UNITS[args.units])
     ops = collections.Counter()
@@ -180,6 +185,30 @@ def time_decode(args):
     return {"units": args.units, "images": rows}
 
 
+def serve(args):
+    """Decode the latents handed off by bench_infer, in order."""
+    model = ct.models.MLModel(args.model, compute_units=UNITS[args.units])
+    shape = model.get_spec().description.input[0].type.multiArrayType.shape
+    for _ in range(2):
+        model.predict({"latent": np.zeros(shape, dtype=np.float32)})
+    handoff = Path(args.dir)
+    (handoff / "READY").touch()
+    rows = []
+    for n in range(args.count):
+        path = handoff / f"latent_{n}.npy"
+        while not path.exists():
+            time.sleep(0.001)
+        arrive = time.time()
+        latent = np.load(path)
+        start = time.time()
+        model.predict({"latent": latent})
+        end = time.time()
+        (handoff / f"done_{n}").touch()
+        rows.append({"arrive": arrive, "start": start, "end": end})
+        print(f"SERVE {n} decode {end - start:.3f} s", flush=True)
+    return {"units": args.units, "images": rows}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -187,18 +216,20 @@ def main():
     conv.add_argument("--vae", required=True, help="diffusers vae directory")
     conv.add_argument("--size", type=int, default=1024)
     conv.add_argument("--out", required=True)
-    for name in ("plan", "time"):
+    for name in ("plan", "time", "serve"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--model", required=True)
         cmd.add_argument("--units", choices=sorted(UNITS), default="CPU_AND_NE")
         cmd.add_argument("--out", type=Path)
     sub.choices["time"].add_argument("--latents", required=True)
     sub.choices["time"].add_argument("--reps", type=int, default=5)
+    sub.choices["serve"].add_argument("--dir", required=True)
+    sub.choices["serve"].add_argument("--count", type=int, required=True)
     args = parser.parse_args()
     if args.cmd == "convert":
         convert(args)
         return
-    result = plan(args) if args.cmd == "plan" else time_decode(args)
+    result = {"plan": plan, "time": time_decode, "serve": serve}[args.cmd](args)
     if args.out:
         args.out.write_text(json.dumps(result, indent=1))
 
