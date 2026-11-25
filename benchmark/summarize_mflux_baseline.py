@@ -27,6 +27,7 @@ def _parse_args() -> argparse.Namespace:
                         help="Run JSON; repeat for every run.")
     parser.add_argument("--abba", nargs=4, help="Four tags in A B B A order.")
     parser.add_argument("--commit", required=True, help="Repository commit.")
+    parser.add_argument("--note", default="", help="Free-form conditions note.")
     parser.add_argument("--out", required=True, type=Path)
     return parser.parse_args()
 
@@ -64,6 +65,9 @@ def _load(path: Path) -> dict:
             stats["min_s"],
         "max_s":
             stats["max_s"],
+        "early_mean_s":
+            sum(result["step_times_s"][:20]) /
+            min(20, len(result["step_times_s"])),
         "setup_s":
             result["setup_s"],
         "sum_step_times_s":
@@ -82,6 +86,10 @@ def _load(path: Path) -> dict:
             result["timed_window"],
         "gpu_summary":
             result.get("gpu_summary_timed_window"),
+        "drop_weights":
+            result.get("drop_weights"),
+        "loss_path":
+            result.get("loss_path"),
         "step_times_s":
             result["step_times_s"],
         "source":
@@ -137,6 +145,8 @@ def main() -> None:
             datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "commit":
             args.commit,
+        "note":
+            args.note,
         "platform":
             platform.platform(),
         "runs":
@@ -145,7 +155,11 @@ def main() -> None:
     if args.abba:
         result["abba"] = _abba(records_by_tag, args.abba)
     result["candidates"] = [
-        record for record in records if record["steps"] < 500
+        record for record in records
+        if record["steps"] < 500 and record["tag"].startswith("c_")
+    ]
+    result["denominator"] = [
+        record for record in records if record["tag"].startswith("w")
     ]
     result["full_runs"] = [
         record for record in records if record["steps"] >= 500
