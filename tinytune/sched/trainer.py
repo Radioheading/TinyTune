@@ -79,12 +79,14 @@ class Trainer:
                  resume=False,
                  base="stock",
                  fused=False,
-                 cache_limit_gb=None):
+                 cache_limit_gb=None,
+                 adapter_every=0):
         assert base in ("stock", "int8"), f"unknown base {base}"
         assert base == "int8" or not fused, "the fusions need the int8 base"
         self.run_dir = Path(run_dir)
         self.check_grads = check_grads
         self.checkpoint_every = checkpoint_every
+        self.adapter_every = adapter_every
         self.resume = resume
         self.step_index = 0
         self.ckpt_path = self.run_dir / "ckpt.safetensors"
@@ -458,6 +460,22 @@ class Trainer:
                    rel_l2=(numerator / max(denominator, 1e-30))**0.5)
         mx.clear_cache()
 
+    def save_adapter(self):
+        """Write the LoRA as mflux's own adapter file, for previews.
+
+        Same file as mflux's ``save_frequency`` checkpoints, so one loader
+        serves both arms; the rename keeps a reader from seeing half a file.
+        """
+        started = time.time()
+        path = self.run_dir / "adapter.safetensors"
+        tmp = self.run_dir / "adapter.tmp.safetensors"
+        self.adapter.save_lora_adapter(path=tmp, training_spec=self.spec)
+        tmp.replace(path)
+        self.event("adapter",
+                   step=self.step_index,
+                   path=str(path),
+                   s=time.time() - started)
+
     def run(self, seconds):
         for warm in range(self.warm_steps):
             for kind in ("stock", "seg"):
@@ -513,6 +531,8 @@ class Trainer:
                 self.event("checkpoint",
                            step=self.step_index,
                            s=time.time() - started)
+            if self.adapter_every and self.step_index % self.adapter_every == 0:
+                self.save_adapter()
         self.event("done",
                    steps=k,
                    resumed_from=self.step_index - k,
@@ -533,6 +553,10 @@ def main():
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--base", choices=("stock", "int8"), default="stock")
     ap.add_argument("--fused", action="store_true")
+    ap.add_argument("--adapter-every",
+                    type=int,
+                    default=0,
+                    help="write adapter.safetensors (mflux LoRA) every N steps")
     ap.add_argument("--cache-limit-gb",
                     type=float,
                     default=None,
@@ -547,7 +571,8 @@ def main():
             resume=args.resume,
             base=args.base,
             fused=args.fused,
-            cache_limit_gb=args.cache_limit_gb).run(args.seconds)
+            cache_limit_gb=args.cache_limit_gb,
+            adapter_every=args.adapter_every).run(args.seconds)
 
 
 if __name__ == "__main__":
