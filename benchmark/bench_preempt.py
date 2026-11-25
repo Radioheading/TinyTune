@@ -182,6 +182,18 @@ class Runner:
             env=dict(os.environ, **self.env()))
         self.event("upstream_ready", s=wait_http(self.args.upstream_port))
 
+    def upstream_footprint(self):
+        """Bytes of the upstream's process tree (pids that exited count 0)."""
+        tree = BudgetSampler._tree  # pylint: disable=protected-access
+        pids = tree(self.upstream.pid, BudgetSampler._parent_map())  # pylint: disable=protected-access
+        total = 0
+        for pid in pids:
+            try:
+                total += phys_footprint(pid)
+            except AssertionError:
+                continue
+        return total
+
     def release_upstream(self, why):
         conn = http.client.HTTPConnection("127.0.0.1",
                                           self.args.upstream_port,
@@ -408,7 +420,10 @@ class Runner:
                 port=self.args.proxy_port,
                 ack_timeout=ACK_TIMEOUT[arm],
                 release="done",
-                release_upstream_after=self.args.llm_release_after)
+                release_upstream_after=self.args.llm_release_after,
+                upstream_footprint=(self.upstream_footprint
+                                    if self.args.release_settle_gib else None),
+                release_drop=int(self.args.release_settle_gib * 2**30))
             threading.Thread(target=self.proxy.serve_forever,
                              daemon=True).start()
             wait_http(self.args.proxy_port, path="/v1/models")
@@ -575,6 +590,12 @@ def main():
     run.add_argument("--checkpoint-every", type=int, default=0)
     run.add_argument("--budget-gib", type=float, default=22.35)
     run.add_argument("--budget-interval", type=float, default=0.25)
+    run.add_argument(
+        "--release-settle-gib",
+        type=float,
+        default=0.0,
+        help="resume the trainer only once the upstream's footprint fell "
+        "this much after its release (0: at once)")
     run.add_argument("--model", default="mlx-community/Qwen3.8-27B-4bit")
     run.add_argument("--context", required=True)
     run.add_argument("--ctx-chars", type=int, default=14400)

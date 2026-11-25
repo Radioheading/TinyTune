@@ -8,6 +8,7 @@ when it is still warm).
 """
 import ctypes
 import os
+import time
 
 import mlx.core as mx
 from mlx.utils import tree_flatten, tree_unflatten
@@ -26,6 +27,25 @@ def phys_footprint(pid=None):
     assert rc == 0, f"proc_pid_rusage failed: {rc}"
     raw = buf.raw[_PHYS_FOOTPRINT_OFFSET:_PHYS_FOOTPRINT_OFFSET + 8]
     return int.from_bytes(raw, "little")
+
+
+def wait_released(footprint, before, *, min_drop, timeout=1.0, poll=0.02):
+    """Wait until ``footprint()`` is ``min_drop`` bytes below ``before`` and has
+    stopped falling, or ``timeout`` s; returns the seconds waited.
+
+    A release request returns before the process's physical footprint falls
+    (about 0.25 s on M5 Max, #6), so a trainer resumed at once would hold its
+    memory while the other process still does.
+    """
+    start = time.monotonic()
+    last = footprint()
+    while time.monotonic() - start < timeout:
+        time.sleep(poll)
+        now = footprint()
+        if before - now >= min_drop and last - now < 64 << 20:
+            break
+        last = now
+    return time.monotonic() - start
 
 
 def frozen_parameters(module):

@@ -8,6 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tinytune.sched import Suspend, YieldGate, YieldProxy
+from tinytune.sched import memory
 
 
 def test_checkpoint_blocks_until_release(tmp_path):
@@ -156,3 +157,24 @@ def test_state_checkpoint_roundtrip(tmp_path):
     assert all(
         mx.array_equal(opt_before[key], opt_after[key]) for key in opt_before)
     del loss
+
+
+def test_wait_released_waits_for_the_drop_to_settle():
+    """Returns once the footprint fell by min_drop and stopped falling."""
+    gib = 2**30
+    seen = iter([20, 20, 19, 12, 8, 7.6, 7.58] + [7.58] * 1000)
+    calls = []
+
+    def footprint():
+        calls.append(next(seen))
+        return calls[-1] * gib
+
+    assert memory.wait_released(footprint, 20 * gib, min_drop=4 * gib,
+                                poll=0.0) < 1.0
+    assert calls[-1] == 7.58 and len(calls) == 7
+    stuck = memory.wait_released(lambda: 20 * gib,
+                                 20 * gib,
+                                 min_drop=4 * gib,
+                                 timeout=0.05,
+                                 poll=0.0)
+    assert stuck >= 0.05

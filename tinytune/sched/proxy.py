@@ -13,6 +13,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tinytune.sched.gate import YieldGate
+from tinytune.sched.memory import wait_released
 
 
 class YieldProxy:
@@ -26,7 +27,9 @@ class YieldProxy:
                  host="127.0.0.1",
                  ack_timeout=1.0,
                  release="done",
-                 release_upstream_after=False):
+                 release_upstream_after=False,
+                 upstream_footprint=None,
+                 release_drop=0):
         assert release in ("done", "first")
         self.upstream_host, upstream_port = upstream.rsplit(":", 1)
         self.upstream_port = int(upstream_port)
@@ -36,6 +39,10 @@ class YieldProxy:
         self.ack_timeout = ack_timeout
         self.release = release
         self.release_upstream_after = release_upstream_after
+        # With upstream_footprint (bytes), the trainer resumes only once the
+        # upstream's footprint fell release_drop bytes (memory.wait_released).
+        self.upstream_footprint = upstream_footprint
+        self.release_drop = release_drop
         self._lock = threading.Lock()
         self._inflight = 0
         self._rid = 0
@@ -96,7 +103,8 @@ class YieldProxy:
             self._emit("flag_down", rid=rid, why=why)
 
     def _release_upstream(self, rid):
-        """Ask the upstream to drop its weights while the trainer resumes."""
+        """Ask the upstream to drop its weights before the trainer resumes."""
+        before = self.upstream_footprint() if self.upstream_footprint else 0
         started = time.time()
         conn = http.client.HTTPConnection(self.upstream_host,
                                           self.upstream_port,
@@ -108,9 +116,14 @@ class YieldProxy:
         response = conn.getresponse()
         response.read()
         conn.close()
+        released_s = time.time() - started
+        settle_s = (wait_released(
+            self.upstream_footprint, before, min_drop=self.release_drop)
+                    if self.upstream_footprint else 0.0)
         self._emit("llm_release",
                    rid=rid,
-                   s=time.time() - started,
+                   s=released_s,
+                   settle_s=settle_s,
                    http=response.status)
 
     def _handler(self):
