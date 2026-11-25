@@ -41,6 +41,24 @@ class YieldGate:
         self.ack_path.unlink(missing_ok=True)
         self.flag_path.write_text(str(time.time()))
 
+    def ensure_flag(self):
+        """Raise the flag unless the waiter acknowledged this same flag and is
+        still parked; returns whether it raised.
+
+        Re-raising removes the ack, and a waiter already parked on a flag
+        that never cleared does not acknowledge again, so the caller would
+        wait out its timeout. The ack holds the time the waiter saw the flag,
+        the flag the time it went up: an ack older than the flag is stale.
+        """
+        try:
+            parked = (float(self.ack_path.read_text())
+                      >= float(self.flag_path.read_text()))
+        except (FileNotFoundError, ValueError):
+            parked = False
+        if not parked:
+            self.raise_flag()
+        return not parked
+
     def clear_flag(self):
         """Let the trainer resume."""
         self.flag_path.unlink(missing_ok=True)
@@ -146,10 +164,10 @@ class MultiGate:
         return names
 
     def raise_flag(self):
-        """Flag every live member."""
+        """Flag every live member (``YieldGate.ensure_flag``)."""
         self._raised = self.live()
         for name in self._raised:
-            self.members[name][0].raise_flag()
+            self.members[name][0].ensure_flag()
 
     def clear_flag(self):
         """Clear every member's flag but the held ones'."""

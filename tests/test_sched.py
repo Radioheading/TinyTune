@@ -523,3 +523,20 @@ def test_multi_gate_leaves_a_held_member_alone(tmp_path):
     multi.clear_flag()
     assert (trainer / gate_lib.FLAG_NAME).exists()
     assert not (gen / gate_lib.FLAG_NAME).exists()
+
+
+def test_ensure_flag_keeps_a_parked_waiters_ack(tmp_path):
+    """A waiter parked on a flag that never cleared keeps its ack, so a second
+    request does not wait out its timeout; a stale ack is not trusted."""
+    gate = YieldGate(tmp_path)
+    assert gate.ensure_flag()
+    parked = threading.Thread(target=gate.checkpoint)
+    parked.start()
+    assert gate.wait_ack(1.0) is not None
+    assert not gate.ensure_flag()
+    assert gate.wait_ack(0.05) is not None
+    gate.clear_flag()
+    parked.join(1.0)
+    assert gate.ensure_flag()
+    assert gate.wait_ack(0.05) is None
+    gate.clear_flag()
