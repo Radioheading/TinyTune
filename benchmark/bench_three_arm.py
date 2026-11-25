@@ -22,7 +22,9 @@ replacing the blocks' leaf-module trees:
      ``attn.to_out``; 30 of 100) as ``bf16c`` (#10 PI2 01:29, option (a)),
   M: J with bf16 attention (``int8_baseline.py --fused --bf16-attention``),
   N: M with the LoRA rank-16 products in the int8 GEMM epilogues
-     (``tinytune.lora.set_lora_epilogue``, ``--lora-epilogue``).
+     (``tinytune.lora.set_lora_epilogue``, ``--lora-epilogue``),
+  O: M with the whole backward evaluated at once instead of block by block
+     (a step-loop change, not a model one).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 Each phase of ``--pattern`` first trains ``--heat`` seconds untimed with
@@ -75,6 +77,7 @@ ARMS = {
     "L": ("int8keep", _ALL),
     "M": ("int8", _ALL + ("lora_linear", "bf16_attention")),
     "N": ("int8", _ALL + ("lora_linear", "bf16_attention", "lora_epilogue")),
+    "O": ("int8", _ALL + ("lora_linear", "bf16_attention", "one_eval")),
 }
 
 
@@ -189,13 +192,20 @@ def run(args):
 
     value_and_grad = nn.value_and_grad(model=adapter.model(), fn=loss_fn)
 
-    def step(opt):
-        """Loss and the wall seconds of forward, backward and optimizer."""
+    def step(opt, one_eval):
+        """Loss and the wall seconds of forward, backward and optimizer.
+
+        The backward is evaluated block by block from the last one, as
+        mflux's trainer does, or with ``one_eval`` all gradients at once.
+        """
         marks = [time.perf_counter()]
         loss, grads = value_and_grad()
         mx.eval(loss)
         marks.append(time.perf_counter())
-        TrainingTrainer._evaluate_backward_in_block_order(loss, grads)  # pylint: disable=protected-access
+        if one_eval:
+            mx.eval(grads)
+        else:
+            TrainingTrainer._evaluate_backward_in_block_order(loss, grads)  # pylint: disable=protected-access
         marks.append(time.perf_counter())
         opt.update(transformer, grads["transformer"])
         mx.eval(transformer.trainable_parameters(), opt.state)
@@ -212,6 +222,7 @@ def run(args):
         for block, tree in zip(blocks, trees[kind]):
             block.update_modules(tree)
         set_arm_fusions(transformer, fusions)
+        one_eval = "one_eval" in fusions
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         mx.reset_peak_memory()
@@ -219,14 +230,14 @@ def run(args):
         heat_start, heat_steps = time.perf_counter(), 0
         heat_wall = _stamp()
         while time.perf_counter() - heat_start < args.heat:
-            step(opt)
+            step(opt, one_eval)
             heat_steps += 1
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         steps = []
         for _ in range(args.steps):
             wall0, start = _stamp(), time.perf_counter()
-            loss, parts = step(opt)
+            loss, parts = step(opt, one_eval)
             steps.append({
                 "total_s": time.perf_counter() - start,
                 "loss": loss,
