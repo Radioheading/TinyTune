@@ -1,0 +1,201 @@
+{
+ "status": "measured single ops after heat; per-step class sums are estimates (median x count, no overlap)",
+ "mlx": "0.32.4",
+ "timer": "batched",
+ "window": [
+  "00:55:42.870",
+  "00:55:46.368"
+ ],
+ "classes_ms_per_step": {
+  "int8_fwd": 132.08151125581935,
+  "int8_dx": 140.22905540186912,
+  "lora": 65.49730128608644,
+  "attn_fwd": 16.907032404560596,
+  "elementwise": 55.34228036412969,
+  "optimizer": 7.209049997618422,
+  "attn_bwd": 85.3017701592762
+ },
+ "sum_ms_per_step": 502.5680008693598,
+ "items": {
+  "int8_fwd/double.qkv.img": {
+   "ms": 0.31879375455901027,
+   "count": 15
+  },
+  "int8_dx/double.qkv.img": {
+   "ms": 0.3220166952814907,
+   "count": 12
+  },
+  "lora/double.qkv.img": {
+   "ms": 0.29558545211330056,
+   "count": 15
+  },
+  "int8_fwd/double.out.img": {
+   "ms": 0.3010103537235409,
+   "count": 5
+  },
+  "int8_dx/double.out.img": {
+   "ms": 0.29101670370437205,
+   "count": 5
+  },
+  "lora/double.out.img": {
+   "ms": 0.10976664489135146,
+   "count": 5
+  },
+  "int8_fwd/double.ff_in.img": {
+   "ms": 1.6554334084503353,
+   "count": 5
+  },
+  "int8_dx/double.ff_in.img": {
+   "ms": 1.765366701874882,
+   "count": 5
+  },
+  "lora/double.ff_in.img": {
+   "ms": 0.747970852535218,
+   "count": 5
+  },
+  "int8_fwd/double.ff_out.img": {
+   "ms": 0.8463438018225133,
+   "count": 5
+  },
+  "int8_dx/double.ff_out.img": {
+   "ms": 0.8790166990365833,
+   "count": 5
+  },
+  "lora/double.ff_out.img": {
+   "ms": 0.5274562514387071,
+   "count": 5
+  },
+  "int8_fwd/double.qkv.txt": {
+   "ms": 0.1737103972118348,
+   "count": 15
+  },
+  "int8_dx/double.qkv.txt": {
+   "ms": 0.1735063036903739,
+   "count": 12
+  },
+  "lora/double.qkv.txt": {
+   "ms": 0.23209580685943365,
+   "count": 15
+  },
+  "int8_fwd/double.out.txt": {
+   "ms": 0.17089584725908935,
+   "count": 5
+  },
+  "int8_dx/double.out.txt": {
+   "ms": 0.16460210317745805,
+   "count": 5
+  },
+  "lora/double.out.txt": {
+   "ms": 0.08609995129518211,
+   "count": 5
+  },
+  "int8_fwd/double.ff_in.txt": {
+   "ms": 0.8744228980503976,
+   "count": 5
+  },
+  "int8_dx/double.ff_in.txt": {
+   "ms": 1.0047750023659319,
+   "count": 5
+  },
+  "lora/double.ff_in.txt": {
+   "ms": 0.4134728980716318,
+   "count": 5
+  },
+  "int8_fwd/double.ff_out.txt": {
+   "ms": 0.4343167005572468,
+   "count": 5
+  },
+  "int8_dx/double.ff_out.txt": {
+   "ms": 0.4541124973911792,
+   "count": 5
+  },
+  "lora/double.ff_out.txt": {
+   "ms": 0.3698333050124347,
+   "count": 5
+  },
+  "int8_fwd/single.qkv_mlp": {
+   "ms": 3.505002096062526,
+   "count": 20
+  },
+  "int8_dx/single.qkv_mlp": {
+   "ms": 3.9273249509278685,
+   "count": 20
+  },
+  "lora/single.qkv_mlp": {
+   "ms": 1.1841270956210792,
+   "count": 20
+  },
+  "int8_fwd/single.out": {
+   "ms": 1.6590896004345268,
+   "count": 20
+  },
+  "int8_dx/single.out": {
+   "ms": 1.647091592894867,
+   "count": 20
+  },
+  "lora/single.out": {
+   "ms": 1.1313270486425608,
+   "count": 20
+  },
+  "attn_fwd/sdpa": {
+   "ms": 0.6762812961824238,
+   "count": 25
+  },
+  "attn_fwd_bwd/sdpa": {
+   "ms": 4.088352102553472,
+   "count": 25
+  },
+  "elementwise/single.ln_mod": {
+   "ms": 0.15241664950735867,
+   "count": 20
+  },
+  "elementwise/single.unpack_concat": {
+   "ms": 1.6525375482160598,
+   "count": 20
+  },
+  "elementwise/single.gated_resid": {
+   "ms": 0.19973954767920077,
+   "count": 20
+  },
+  "elementwise/double.ln_mod.img": {
+   "ms": 0.10826039942912757,
+   "count": 10
+  },
+  "elementwise/double.ln_mod.txt": {
+   "ms": 0.07436664891429245,
+   "count": 10
+  },
+  "elementwise/double.qk_norm_rope": {
+   "ms": 1.226260350085795,
+   "count": 5
+  },
+  "elementwise/double.swiglu.img": {
+   "ms": 0.4729353997390717,
+   "count": 5
+  },
+  "elementwise/double.swiglu.txt": {
+   "ms": 0.24830829934217036,
+   "count": 5
+  },
+  "elementwise/double.gated_resid.img": {
+   "ms": 0.12682084925472736,
+   "count": 10
+  },
+  "elementwise/double.gated_resid.txt": {
+   "ms": 0.07231460185721517,
+   "count": 10
+  },
+  "elementwise/double.joint_concat": {
+   "ms": 0.33865204313769937,
+   "count": 5
+  },
+  "optimizer/adamw": {
+   "ms": 7.209049997618422,
+   "count": 1
+  }
+ },
+ "queue_item": "08_K2_split3_ops",
+ "commit": "416bb21",
+ "window_mhz": 1261,
+ "arm": "int8_baseline.py --fused --bf16-attention (proj unpack, one-pass quantize)"
+}
