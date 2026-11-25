@@ -145,7 +145,7 @@ Splash 单跑(去掉 vision 的 language-only assembly)在不同 `--max-memory` 
 ## 4. 方法
 
 - **请求 trace**(三节相同;`results/preempt_naive_48gb.json` 的 `config.request` / `schedule`):Splash 1.7.2 上的 Qwen3.8-27B-4bit;prompt 是 `v172/docs/internals.md` 截到 14,400 字符(约 3.55k token),max_tokens 96,temperature 0,thinking 关。冷 = 新前缀，热 = 同一会话的追问。请求在一个 step 边界之后的"位置 x × 中位步长"到达,x = 0.1 / 0.4 / 0.7 / 0.95。所有臂共用一次 trainer 启动和一次 Splash 启动。24 GB 各项用同一个 harness(`benchmark/bench_preempt.py`,#6 K1b 22:50)。
-- **训练**:FLUX.2-klein-base-4B,DreamBooth dog 512²,rank 16,lr 1e-4,4 张图;文本编码器和 VAE 编码完就丢掉;每个 block 后可以检查让出(48 GB JSON 的 `config.trainer`)。24 GB 各项是同一个 trainer 加 P2 / int8(`--base int8 --fused`)选项(#6 K1b 22:50)。
+- **训练**:FLUX.2-klein-base-4B,DreamBooth dog 512²,rank 16,lr 1e-4,4 张图;编码完 prompt 后 offload 文本编码器和 VAE(`tinytune/sched/trainer.py` 的 `drop_encoders`,`703f9ef` 起就有,#5 DB 的配置说明;48 GB 和 24 GB 各项都是这个 trainer);每个 block 后可以检查让出(48 GB JSON 的 `config.trainer`)。24 GB 各项是同一个 trainer 加 P2 / int8(`--base int8 --fused`)选项(#6 K1b 22:50)。
 - **TTFT**:driver 发出流式请求(24 GB 各项和 48 GB 的 ours 经过 proxy)到收到第一个内容 token(`bench_preempt.py` 的 `ttft_s`);倍数 = naive 的 TTFT p50 / 我们的 TTFT p50,两两范围 = 两边所有请求两两之比的最小 / 最大。
 - **内存上限**:24 GB = 22.355 GiB,算的是 trainer 和 Splash 两个进程树的 phys_footprint 之和,每 0.25 s 采一次;任何一次超过就算超限，超限的配置不进表(#5 01:08,#6 lead 23:4x)。Splash 另加 `--max-memory 20G`,封住 KV 增长(#6 K1c 00:53)。
 - **数据来源**:

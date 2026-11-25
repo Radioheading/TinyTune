@@ -4,8 +4,8 @@
 Reads M5 measurements already on main (#19 task book, PI6 14:4x) and prints
 the markdown tables of ``results/report/speed_section.md``. No new timing:
 
-* 500-step wall clock (``f60_acca`` headline, ``s60_abccba`` strict
-  denominator; ``final_abccba`` / ``strict_acca`` / ``gate2_abba_recheck``
+* 500-step wall clock (``s60_abccba`` headline, encoders offloaded on both
+  sides; ``f60_acca`` mflux's resident default as a footnote; ``final_abccba`` / ``strict_acca`` / ``gate2_abba_recheck``
   for the old 100-layer config): each arm's means and every stored ratio are
   recomputed from the segments and asserted equal.
 * Denominator choice (``mflux_baseline_512``): mflux's own options, steady
@@ -29,14 +29,16 @@ import statistics as st
 from pathlib import Path
 
 # Arm labels used in the section (#1 M5 lead 02:5x / 03:3x, #4 DAc 03:40).
+# Headline wording: both sides offload the text encoder (+ VAE) after the
+# prompts are encoded (#19 PI6 15:4x); f60 is mflux's resident default.
+S60 = {
+    "A": "A′ mflux bf16 gc0",
+    "B": "B′ int8 `--fused`",
+    "C": "C′ int8 `--fused --bf16-attention`",
+}
 F60 = {
     "A": "A mflux bf16 gc0,编码器常驻",
-    "C": "C* int8 `--fused --bf16-attention`,编码器常驻"
-}
-S60 = {
-    "A": "A′ mflux bf16 gc0,丢编码器",
-    "B": "B′ int8 `--fused`,丢编码器",
-    "C": "C′ int8 `--fused --bf16-attention`,丢编码器",
+    "C": "C* int8 `--fused --bf16-attention`,编码器常驻",
 }
 
 # Short names of the fused_step arms (descriptions in fused_step.json "arms").
@@ -146,19 +148,10 @@ def _ratio_row(name: str, data: dict, base: str, arm: str) -> dict:
 
 
 def table_headline(root: Path) -> None:
-    """60-layer headline (official) and strict denominator, 500 steps."""
-    f60 = _load(root, "f60_acca")
-    print("### 头条:官方分母(`f60_acca.json`,A C* C* A,每段 1 个进程、"
-          "500 步、段前空闲 60 s)\n")
-    _segment_table(f60, F60)
-    print()
-    _ratio_header()
-    _ratio_row("**A / C\\***", f60, "A", "C")
-    print(f"\n配置:{f60['note']};生成器 commit `{f60['commit']}`。")
-
+    """Headline (encoders offloaded) and the resident-default footnote."""
     s60 = _load(root, "s60_abccba")
-    print("\n### 严分母(`s60_abccba.json`,A′ B′ C′ C′ B′ A′,三臂都丢文本编码器"
-          " + VAE)\n")
+    print("### 头条(`s60_abccba.json`,A′ B′ C′ C′ B′ A′,每段 1 个进程、500 步、"
+          "段前空闲 60 s;三臂都在编码完 prompt 后 offload 文本编码器 + VAE)\n")
     _segment_table(s60, S60)
     print()
     _ratio_header()
@@ -166,6 +159,15 @@ def table_headline(root: Path) -> None:
     _ratio_row("**A′ / B′**", s60, "A", "B")
     _ratio_row("B′ / C′(bf16 attention 单独)", s60, "B", "C")
     print(f"\n配置:{s60['note']};生成器 commit `{s60['commit']}`。")
+
+    f60 = _load(root, "f60_acca")
+    print("\n### 脚注:mflux 默认常驻(`f60_acca.json`,A C* C* A,两臂都不 "
+          "offload 编码器,A 换页)\n")
+    _segment_table(f60, F60)
+    print()
+    _ratio_header()
+    _ratio_row("A / C\\*", f60, "A", "C")
+    print(f"\n配置:{f60['note']};生成器 commit `{f60['commit']}`。")
 
     cross = (f60["arms"]["A"]["mean_total_s"] /
              s60["arms"]["A"]["mean_total_s"])
@@ -178,18 +180,19 @@ def table_headline(root: Path) -> None:
 
 def table_old(root: Path) -> None:
     """Old 100-layer config: extra rows, same 500-step protocol."""
-    print("\n### 附加行:旧 100 层配置(同样 500 步整段,每臂 2 段)\n")
-    print(
-        "| 文件(模式,JSON 的 commit 字段) | 对比 | 整段(实测) | 配对 种子 0 / 1 | 稳态 | 频率比 | 等频(估算) | "
-        "分母臂整段均值 s | 分子臂整段均值 s |")
+    print("\n### 附加行:旧 100 层配置(同样 500 步整段,每臂 2 段;"
+          "\"常驻\" = 两臂都不 offload 编码器,\"offload\" = 都 offload)\n")
+    print("| 文件(模式,JSON 的 commit 字段) | 对比 | 整段(实测) | 配对 种子 0 / 1 | "
+          "稳态 | 频率比 | 等频(估算) | "
+          "分母臂整段均值 s | 分子臂整段均值 s |")
     print("|---|---|---|---|---|---|---|---|---|")
     rows = (
-        ("gate2_abba_recheck", "A", "B", "A 常驻 / int8 gc0 不融合"),
-        ("final_abccba", "A", "B", "A 常驻 / int8 `--fused`"),
-        ("final_abccba", "A", "C", "A 常驻 / int8 `--fused --bf16-attention`"),
-        ("final_abccba", "B", "C", "`--fused` / `--fused --bf16-attention`"),
+        ("gate2_abba_recheck", "A", "B", "常驻:A / int8 gc0 不融合"),
+        ("final_abccba", "A", "B", "常驻:A / int8 `--fused`"),
+        ("final_abccba", "A", "C", "常驻:A / int8 `--fused --bf16-attention`"),
+        ("final_abccba", "B", "C", "常驻:`--fused` / `--fused --bf16-attention`"),
         ("strict_acca", "A", "C",
-         "A′ 丢编码器 / int8 `--fused --bf16-attention` 丢编码器"),
+         "offload:A′ / int8 `--fused --bf16-attention`"),
     )
     for name, base, arm, label in rows:
         data = _load(root, name)
@@ -219,13 +222,13 @@ def table_denominator(root: Path) -> None:
     for r in sorted(rows, key=lambda r: r["median_s"]):
         base = "bf16" if r["quantize"] is None else f"q{r['quantize']}"
         if r["drop_weights"]:
-            base += "(丢编码器)"
+            base += "(编码后 offload 编码器)"
         print(f"| {r['tag']} | {base} | "
               f"{'开' if r['gradient_checkpointing'] else '关'}"
               f" | {'开' if r['low_ram'] else '关'} | {r['median_s']:.3f} | "
               f"{r['peak_metal_gb']:.1f} | {r['swap_delta_mb']:+.0f} |")
     full = data["full_runs"]
-    print("\n500 步整段(分母臂原样,编码器常驻):" + ";".join(
+    print("\n500 步整段(mflux 默认,编码器常驻):" + ";".join(
         f"{r['tag']} {r['total_s']:.1f} s(稳态 {r['median_s']:.3f} s/步,"
         f"swap {r['swap_delta_mb']:+.0f} MB)" for r in full) + "。")
 
@@ -258,8 +261,8 @@ def table_ablation(root: Path) -> None:
           f"{_x(stock / bf16c)} | — |")
     print(f"| 自定义 vjp → int8 | 同上 | 同上 | {_x(bf16c / int8)} | — |")
     print(f"| 原样 → int8 | 同上 | 同上 | {_x(stock / int8)} | — |")
-    for sec, setting in (("steady_dog512_gc1", "dog 512²,开检查点,丢编码器"),
-                         ("headline_dog512_gc0", "dog 512²,不开检查点,丢编码器")):
+    for sec, setting in (("steady_dog512_gc1", "dog 512²,开检查点,offload 编码器"),
+                         ("headline_dog512_gc0", "dog 512²,不开检查点,offload 编码器")):
         part = three[sec]
         for arm in [a for a in part["speedup_vs_A_measured"] if a != "A"]:
             got = _speedup(part["phases"], "median_total_s", "A", arm)

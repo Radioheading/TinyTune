@@ -18,9 +18,10 @@ Subcommands
            29 are the lowest fidelity values picked from the data (Q DINO,
            O DINO, O CLIP-I), 31 is the text sign.
   speed    #19 training speed: 500-step wall clock per arm (mean bar, one dot
-           per segment) for the 60-layer headline (f60_acca.json) and strict
-           denominator (s60_abccba.json) groups from --root (results/), with
-           each arm's multiple of its group's mflux bf16 arm.
+           per segment) of the headline group s60_abccba.json from --root
+           (results/; both sides offload the text encoder + VAE), with each
+           arm's multiple of mflux bf16; mflux's resident default
+           (f60_acca.json) is a footnote line.
 
 Usage (from the repo root):
   python -m benchmark.report_figures paired --root ~/inkling_dm/out/tinytune/gate1 \
@@ -272,55 +273,52 @@ def plot_infer(root, scores, out):
     fig.savefig(out, dpi=110)
 
 
-SPEED_GROUPS = (
-    ('f60_acca', 'official denominator\n(encoders resident)',
-     (('A', 'A: mflux bf16'), ('C', 'C*: int8 fused\n+ bf16 attn'))),
-    ('s60_abccba', 'strict denominator\n(encoders dropped)',
-     (('A', "A': mflux bf16"), ('B', "B': int8 fused"),
-      ('C', "C': int8 fused\n+ bf16 attn"))),
-)
+SPEED_ARMS = (('A', "A': mflux bf16"), ('B', "B': int8 + fused"),
+              ('C', "C': int8 + fused\n+ bf16 attention"))
 
 
 def plot_speed(root, out):
-    """Bars of mean 500-step wall clock; dots are the two segments."""
-    fig, axes = plt.subplots(1,
-                             len(SPEED_GROUPS),
-                             figsize=(9, 4.2),
-                             sharey=True,
-                             gridspec_kw={'width_ratios': (2, 3)})
-    for ax, (name, title, arms) in zip(axes, SPEED_GROUPS):
-        with open(os.path.join(root, f'{name}.json'), encoding='utf-8') as f:
-            data = json.load(f)['arms']
-        base = data['A']['mean_total_s']
-        for i, (arm, _) in enumerate(arms):
-            mean = data[arm]['mean_total_s']
-            color = BF16_COLOR if arm == 'A' else NAIVE_COLOR
-            ax.bar(i, mean, width=0.6, color=color)
-            for seg in data[arm]['segments']:
-                ax.plot(i, seg['total_s'], 'o', color=INK, markersize=3)
-            text = f'{mean:.0f} s'
-            if arm != 'A':
-                text += f'\n{base / mean:.3f}x'
-            ax.text(i,
-                    mean + 12,
-                    text,
-                    ha='center',
-                    va='bottom',
-                    fontsize=8,
-                    color=INK)
-        ax.set_xticks(range(len(arms)), [label for _, label in arms],
-                      fontsize=8)
-        ax.set_title(title, fontsize=9, color=INK)
-        ax.spines[['top', 'right']].set_visible(False)
-        ax.set_ylim(0, 720)
-    axes[0].set_ylabel('500-step wall clock (s), mean of 2 segments',
-                       fontsize=8)
-    fig.suptitle(
-        'M5 Max, DreamBooth dog 512^2, 60 LoRA layers, LoRA r16; multiple = '
-        'mflux bf16 / arm (measured, 2 segments per arm)',
+    """Bars of mean 500-step wall clock (s60); dots are the two segments."""
+    with open(os.path.join(root, 's60_abccba.json'), encoding='utf-8') as f:
+        data = json.load(f)['arms']
+    with open(os.path.join(root, 'f60_acca.json'), encoding='utf-8') as f:
+        resident = json.load(f)['ratios']['C']['total_ratio']
+    base = data['A']['mean_total_s']
+    fig, ax = plt.subplots(figsize=(6, 4.2))
+    for i, (arm, _) in enumerate(SPEED_ARMS):
+        mean = data[arm]['mean_total_s']
+        color = BF16_COLOR if arm == 'A' else NAIVE_COLOR
+        ax.bar(i, mean, width=0.6, color=color)
+        for seg in data[arm]['segments']:
+            ax.plot(i, seg['total_s'], 'o', color=INK, markersize=3)
+        text = f'{mean:.0f} s'
+        if arm != 'A':
+            text += f'\n{base / mean:.3f}x'
+        ax.text(i,
+                mean + 10,
+                text,
+                ha='center',
+                va='bottom',
+                fontsize=8,
+                color=INK)
+    ax.set_xticks(range(len(SPEED_ARMS)), [label for _, label in SPEED_ARMS],
+                  fontsize=8)
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.set_ylim(0, 640)
+    ax.set_ylabel('500-step wall clock (s), mean of 2 segments', fontsize=8)
+    ax.set_title(
+        'M5 Max, DreamBooth dog 512^2, 60 LoRA layers (r16); both sides\n'
+        'offload the text encoder + VAE after encoding the prompts.\n'
+        'Multiple = mflux bf16 / arm (measured, 2 segments per arm)',
         fontsize=8,
         color=INK)
-    fig.tight_layout()
+    fig.text(0.01,
+             0.01,
+             f'Footnote: with mflux\'s default (encoders resident, A swaps) '
+             f'A / C* = {resident:.3f}x',
+             fontsize=7,
+             color=MUTED)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(out, dpi=110)
 
 

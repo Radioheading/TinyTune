@@ -12,6 +12,7 @@
 
 ## 1. 主表(h200 仿真，实测)
 
+- **训练**:diffusers 官方 DreamBooth 脚本(`examples/dreambooth/train.sh`),编码完 prompt 后把文本编码器和 VAE 移回 CPU 并删除(上游脚本的行为,`--cache_latents`),两臂相同。
 - **两臂**:
   - bf16:bf16 训练 + bf16 推理;
   - naive:W8A8G8 训练 + W8A8 推理。
@@ -65,6 +66,7 @@
 
 **做法**
 - LoRA 在 M5 上用 mflux + Metal int8 kernel 训练,60 层 + `--sigma-grid-steps 290`。
+- 训练设置和速度节头条同一口径:mflux 和我们都在编码完 prompt 后 offload 文本编码器和 VAE。依据:这 6 个 LoRA 是在编码器常驻的 `f60` 跑(A / C*)和 offload 的 `s60` 跑(B′)里训出来的;M5 lead 03:3x(#16)说明 offload 组 A′ / C′ 的 adapter 和常驻组 A / C* 按位相同(offload 不改训练),所以 A / C* 照 offload 口径写。按位相同这一点没有在本仓库复核。
 - 转换成 diffusers 格式，在 h200 出图并打分:bf16 臂用 bf16 推理,int8 臂用 W8A8 推理。
 - 每臂 2 个训练种子 × 100 张，实测。
 
