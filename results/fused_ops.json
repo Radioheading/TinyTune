@@ -91,5 +91,145 @@
    "gated_resid": 1.580454147187993
   }
  },
- "step_level": "pending: 08_K2_x_fused_step (int8 gc0 vs int8 gc0 + fused, C E E C)"
+ "step_level": {
+  "queue_item": "08_K2_x2_fused_step",
+  "config": "dog512, int8 block linears, no checkpointing, encoders dropped",
+  "method": "same process C E E C, 60 s heat + 10 steps per phase",
+  "arms": {
+   "C": "int8 gc0",
+   "E": "int8 gc0 + swiglu_concat in single blocks"
+  },
+  "phases": [
+   {
+    "arm": "C",
+    "median_total_s": 0.8323121459688991,
+    "peak_gb": 25.03248911,
+    "swap_used_mb": [
+     2055.69,
+     2055.69
+    ]
+   },
+   {
+    "arm": "E",
+    "median_total_s": 0.7938980205799453,
+    "peak_gb": 22.775054458,
+    "swap_used_mb": [
+     2055.69,
+     2055.69
+    ]
+   },
+   {
+    "arm": "E",
+    "median_total_s": 0.7948209585156292,
+    "peak_gb": 22.775054458,
+    "swap_used_mb": [
+     2055.69,
+     2039.69
+    ]
+   },
+   {
+    "arm": "C",
+    "median_total_s": 0.8351068334886804,
+    "peak_gb": 25.03248911,
+    "swap_used_mb": [
+     2039.69,
+     2031.69
+    ]
+   }
+  ],
+  "gpu_mhz": {
+   "C": [
+    1319,
+    1301
+   ],
+   "E": [
+    1298,
+    1295
+   ]
+  },
+  "speedup_measured": 1.049536766034486
+ },
+ "norm_rope": {
+  "queue_item": "08_K2_y_norm_rope",
+  "tests": "tests/test_fused.py 12 passed first (vs fp32 reference, <= 1 bf16 ulp)",
+  "method": "single op, q and k together as in a block, 4 rounds A B B A, median",
+  "rows": [
+   {
+    "op": "norm_rope",
+    "shape": "t2i_512",
+    "tokens": 1536,
+    "dtypes": [
+     "fp32",
+     "bf16"
+    ],
+    "median_ms": {
+     "stock/fwd": 1.5265677269781008,
+     "fused/fwd": 0.26983540155924857,
+     "stock/fwd_bwd": 3.6587218986824155,
+     "fused/fwd_bwd": 0.4956541524734348
+    },
+    "speedup": {
+     "fwd": 5.657403432451052,
+     "fwd_bwd": 7.381602434730957
+    }
+   },
+   {
+    "op": "norm_rope",
+    "shape": "t2i_512",
+    "tokens": 1536,
+    "dtypes": [
+     "bf16",
+     "bf16"
+    ],
+    "median_ms": {
+     "stock/fwd": 1.5737260488094762,
+     "fused/fwd": 0.2453885244904086,
+     "stock/fwd_bwd": 3.8258916756603867,
+     "fused/fwd_bwd": 0.3424062510021031
+    },
+    "speedup": {
+     "fwd": 6.413201481518293,
+     "fwd_bwd": 11.173545063687776
+    }
+   },
+   {
+    "op": "norm_rope",
+    "shape": "edit_1024",
+    "tokens": 8704,
+    "dtypes": [
+     "fp32",
+     "bf16"
+    ],
+    "median_ms": {
+     "stock/fwd": 10.015953122638166,
+     "fused/fwd": 0.8176343981176615,
+     "stock/fwd_bwd": 22.807034375728108,
+     "fused/fwd_bwd": 1.7569677002029493
+    },
+    "speedup": {
+     "fwd": 12.249916522221492,
+     "fwd_bwd": 12.980907032664085
+    }
+   },
+   {
+    "op": "norm_rope",
+    "shape": "edit_1024",
+    "tokens": 8704,
+    "dtypes": [
+     "bf16",
+     "bf16"
+    ],
+    "median_ms": {
+     "stock/fwd": 10.542038551648147,
+     "fused/fwd": 0.6006864481605589,
+     "stock/fwd_bwd": 26.045084375073202,
+     "fused/fwd_bwd": 1.2122520740376785
+    },
+    "speedup": {
+     "fwd": 17.54998566045615,
+     "fwd_bwd": 21.48487507909488
+    }
+   }
+  ]
+ }
 }

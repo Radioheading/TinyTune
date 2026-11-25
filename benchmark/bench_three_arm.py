@@ -211,8 +211,9 @@ def run(args):
         "mlx": mx.__version__,
         "phases": phases,
         "per_arm_median_s": per_arm,
-        "speedup_vs_A": {
-            k: mean["A"] / v for k, v in mean.items()
+        "baseline_arm": args.pattern[0],
+        "speedup_vs_baseline": {
+            k: mean[args.pattern[0]] / v for k, v in mean.items()
         }
     }
 
@@ -235,7 +236,7 @@ def main():
     result = run(args)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1)
-    print("RESULT", json.dumps(result["speedup_vs_A"]), flush=True)
+    print("RESULT", json.dumps(result["speedup_vs_baseline"]), flush=True)
 
 
 if __name__ == "__main__":
