@@ -187,3 +187,34 @@ def test_grouped_gemm_matches_reference():
             y = np.array(y.astype(mx.float32))
             tol = 2 * BF16_REL * np.abs(ref_bf16) + 1e-5 * np.abs(ref).max()
             assert np.all(np.abs(y - ref_bf16) <= tol), (group, transpose_b)
+
+
+def test_smoothquant_matches_reference():
+    """SmoothQuant with existing slots: x / s via ``col_scale``, dX via ``sb``.
+
+    Forward ``(x / s) @ (W * s).T`` and dX ``(dY @ (W * s)) / s`` must equal
+    the numpy reference on the same smoothed operands (one-code flips aside).
+    """
+    xb, xf = _bf16((64, 512), 13)
+    rng = np.random.default_rng(14)
+    w = rng.standard_normal((256, 512)).astype(np.float32)
+    s = rng.uniform(0.25, 4.0, 512).astype(np.float32)
+    inv_s = (1.0 / s).astype(np.float32)
+    w_q, s_w = quant.quantize_rows(w * s[None])
+    codes, scale = int8_gemm.quantize_rows(xb, mx.array(inv_s))
+    y = int8_gemm.gemm(codes, mx.array(w_q), scale, mx.array(s_w))
+    ref = quant.linear_forward(xf * inv_s[None], w_q, s_w)
+    rel = np.abs(np.array(y.astype(mx.float32)) - ref).max() / np.abs(ref).max()
+    assert rel < 0.02, rel
+
+    dyb, dyf = _bf16((64, 256), 15)
+    g, s_g = int8_gemm.quantize_rows(dyb, mx.array(s_w))
+    dx = int8_gemm.gemm(g,
+                        mx.array(w_q),
+                        s_g,
+                        mx.array(inv_s),
+                        transpose_b=False)
+    ref = quant.linear_backward_dx(dyf, w_q, s_w) * inv_s[None]
+    rel = np.abs(np.array(dx.astype(mx.float32)) -
+                 ref).max() / np.abs(ref).max()
+    assert rel < 0.02, rel
