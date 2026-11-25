@@ -5,6 +5,14 @@ Runs mflux's own TrainingRunner with a config whose step count, quantization,
 gradient checkpointing and low-RAM mode can be overridden, and records the wall
 time of every training step (from the iterator), the setup time before the first
 step, the total wall time and peak memory.
+
+Two opt-in switches leave mflux's trainer as is and change the transformer
+once it starts training (data encoded, LoRA injected): ``--bf16-linear``
+makes every block linear a ``tinytune.lora.Bf16BaseLinear`` (input cast to
+bf16, bf16 GEMM, custom vjp; same base weights, no quantization) instead of
+mflux's fp32 GEMM on the fp32 residual stream, and ``--bf16-attention`` casts
+q / k / v to bf16 at the attention (``tinytune.lora.set_bf16_attention``).
+Both are numerics changes, off by default.
 """
 
 from __future__ import annotations
@@ -22,10 +30,12 @@ from pathlib import Path
 import mlx.core as mx
 from mflux.models.common.training.dataset.iterator import Iterator
 from mflux.models.common.training.runner import TrainingRunner
+from mflux.models.common.training.trainer import TrainingTrainer
 from mflux.models.flux2.training_adapter.flux2_training_adapter import (
     Flux2TrainingAdapter,)
 from mlx import nn
 from mlx.utils import tree_flatten
+from tinytune import lora
 from tinytune.sched.memory import drop_weights, phys_footprint
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
@@ -110,6 +120,13 @@ def _parse_args() -> argparse.Namespace:
         "--drop-weights",
         action="store_true",
         help="After encoding the data, drop the text encoder and VAE weights.")
+    parser.add_argument(
+        "--bf16-linear",
+        action="store_true",
+        help="Block linears as bf16 GEMMs (tinytune.lora.Bf16BaseLinear).")
+    parser.add_argument("--bf16-attention",
+                        action="store_true",
+                        help="Cast q / k / v to bf16 at the attention.")
     parser.add_argument("--idle-s",
                         type=int,
                         default=0,
@@ -216,6 +233,24 @@ def _install_weight_drop(n_images: int, info: dict) -> None:
     Flux2TrainingAdapter.encode_data = encode_then_drop
 
 
+def _install_bf16(bf16_linear: bool, bf16_attention: bool) -> None:
+    """Apply --bf16-linear / --bf16-attention when mflux starts training."""
+    train = TrainingTrainer.train
+
+    def bf16_train(**kwargs):
+        transformer = kwargs["adapter"].transformer()
+        count = (lora.convert_base_linears(transformer, "bf16c")
+                 if bf16_linear else 0)
+        lora.set_bf16_attention(transformer, bf16_attention)
+        print(
+            f"mflux_baseline: {count} block linears bf16c, "
+            f"bf16 attention {bf16_attention}",
+            flush=True)
+        return train(**kwargs)
+
+    TrainingTrainer.train = staticmethod(bf16_train)
+
+
 def _write_loss_csv(path: Path, losses: list[float], events: list[float],
                     step_times: list[float]) -> None:
     rows = ["step,t_start_s,t_end_s,step_s,loss"]
@@ -263,8 +298,23 @@ def _gpu_recording(gpustat: str | None, path: Path):
             process.wait()
 
 
-def main() -> None:
+def main(arm: dict | None = None) -> None:
+    """Run and record one training run.
+
+    ``arm`` describes a caller's own change to the model (int8_baseline.py)
+    for the result JSON; without it the arm is this script's switches.
+    """
     args = _parse_args()
+    if arm is None:
+        if args.bf16_linear or args.bf16_attention:
+            _install_bf16(args.bf16_linear, args.bf16_attention)
+        arm = {
+            "base_linears": "bf16c" if args.bf16_linear else "mflux",
+            "bf16_attention": args.bf16_attention,
+        }
+    else:
+        assert not (args.bf16_linear or args.bf16_attention), (
+            "the caller sets the arm; drop --bf16-linear / --bf16-attention")
     config, n_images = _make_config(args)
     config_path = args.out.parent / f"{args.tag}.config.json"
     config_path.parent.mkdir(parents=True, exist_ok=True)
@@ -303,6 +353,7 @@ def main() -> None:
         _write_loss_csv(args.loss_out, losses, events, step_times)
     result = {
         "tag": args.tag,
+        "arm": arm,
         "started_at": wall_start.isoformat(timespec="seconds"),
         "n_images": n_images,
         "steps": args.steps,

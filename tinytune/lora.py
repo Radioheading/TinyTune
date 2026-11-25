@@ -25,9 +25,11 @@ q / k RMSNorm + RoPE and their feed-forward SwiGLUs.
 residual adds. ``set_fused_lora_linears`` moves the casts and LoRA sums
 around each int8 base linear into its kernels. ``set_fusions`` switches all
 of the above at once.
-``set_bf16_attention`` runs the fused attentions in bf16 (a numerics change,
-off by default).
+``set_bf16_attention`` runs the attentions in bf16 (a numerics change, off by
+default): the fused classes cast q / k / v themselves, the stock ones are
+switched to ``Bf16SdpaAttention`` / ``Bf16SdpaParallelSelfAttention``.
 """
+import contextlib
 import fnmatch
 import functools
 
@@ -790,16 +792,64 @@ def set_lora_in_quant(transformer, enabled):
     return count
 
 
+@contextlib.contextmanager
+def _bf16_compute_attention():
+    """Round q / k / v to bf16 in mflux's ``AttentionUtils.compute_attention``
+    while a stock attention builds its graph."""
+    stock = AttentionUtils.compute_attention
+
+    def bf16(*, query, key, value, **kwargs):
+        return stock(query=query.astype(mx.bfloat16),
+                     key=key.astype(mx.bfloat16),
+                     value=value.astype(mx.bfloat16),
+                     **kwargs)
+
+    AttentionUtils.compute_attention = staticmethod(bf16)
+    try:
+        yield
+    finally:
+        AttentionUtils.compute_attention = staticmethod(stock)
+
+
+class Bf16SdpaAttention(Flux2Attention):
+    """Stock double-stream attention with q / k / v cast to bf16 at the
+    SDPA, as ``FusedAttention`` with ``bf16_attention``."""
+
+    def __call__(self, *args, **kwargs):
+        with _bf16_compute_attention():
+            return super().__call__(*args, **kwargs)
+
+
+class Bf16SdpaParallelSelfAttention(Flux2ParallelSelfAttention):
+    """Stock single-stream attention with q / k / v cast to bf16 at the
+    SDPA, as ``FusedParallelSelfAttention`` with ``bf16_attention``."""
+
+    def __call__(self, *args, **kwargs):
+        with _bf16_compute_attention():
+            return super().__call__(*args, **kwargs)
+
+
+_BF16_SDPA = {
+    Flux2Attention: Bf16SdpaAttention,
+    Flux2ParallelSelfAttention: Bf16SdpaParallelSelfAttention,
+}
+_STOCK_ATTENTION = {
+    cls: stock for stock, bf16 in _BF16_SDPA.items() for cls in (stock, bf16)
+}
+
+
 def set_bf16_attention(transformer, enabled):
-    """Run every block's attention in bf16 (q / k / v); needs the fused
-    attention classes. Changes numerics: stock attention runs in fp32."""
+    """Run every block's attention in bf16 (q / k / v). Changes numerics:
+    stock attention runs in fp32. Set the fused paths first: switching them
+    afterwards drops the stock classes' bf16."""
     attns = [b.attn for b in transformer.transformer_blocks]
     attns += [b.attn for b in transformer.single_transformer_blocks]
     for attn in attns:
-        assert not enabled or isinstance(
-            attn, (FusedAttention, FusedParallelSelfAttention)), (
-                "bf16 attention needs the fused attention path")
-        attn.bf16_attention = enabled
+        if isinstance(attn, (FusedAttention, FusedParallelSelfAttention)):
+            attn.bf16_attention = enabled
+            continue
+        stock = _STOCK_ATTENTION[type(attn)]
+        attn.__class__ = _BF16_SDPA[stock] if enabled else stock
 
 
 def set_fusions(transformer, enabled):
