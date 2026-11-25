@@ -215,7 +215,8 @@ def m4_lines(args):
         for k in SEEDS['dog']:
             h200[('dog', a,
                   k)] = run_stats(g1p.scores_path(args.root, 'dog', a, k))
-    return [
+    head = [f'**结论**:{args.m4_conclusion}', ''] if args.m4_conclusion else []
+    return head + [
         'M5 的 LoRA 在 M5 上训练(60 层 + `--sigma-grid-steps 290`),转换到 '
         'diffusers 后在 h200 出图:bf16 臂用 bf16 推理,int8 臂用 W8A8 推理,'
         '25 prompt × 推理种子 0–3 = 100 张 / run,各训练、出图 1 次,实测。'
@@ -246,6 +247,7 @@ def main():
     ap.add_argument('--check', help="DB3's runs.csv to verify against")
     ap.add_argument('--m4', nargs='+', help='ARM:SEED:PATH, M4 dog table')
     ap.add_argument('--m4_note', help='footnote under the M4 tables')
+    ap.add_argument('--m4_conclusion', help='conclusion above the M4 tables')
     ap.add_argument('--with_main',
                     action='store_true',
                     help='with --m4: main table plus an M4 dog section')
