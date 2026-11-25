@@ -186,13 +186,21 @@ def run(args):
     value_and_grad = nn.value_and_grad(model=adapter.model(), fn=loss_fn)
 
     def step(opt):
+        """Loss and the wall seconds of forward, backward and optimizer."""
+        marks = [time.perf_counter()]
         loss, grads = value_and_grad()
         mx.eval(loss)
+        marks.append(time.perf_counter())
         TrainingTrainer._evaluate_backward_in_block_order(loss, grads)  # pylint: disable=protected-access
+        marks.append(time.perf_counter())
         opt.update(transformer, grads["transformer"])
         mx.eval(transformer.trainable_parameters(), opt.state)
         mx.synchronize()
-        return float(loss)
+        marks.append(time.perf_counter())
+        parts = dict(
+            zip(("fwd_s", "bwd_s", "opt_s"),
+                (b - a for a, b in zip(marks, marks[1:]))))
+        return float(loss), parts
 
     phases = []
     for label in args.pattern:
@@ -214,11 +222,11 @@ def run(args):
         steps = []
         for _ in range(args.steps):
             wall0, start = _stamp(), time.perf_counter()
-            loss = step(opt)
+            loss, parts = step(opt)
             steps.append({
                 "total_s": time.perf_counter() - start,
                 "loss": loss,
-                "wall0": wall0,
+                **parts, "wall0": wall0,
                 "wall1": _stamp()
             })
         median = statistics.median(s["total_s"] for s in steps)
