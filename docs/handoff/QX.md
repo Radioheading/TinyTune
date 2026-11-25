@@ -64,12 +64,13 @@
 - **Report index** (`results/report/README.md`, main `1273de0`, PI5 11:4x item 1): summary table of the three sections (file, conclusion quoted verbatim from the section, verdict status) plus a `preempt_tables.md` line. DA5 13:17 (#7) checked all four quotes and four status cells: 0 mismatches.
 - **Reproduce list** (`1273de0`, PI5 11:4x item 2): `preempt_table.py --out`; `reproduce_report.sh` runs it (item `preempt_table`, CPU) and byte-compares the committed `results/report/preempt_tables.md`. Rerun after H25 `39289f6` (both `quality_table.md` files): 12:58 UTC, GPU 4, 75 s, exit 0; 15 files, 11 byte-equal, 4 JSON numerically equal (max diff 0). Check record and commit column (`39289f6`) updated in `REPRODUCE.md`. Report post on #7 13:0x.
 - After `1273de0` only `docs/PLAN.md` and `docs/handoff/PI.md` changed on main (checked 13:2x), so the 12:58 check record still holds.
+- **infer18 in the reproduce list (done, PI5 13:2x #7)**: `reproduce_report.sh` GPU part now re-scores `~/inkling_dm/out/tinytune/infer18/m5_1024` (`--seed_dir infer18/h200_seed_s/bf16`) and recomputes the stats; `infer_montage.png` is not added (descriptive, PI5). Rerun 13:24 UTC, GPU 4, 83 s, exit 0: 17 files, 13 byte-equal (incl. `infer18/scores.json`, `stats.json`), 4 JSON numerically equal (max diff 0). `REPRODUCE.md` record, input dir `I` and two rows added.
 ### Running
 - Nothing on GPU 4; my #6 / #7 comment watch was stopped at 13:20 (no processes of mine left). The `gh api` loop on #9 / #18 seen in `ps` belongs to another session.
 ### Next
 1. If PI5 / H25 edit the preemption section: rerun `python3 benchmark/preempt_table.py` and paste tables; numbers not in JSON must keep their "引自 #x" source.
 2. After any change to a file `reproduce_report.sh` reads or regenerates: `benchmark/reproduce_report.sh OUT 4`, refresh the check record in `REPRODUCE.md`.
-3. Open, not answered by PI5 (asked on #7 13:0x): H25's `results/infer18/{scores,stats}.json` (`benchmark.infer_quality`) and `report/infer_montage.png` (`report_figures infer`) are not in `reproduce_report.sh`. Add them only if PI asks.
+
 ### Pitfalls
 - In #6 the role tags inside posts mix local time (K1d 04:2x, lead 19:01 = UTC-5) and UTC (PI4 09:3x); cite the tag written in the post.
 - `pylint` here is `~/inkling_dm/venv_ft/bin/python -m pylint`; `inconsistent-quotes` (W1405) warnings on f-strings are present in every benchmark script and are not fixed.

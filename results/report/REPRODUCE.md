@@ -10,6 +10,7 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 - 每项的日志在 `OUT_DIR/<项名>.log`。
 
 **核对记录**
+- QX5,2026-11-25 13:24 UTC,main `711c07f` 加上本次改动(加入 #18 推理画质的 `infer18_score` / `infer18_stats`,PI5 13:2x #7),h200 GPU 4,全量一次用时 83 s,退出码 0。17 个文件全部对上:13 个逐字节相同(含 `infer18/scores.json`、`infer18/stats.json`),另 4 个 JSON 数值相同(最大差 0)。
 - QX5,2026-11-25 12:58 UTC,main `5b1e041` 加上本次改动(加入 `preempt_table`;H25 12:29 `39289f6` 改过两份 `quality_table.md` 的结论 / 脚注文字，脚本从这两个文件读这段文字),h200 GPU 4,全量一次用时 75 s,退出码 0。15 个文件全部对上:11 个逐字节相同，另 4 个 JSON 数值相同(最大差 0)。
 - QX4,2026-11-25 09:40 UTC,main `1bcb374` 加上本文件的 commit,h200 GPU 4,全量一次用时 70 s。14 个文件全部对上:10 个逐字节相同，另 4 个 JSON 数值相同(最大差 0)。
 
@@ -21,11 +22,12 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 输入目录:
 - `G` = `~/inkling_dm/out/tinytune/gate1`:Gate 1 / 1′ 的各 run,`<主体>/<臂>_s<种子>/scores.json`,底座是 `<主体>/base/scores.json`。dog 的逐步 loss 在 `dog/<臂>_s<种子>/loss.jsonl`。
 - `M` = `~/inkling_dm/out/tinytune/m4`:M5 的 6 个 LoRA,`{A,C,B2}_s{0,1}/`。每个目录有 relay 来的 zip、转换后的 `pytorch_lora_weights.safetensors`、DB4 打的 `scores.json`、逐步 loss CSV。
+- `I` = `~/inkling_dm/out/tinytune/infer18`(只有给 GPU 时用):`m5_1024/{bf16,w8,w8a8}/p??_s0.png` 是 #18 的 M5 1024² 出图(A / Q / O 各 32 张，三份 sha256 清单在同目录);`h200_seed_s/bf16/` 是算种子距离 s 的 h200 bf16 图(种子 0 / 1)。
 - 模型：`~/inkling_dm/models/flux2/FLUX.2-klein-base-4B`。
 
 ## 一表到底
 
-"命令"列是 `reproduce_report.sh` 里的项名，完整参数见脚本。"commit"是这个文件最后一次改动的 main commit。"比对"列是 12:58 那次的实测结果(和 09:40 那次相同;`preempt_tables.md` 是 12:58 新加的)。
+"命令"列是 `reproduce_report.sh` 里的项名，完整参数见脚本。"commit"是这个文件最后一次改动的 main commit。"比对"列是 13:24 那次的实测结果(和 09:40 / 12:58 两次相同;`preempt_tables.md` 12:58 加入,`infer18/*` 13:24 加入)。
 
 | 报告里的数 / 表 | 产出文件(`results/` 下) | 命令(脚本项名) | commit | 输入 | 比对 |
 |---|---|---|---|---|---|
@@ -45,6 +47,8 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 | #18 逐层表(单层 / 累积)+ 尾部三个点 | `infer/h200_layer_rms_512.json` | `layer_rms`(GPU):`benchmark/infer_layer_rms.py` | `c976a1e` | 模型 | 数值相同(差 0) |
 | #18 只量化单流 `to_qkv_mlp_proj`(整层 / qkv 列 / mlp 列) | `infer/h200_single_mlp_512.json` | `single_mlp`(GPU):`benchmark/infer_single_mlp.py` | `1bcb374` | 模型 | 数值相同(差 0) |
 | 抢占一节全部表格(24 GB 终表 + 消融、48 GB 对 naive、负结果);24 / 48 GB 的 56 个倍数从逐请求 TTFT 重算并 assert 与 JSON 一致 | `report/preempt_tables.md` | `preempt_table`:`benchmark/preempt_table.py --out …`(CPU,只读 JSON) | 本次 | `results/preempt_{final_24gb,naive_48gb,share_negative}.json`(M5 实测，原始数据在 M5) | 逐字节 |
+| #18 推理画质的逐图分数(CLIP-T、对 bf16 的 CLIP-I / DINO、种子距离)| `infer18/scores.json` | `infer18_score`(GPU):`-m benchmark.infer_quality score --root I/m5_1024 --prompts benchmark/infer_prompts_32.txt --seed_dir I/h200_seed_s/bf16` | `23ff9ad` | I、CLIP / DINO 模型 | 逐字节 |
+| #18 推理画质判决:O 持平(dT、保真 gap 的 bootstrap CI,加种子判据) | `infer18/stats.json` | `infer18_stats`:`-m benchmark.infer_quality stats --scores …` | `23ff9ad` | 上一行 | 逐字节 |
 | 判据对照表(新旧判据、为什么改、时间线) | `report/criteria_table.md` | **手写，没有生成脚本** | `ec4c1fe` | — | 只核了数：见下 |
 
 ## 没有逐字节复现的部分
@@ -55,6 +59,7 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
   - **严重失败 run 数**(bf16 can 5/20、clock 3/20;naive can 4/20、clock 3/20)和"为什么改"一节里引用的 issue 数字(H2 00:02 / 00:31、PI 01:01 等)**没有复核**。它们不在任何 JSON 里。
 - **M4 的两段文字**(`--m4_note` 脚注、`--m4_conclusion` 结论)是 PI4 / H24 写的，作为参数传进脚本。复现时从仓库里的 `m4/quality_table.md` 取出原文。所以表里的数字可以复现，这两段文字只是原样回填。
 - **上游**:`scores.json` 是 DreamBooth 打分(`dreambooth_score.py`)的产物;Gate 1 的训练和出图(`gate1.sh`)、M5 的训练和 relay 都不在本表范围内。本表从 `scores.json` / loss 文件 / 模型权重往下算。M4 的 `scores.json` 是 DB4 打的,H24 抽 A_s0 / C_s0 独立重打过，结果相同(#16 09:1x)。
+- `report/infer_montage.png`(#18 并排图)不在脚本里:只作描述，按 PI5 13:2x(#7)不加。生成命令见 `README.md`。
 - `preempt_section.md` 是手写的，表里的数取自 `preempt_tables.md`(排版和行名有调整，数相同);正文里标"引自 #x"的数不在 JSON 里，由 DA5 11:40 对过原帖(#6)。抢占的 JSON 本身是 M5 上的汇总，从 M5 原始目录重算不在 h200 上做。
 - 不在 PI4 列的范围内、也没跑的:`gate1p/e6b.json`、M5 侧的速度数(#1,原始数据只在 M5 上)。
 

@@ -6,7 +6,9 @@
 #   Without GPU only the CPU items run (stats, tables, figures); with GPU the
 #   inference RMS tables and the M4 converter check run on that card too.
 # Inputs: ~/inkling_dm/out/tinytune/gate1 (Gate 1 / 1' runs with scores.json)
-# and ~/inkling_dm/out/tinytune/m4 (M5 LoRAs, scores.json, loss csv).
+# and ~/inkling_dm/out/tinytune/m4 (M5 LoRAs, scores.json, loss csv); with
+# GPU also ~/inkling_dm/out/tinytune/infer18 (#18 M5 1024^2 images, h200 bf16
+# seed-distance images).
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
@@ -17,7 +19,8 @@ py=${PY:-$HOME/inkling_dm/venv_ft/bin/python}
 py_fig=${PY_FIG:-$HOME/miniconda3/bin/python}
 gate1=$HOME/inkling_dm/out/tinytune/gate1
 m4=$HOME/inkling_dm/out/tinytune/m4
-mkdir -p "$out"/{gate1p,report,m4,infer}
+infer18=$HOME/inkling_dm/out/tinytune/infer18
+mkdir -p "$out"/{gate1p,report,m4,infer,infer18}
 export PYTHONPATH=. HF_HUB_OFFLINE=1
 
 scores=()
@@ -82,8 +85,15 @@ if [ -n "$gpu" ]; then
     --out "$out/infer/h200_single_mlp_512.json"
   run convert_check "$py" benchmark/m4_convert_check.py --run "$m4/A_s1" \
     --ref "$m4/A_s0" --out "$out/m4/convert_check_A_s1.json"
+  # #18 inference-quality verdict (PI5 13:2x on #7); the montage is
+  # descriptive and not compared.
+  run infer18_score "$py" -m benchmark.infer_quality score \
+    --root "$infer18/m5_1024" --prompts benchmark/infer_prompts_32.txt \
+    --seed_dir "$infer18/h200_seed_s/bf16" --out "$out/infer18/scores.json"
+  run infer18_stats "$py" -m benchmark.infer_quality stats \
+    --scores "$out/infer18/scores.json" --out "$out/infer18/stats.json"
   files+=(infer/h200_rms_512.json infer/h200_rms_1024.json
     infer/h200_layer_rms_512.json infer/h200_single_mlp_512.json
-    m4/convert_check_A_s1.json)
+    m4/convert_check_A_s1.json infer18/scores.json infer18/stats.json)
 fi
 "$py" benchmark/compare_results.py --new "$out" "${files[@]}"
