@@ -3,7 +3,6 @@
   "n0",
   "n5"
  ],
- "method": "benchmark/summarize_preempt.py from inkling/work/K1/e/runs/n{0..6}; merged_rows pool n4+n6 per cell; frequency = mean gpu_mhz over gpustat 0.25 s samples with idle_pct < 50",
  "rows": [
   {
    "run": "n0",
@@ -182,47 +181,53 @@
    }
   },
   {
-   "run": "n4",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
+   "run": "n4+n6",
+   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20, /Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
    "arm": "ours",
    "pos": 0.1,
    "cold": [
     3.381364107131958,
     3.588754892349243,
-    3.6735970973968506
+    3.6735970973968506,
+    3.259751796722412,
+    3.7160301208496094,
+    3.6949257850646973
    ],
    "hot": [
     1.1147561073303223,
     1.1549031734466553,
-    1.1481008529663086
+    1.1481008529663086,
+    1.1296989917755127,
+    1.2014429569244385,
+    1.1556572914123535
    ],
-   "decode_cold": 84.55856088335359,
-   "decode_hot": 103.31376608075537,
-   "pause_cold": 5.0054216384887695,
-   "pause_hot": 2.3955581188201904,
+   "decode_cold": 85.8367243735807,
+   "decode_hot": 102.51390657767575,
+   "pause_cold": 4.997858285903931,
+   "pause_hot": 2.4045259952545166,
    "loss_first": 0.5737621784210205,
    "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
+   "loss_steps": 52,
    "swap_before_mb": 2580.12,
-   "swap_after_mb": 2468.12,
+   "swap_after_mb": 2106.25,
    "baseline_exact_cold": true,
    "baseline_exact_hot": true,
    "ratio_cold": {
-    "p50": 1.7300563919377525,
-    "min": 1.561740991783392,
-    "max": 1.9094794425427617
+    "p50": 1.709845061041653,
+    "min": 1.543907607775103,
+    "max": 1.9807168315122667
    },
    "ratio_hot": {
-    "p50": 3.3487508213089274,
-    "min": 3.2161570515367934,
+    "p50": 3.338859706906124,
+    "min": 3.09157414733281,
     "max": 3.5040865116243256
    },
    "budget": {
     "max_gib": 21.71861243247986,
     "over": 0,
-    "samples": 580,
+    "samples": 1174,
     "limit_gib": 22.355,
-    "source": "budget_summary.json"
+    "source": "budget_summary.json+budget_summary.json"
    }
   },
   {
@@ -265,50 +270,6 @@
     "max_gib": 20.77946425974369,
     "over": 0,
     "samples": 759,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json"
-   }
-  },
-  {
-   "run": "n6",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
-   "arm": "ours",
-   "pos": 0.1,
-   "cold": [
-    3.259751796722412,
-    3.7160301208496094,
-    3.6949257850646973
-   ],
-   "hot": [
-    1.1296989917755127,
-    1.2014429569244385,
-    1.1556572914123535
-   ],
-   "decode_cold": 87.11488786380778,
-   "decode_hot": 94.18491269091254,
-   "pause_cold": 4.990294933319092,
-   "pause_hot": 2.507614850997925,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
-   "swap_before_mb": 2122.25,
-   "swap_after_mb": 2106.25,
-   "baseline_exact_cold": true,
-   "baseline_exact_hot": true,
-   "ratio_cold": {
-    "p50": 1.6803445324133826,
-    "min": 1.543907607775103,
-    "max": 1.9807168315122667
-   },
-   "ratio_hot": {
-    "p50": 3.3268545120480413,
-    "min": 3.09157414733281,
-    "max": 3.4577368554678145
-   },
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 594,
     "limit_gib": 22.355,
     "source": "budget_summary.json"
    }
@@ -490,47 +451,53 @@
    }
   },
   {
-   "run": "n4",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
+   "run": "n4+n6",
+   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20, /Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
    "arm": "ours",
    "pos": 0.4,
    "cold": [
     3.292050838470459,
     3.672516107559204,
-    3.690186023712158
+    3.690186023712158,
+    3.591107130050659,
+    3.9861230850219727,
+    3.701366901397705
    ],
    "hot": [
     1.1453907489776611,
     1.1583328247070312,
-    1.1696839332580566
+    1.1696839332580566,
+    1.146087884902954,
+    1.2290730476379395,
+    1.1674768924713135
    ],
-   "decode_cold": 111.48337998771737,
-   "decode_hot": 94.08845794473072,
-   "pause_cold": 4.931133031845093,
-   "pause_hot": 2.403547763824463,
+   "decode_cold": 96.71851374324757,
+   "decode_hot": 94.12842727909722,
+   "pause_cold": 5.038622617721558,
+   "pause_hot": 2.3861888647079468,
    "loss_first": 0.5737621784210205,
    "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
+   "loss_steps": 52,
    "swap_before_mb": 2580.12,
-   "swap_after_mb": 2468.12,
+   "swap_after_mb": 2106.25,
    "baseline_exact_cold": true,
    "baseline_exact_hot": true,
    "ratio_cold": {
-    "p50": 1.5795057716518988,
-    "min": 1.4731764191748136,
+    "p50": 1.5757150798582358,
+    "min": 1.363805110014874,
     "max": 1.8244447257656544
    },
    "ratio_hot": {
-    "p50": 2.969114317470772,
-    "min": 2.8673533074738944,
+    "p50": 2.957441057049541,
+    "min": 2.7288020847679952,
     "max": 3.043672125387454
    },
    "budget": {
     "max_gib": 21.71861243247986,
     "over": 0,
-    "samples": 580,
+    "samples": 1174,
     "limit_gib": 22.355,
-    "source": "budget_summary.json"
+    "source": "budget_summary.json+budget_summary.json"
    }
   },
   {
@@ -573,50 +540,6 @@
     "max_gib": 20.77946425974369,
     "over": 0,
     "samples": 759,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json"
-   }
-  },
-  {
-   "run": "n6",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
-   "arm": "ours",
-   "pos": 0.4,
-   "cold": [
-    3.591107130050659,
-    3.9861230850219727,
-    3.701366901397705
-   ],
-   "hot": [
-    1.146087884902954,
-    1.2290730476379395,
-    1.1674768924713135
-   ],
-   "decode_cold": 79.64607508211787,
-   "decode_hot": 94.16839661346371,
-   "pause_cold": 5.240326881408691,
-   "pause_hot": 2.3688299655914307,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
-   "swap_before_mb": 2122.25,
-   "swap_after_mb": 2106.25,
-   "baseline_exact_cold": true,
-   "baseline_exact_hot": true,
-   "ratio_cold": {
-    "p50": 1.5671941050166773,
-    "min": 1.363805110014874,
-    "max": 1.6725106134929206
-   },
-   "ratio_hot": {
-    "p50": 2.945859225490851,
-    "min": 2.7288020847679952,
-    "max": 3.041820737538956
-   },
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 594,
     "limit_gib": 22.355,
     "source": "budget_summary.json"
    }
@@ -798,47 +721,53 @@
    }
   },
   {
-   "run": "n4",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
+   "run": "n4+n6",
+   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20, /Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
    "arm": "ours",
    "pos": 0.7,
    "cold": [
     3.5177862644195557,
     3.7937541007995605,
-    3.6695497035980225
+    3.6695497035980225,
+    3.52498459815979,
+    3.8456199169158936,
+    3.6510980129241943
    ],
    "hot": [
     1.164820909500122,
     1.1775250434875488,
-    1.1578309535980225
+    1.1578309535980225,
+    1.1618320941925049,
+    1.1764569282531738,
+    1.1667859554290771
    ],
-   "decode_cold": 82.35217963349602,
-   "decode_hot": 97.62050394037993,
-   "pause_cold": 4.94560694694519,
-   "pause_hot": 2.4036929607391357,
+   "decode_cold": 82.50915814855371,
+   "decode_hot": 96.57203452557118,
+   "pause_cold": 5.083693981170654,
+   "pause_hot": 2.404206395149231,
    "loss_first": 0.5737621784210205,
    "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
+   "loss_steps": 52,
    "swap_before_mb": 2580.12,
-   "swap_after_mb": 2468.12,
+   "swap_after_mb": 2106.25,
    "baseline_exact_cold": true,
    "baseline_exact_hot": true,
    "ratio_cold": {
-    "p50": 1.4644415801827628,
-    "min": 1.3874969064535432,
+    "p50": 1.4681327048063995,
+    "min": 1.3687837572170443,
     "max": 1.5922957247758591
    },
    "ratio_hot": {
-    "p50": 2.606653453722184,
+    "p50": 2.6044566023427858,
     "min": 2.4701453644112514,
     "max": 2.659311470987656
    },
    "budget": {
     "max_gib": 21.71861243247986,
     "over": 0,
-    "samples": 580,
+    "samples": 1174,
     "limit_gib": 22.355,
-    "source": "budget_summary.json"
+    "source": "budget_summary.json+budget_summary.json"
    }
   },
   {
@@ -881,50 +810,6 @@
     "max_gib": 20.77946425974369,
     "over": 0,
     "samples": 759,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json"
-   }
-  },
-  {
-   "run": "n6",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
-   "arm": "ours",
-   "pos": 0.7,
-   "cold": [
-    3.52498459815979,
-    3.8456199169158936,
-    3.6510980129241943
-   ],
-   "hot": [
-    1.1618320941925049,
-    1.1764569282531738,
-    1.1667859554290771
-   ],
-   "decode_cold": 82.6661366636114,
-   "decode_hot": 95.52356511076243,
-   "pause_cold": 5.221781015396118,
-   "pause_hot": 2.404719829559326,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
-   "swap_before_mb": 2122.25,
-   "swap_after_mb": 2106.25,
-   "baseline_exact_cold": true,
-   "baseline_exact_hot": true,
-   "ratio_cold": {
-    "p50": 1.4718424834046904,
-    "min": 1.3687837572170443,
-    "max": 1.5890441145288048
-   },
-   "ratio_hot": {
-    "p50": 2.602263450796969,
-    "min": 2.4723880303614325,
-    "max": 2.6501532809762702
-   },
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 594,
     "limit_gib": 22.355,
     "source": "budget_summary.json"
    }
@@ -1106,47 +991,53 @@
    }
   },
   {
-   "run": "n4",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
+   "run": "n4+n6",
+   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20, /Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
    "arm": "ours",
    "pos": 0.95,
    "cold": [
     3.591326951980591,
     3.755470037460327,
-    3.660796880722046
+    3.660796880722046,
+    3.534971237182617,
+    3.7664120197296143,
+    3.641177177429199
    ],
    "hot": [
     1.1645467281341553,
     1.1495070457458496,
-    1.1674671173095703
+    1.1674671173095703,
+    1.1920461654663086,
+    1.1883299350738525,
+    1.1608929634094238
    ],
-   "decode_cold": 116.38848263120614,
-   "decode_hot": 100.28376312569306,
-   "pause_cold": 4.697393178939819,
-   "pause_hot": 2.3913309574127197,
+   "decode_cold": 99.38142355039594,
+   "decode_hot": 97.48344641329744,
+   "pause_cold": 4.83782958984375,
+   "pause_hot": 2.394028067588806,
    "loss_first": 0.5737621784210205,
    "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
+   "loss_steps": 52,
    "swap_before_mb": 2580.12,
-   "swap_after_mb": 2468.12,
+   "swap_after_mb": 2106.25,
    "baseline_exact_cold": true,
    "baseline_exact_hot": true,
    "ratio_cold": {
-    "p50": 1.3788494183625055,
-    "min": 1.3137175482616572,
-    "max": 1.4456567654622878
+    "p50": 1.382554254377855,
+    "min": 1.309901005078216,
+    "max": 1.4687039177313643
    },
    "ratio_hot": {
-    "p50": 2.30121294807638,
-    "min": 2.1972113124071826,
+    "p50": 2.298331130973528,
+    "min": 2.1519065547369456,
     "max": 2.379406775899524
    },
    "budget": {
     "max_gib": 21.71861243247986,
     "over": 0,
-    "samples": 580,
+    "samples": 1174,
     "limit_gib": 22.355,
-    "source": "budget_summary.json"
+    "source": "budget_summary.json+budget_summary.json"
    }
   },
   {
@@ -1192,301 +1083,6 @@
     "limit_gib": 22.355,
     "source": "budget_summary.json"
    }
-  },
-  {
-   "run": "n6",
-   "dir": "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20",
-   "arm": "ours",
-   "pos": 0.95,
-   "cold": [
-    3.534971237182617,
-    3.7664120197296143,
-    3.641177177429199
-   ],
-   "hot": [
-    1.1920461654663086,
-    1.1883299350738525,
-    1.1608929634094238
-   ],
-   "decode_cold": 83.64507652267592,
-   "decode_hot": 96.77434459885141,
-   "pause_cold": 4.998516798019409,
-   "pause_hot": 2.426038980484009,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 26,
-   "swap_before_mb": 2122.25,
-   "swap_after_mb": 2106.25,
-   "baseline_exact_cold": true,
-   "baseline_exact_hot": true,
-   "ratio_cold": {
-    "p50": 1.38627905310851,
-    "min": 1.309901005078216,
-    "max": 1.4687039177313643
-   },
-   "ratio_hot": {
-    "p50": 2.255156527093423,
-    "min": 2.1519065547369456,
-    "max": 2.356069801266672
-   },
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 594,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json"
-   }
   }
- ],
- "merged_rows": [
-  {
-   "run": "n4+n6",
-   "arm": "release_all",
-   "pos": 0.1,
-   "cold": [
-    3.381364107131958,
-    3.588754892349243,
-    3.6735970973968506,
-    3.259751796722412,
-    3.7160301208496094,
-    3.6949257850646973
-   ],
-   "hot": [
-    1.1147561073303223,
-    1.1549031734466553,
-    1.1481008529663086,
-    1.1296989917755127,
-    1.2014429569244385,
-    1.1556572914123535
-   ],
-   "decode_cold": 85.8367243735807,
-   "decode_hot": 102.51390657767575,
-   "pause_cold": 4.997858285903931,
-   "pause_hot": 2.4045259952545166,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 52,
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 1174,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json (n4+n6)"
-   },
-   "swap_before_mb": null,
-   "swap_after_mb": null,
-   "dir": [
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20"
-   ],
-   "ratio_cold": {
-    "p50": 1.709845061041653,
-    "min": 1.543907607775103,
-    "max": 1.9807168315122667
-   },
-   "baseline_exact_cold": true,
-   "ratio_hot": {
-    "p50": 3.338859706906124,
-    "min": 3.09157414733281,
-    "max": 3.5040865116243256
-   },
-   "baseline_exact_hot": true
-  },
-  {
-   "run": "n4+n6",
-   "arm": "release_all",
-   "pos": 0.4,
-   "cold": [
-    3.292050838470459,
-    3.672516107559204,
-    3.690186023712158,
-    3.591107130050659,
-    3.9861230850219727,
-    3.701366901397705
-   ],
-   "hot": [
-    1.1453907489776611,
-    1.1583328247070312,
-    1.1696839332580566,
-    1.146087884902954,
-    1.2290730476379395,
-    1.1674768924713135
-   ],
-   "decode_cold": 96.71851374324757,
-   "decode_hot": 94.12842727909722,
-   "pause_cold": 5.038622617721558,
-   "pause_hot": 2.3861888647079468,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 52,
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 1174,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json (n4+n6)"
-   },
-   "swap_before_mb": null,
-   "swap_after_mb": null,
-   "dir": [
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20"
-   ],
-   "ratio_cold": {
-    "p50": 1.5757150798582358,
-    "min": 1.363805110014874,
-    "max": 1.8244447257656544
-   },
-   "baseline_exact_cold": true,
-   "ratio_hot": {
-    "p50": 2.957441057049541,
-    "min": 2.7288020847679952,
-    "max": 3.043672125387454
-   },
-   "baseline_exact_hot": true
-  },
-  {
-   "run": "n4+n6",
-   "arm": "release_all",
-   "pos": 0.7,
-   "cold": [
-    3.5177862644195557,
-    3.7937541007995605,
-    3.6695497035980225,
-    3.52498459815979,
-    3.8456199169158936,
-    3.6510980129241943
-   ],
-   "hot": [
-    1.164820909500122,
-    1.1775250434875488,
-    1.1578309535980225,
-    1.1618320941925049,
-    1.1764569282531738,
-    1.1667859554290771
-   ],
-   "decode_cold": 82.50915814855371,
-   "decode_hot": 96.57203452557118,
-   "pause_cold": 5.083693981170654,
-   "pause_hot": 2.404206395149231,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 52,
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 1174,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json (n4+n6)"
-   },
-   "swap_before_mb": null,
-   "swap_after_mb": null,
-   "dir": [
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20"
-   ],
-   "ratio_cold": {
-    "p50": 1.4681327048063995,
-    "min": 1.3687837572170443,
-    "max": 1.5922957247758591
-   },
-   "baseline_exact_cold": true,
-   "ratio_hot": {
-    "p50": 2.6044566023427858,
-    "min": 2.4701453644112514,
-    "max": 2.659311470987656
-   },
-   "baseline_exact_hot": true
-  },
-  {
-   "run": "n4+n6",
-   "arm": "release_all",
-   "pos": 0.95,
-   "cold": [
-    3.591326951980591,
-    3.755470037460327,
-    3.660796880722046,
-    3.534971237182617,
-    3.7664120197296143,
-    3.641177177429199
-   ],
-   "hot": [
-    1.1645467281341553,
-    1.1495070457458496,
-    1.1674671173095703,
-    1.1920461654663086,
-    1.1883299350738525,
-    1.1608929634094238
-   ],
-   "decode_cold": 99.38142355039594,
-   "decode_hot": 97.48344641329744,
-   "pause_cold": 4.83782958984375,
-   "pause_hot": 2.394028067588806,
-   "loss_first": 0.5737621784210205,
-   "loss_mean": 0.6147581957853757,
-   "loss_steps": 52,
-   "budget": {
-    "max_gib": 21.677245676517487,
-    "over": 0,
-    "samples": 1174,
-    "limit_gib": 22.355,
-    "source": "budget_summary.json (n4+n6)"
-   },
-   "swap_before_mb": null,
-   "swap_after_mb": null,
-   "dir": [
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n4_p2int8keep8m20",
-    "/Users/Shared/dev/scratch/inkling/work/K1/e/runs/n6_p2int8keep8m20"
-   ],
-   "ratio_cold": {
-    "p50": 1.382554254377855,
-    "min": 1.309901005078216,
-    "max": 1.4687039177313643
-   },
-   "baseline_exact_cold": true,
-   "ratio_hot": {
-    "p50": 2.298331130973528,
-    "min": 2.1519065547369456,
-    "max": 2.379406775899524
-   },
-   "baseline_exact_hot": true
-  }
- ],
- "frequency": {
-  "n0": {
-   "mhz": 997.5,
-   "w": 34.9,
-   "samples": 578
-  },
-  "n5": {
-   "mhz": 992.6,
-   "w": 34.5,
-   "samples": 573
-  },
-  "n1": {
-   "mhz": 1120.6,
-   "w": 40.2,
-   "samples": 502
-  },
-  "n2": {
-   "mhz": 1158.3,
-   "w": 42.2,
-   "samples": 482
-  },
-  "n3": {
-   "mhz": 1101.0,
-   "w": 37.9,
-   "samples": 414
-  },
-  "n4": {
-   "mhz": 1261.6,
-   "w": 48.6,
-   "samples": 357
-  },
-  "n6": {
-   "mhz": 1242.6,
-   "w": 47.5,
-   "samples": 365
-  }
- }
+ ]
 }
