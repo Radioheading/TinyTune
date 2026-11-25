@@ -66,12 +66,14 @@ def _install_int8_base(args):
         lora.set_lora_epilogue(transformer, args.lora_epilogue)
         keep_lora_h = args.fused and not args.no_keep_lora_h
         lora.set_keep_lora_h(transformer, keep_lora_h)
+        lora.set_own_attention_bwd(transformer, args.own_attn_bwd)
         print(
             f"int8_baseline: {count} block linears converted in "
             f"{time.monotonic() - start:.1f} s, fusions {args.fused}, "
             f"bf16 attention {args.bf16_attention}, "
             f"LoRA epilogue {args.lora_epilogue}, "
             f"unpack proj {unpack_proj}, keep LoRA h {keep_lora_h}, "
+            f"own attention bwd {args.own_attn_bwd}, "
             f"smooth {args.smooth_calib} alpha {args.smooth_alpha}, "
             f"dY rounding {args.grad_rounding}",
             flush=True)
@@ -110,6 +112,11 @@ if __name__ == "__main__":
     parser.add_argument("--bf16-attention",
                         action="store_true",
                         help="Run the attention in bf16.")
+    parser.add_argument("--own-attn-bwd",
+                        action="store_true",
+                        help="Attention forward / backward of "
+                        "tinytune.ops.attn_bwd (needs --fused "
+                        "--bf16-attention; bf16-level numerics change).")
     parser.add_argument("--smooth-calib",
                         help="SmoothQuant: h200 calib_*.safetensors (#10).")
     parser.add_argument("--smooth-alpha", type=float, default=0.5)
@@ -122,6 +129,10 @@ if __name__ == "__main__":
     assert own.fused or not own.lora_epilogue, "--lora-epilogue needs --fused"
     assert own.fused or not own.no_unpack_proj, "--no-unpack-proj needs --fused"
     assert own.fused or not own.no_keep_lora_h, "--no-keep-lora-h needs --fused"
+    assert not own.own_attn_bwd or (own.fused and own.bf16_attention and
+                                    not own.no_unpack_proj), (
+                                        "--own-attn-bwd needs --fused "
+                                        "--bf16-attention (with unpack)")
     sys.argv[1:] = rest
     _install_int8_base(own)
     mflux_baseline.main(
