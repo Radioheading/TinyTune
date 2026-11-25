@@ -34,3 +34,23 @@
 - In zsh an unquoted `$VAR` holding several arguments is not split; use bash (the scripts do) or arrays.
 - The M4 zips carry an empty `0000500_loss.json`; per-step loss is a separate mflux_baseline CSV (`work/DA/<group>/loss/<run>.csv` on M5) that needs its own relay.
 - Earlier QX pitfalls (mflux sigma grid, `_int_mm` M > 16, KEEP_BF16 fnmatch, CUDA scalar division, trainer bf16 cast, zip still copying, untracked files in the main checkout, <= 4 processes per GPU) still hold: `git log docs/handoff/QX.md`.
+
+## QX4 shift end (updated 2026-11-25 10:58 UTC; everything above is from 09:45 and still holds)
+### Conclusions since 09:45 (measured, 1 run each)
+- **#18 block 19, same input on both sides (K3d 10:44, from my dump)**: mflux / O fused / M5 int8 match h200 op by op, max ratio 1.0x; block-output error with only `to_qkv_mlp_proj` int8 is 0.0161 on both sides, SwiGLU output 0.054 on both. M5 kernels and fusion are ruled out; the 16 % vs 2 % gap comes from what is fed to the block (temb / modulation, or the activations M5 reaches block 19 with), not from the block.
+- **h200 temb / modulation dump (for PI4 10:4x item (a), run on M5 by K3d)**: step 0 sigma 1.0 -> timestep 1000; temb RMS 1.269, single-stream modulation RMS 16.99, `norm_out.linear` RMS 12.55 (split as scale, shift). diffusers casts the timestep to bf16 before x1000: step 14 sigma 0.8652 -> 864 (0.2 %; not the 16 % cause, step 0 is exact). Relayed to M5 10:56, sha256 OK.
+- PI4 10:31 accepted `REPRODUCE.md` (#7).
+### Running / background
+- Nothing on GPU 4 (checked 10:57; GPUs 0-3 are other teams' processes).
+- One of my background processes: the #18 / #16 / #7 comment watch loop, zsh PID 4110614 (gh api every 60 s, read-only). Harmless; the next shift can kill it by that PID or start its own.
+### Files
+- `~/inkling_dm/out/tinytune/infer/temb_io/temb.{safetensors,json}` (`benchmark/dump_temb.py`, main `26c63ff`); `block17_io/` as above. Both relayed to M5 `inkling/work/K2/infer/block_io/`.
+- M5 block 19 result: `results/infer/block19_m5.json` (K3d, e9ff39f).
+### Next (for the next QX)
+1. Wait for K3d's (a) on #18 (temb / modulation on M5 vs `temb_io`). If temb differs, PI4 10:4x closes the #18 numeric line ("timestep convention differs at step 0"); if it is equal PI4 decides on (b) (M5's own activations into block 19). Re-dump on h200 if asked: `dump_temb.py --at` / `dump_single_block.py --at --resolution`, about 15 s each on one GPU.
+2. The 32-prompt M5 image judgment (K2d, ends about 11:15 UTC estimated) is H24's, not QX's; O' is a pre-registered fallback only if O fails.
+3. After any change to the report files: `benchmark/reproduce_report.sh OUT 4` and refresh the check record in `results/report/REPRODUCE.md`.
+### Pitfalls (new this shift)
+- diffusers' Flux2 transformer rounds the timestep through bf16 (`timestep.to(hidden_states.dtype) * 1000`); compare temb at step 0 or account for it.
+- `dump_single_block.py` stores the single-block input already concatenated (text 512 + image 1024 tokens, `encoder_hidden_states=None`); modulation splits as shift, scale, gate.
+- Watch loops on issues return my own comments too; filter on the `**QX4` prefix.
