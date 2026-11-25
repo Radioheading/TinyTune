@@ -7,7 +7,10 @@ Each ``--run NAME=DIR`` is one directory written by benchmark/bench_preempt.py
 grouped into one table per arrival position; the multiple of a cell is the
 baseline's TTFT p50 over the row's (>1 = the row answers sooner). Baseline is
 the run named by ``--baseline``; several names pool their requests per cell (two
-B runs that bracket the others in time).
+B runs that bracket the others in time). A name given to several ``--run``
+directories is one row with their requests pooled (a repeated run); its
+footprint is the worst of them and its loss the first run's first step and
+the mean over all.
 
 Two different "training loss" columns appear in the published tables, so both
 are printed: ``pause`` is the training time lost per request in seconds (the
@@ -116,14 +119,29 @@ def _ratio(baseline: list[float], row: list[float]) -> dict | None:
     }
 
 
-def _rows(name: str, run: dict, limit: float) -> list[dict]:
+def _merge_budgets(budgets: list[dict]) -> dict:
+    if len(budgets) == 1:
+        return budgets[0]
+    return {
+        "max_gib": max(b["max_gib"] for b in budgets),
+        "over": sum(b["over"] for b in budgets),
+        "samples": sum(b["samples"] for b in budgets),
+        "limit_gib": budgets[0]["limit_gib"],
+        "source": "+".join(b["source"] for b in budgets),
+    }
+
+
+def _rows(name: str, runs: list[dict], limit: float) -> list[dict]:
     groups = {}
-    for req in run["reqs"]:
-        if req.get("pos") is None or req.get("tag") not in ("cold", "hot"):
-            continue
-        groups.setdefault((req["arm"], req["pos"]), []).append(req)
-    setup, done, steps = _trainer(run["dir"])
-    budget = _budget(run["dir"], limit)
+    for run in runs:
+        for req in run["reqs"]:
+            if req.get("pos") is None or req.get("tag") not in ("cold", "hot"):
+                continue
+            groups.setdefault((req["arm"], req["pos"]), []).append(req)
+    trainers = [_trainer(run["dir"]) for run in runs]
+    setup, done = trainers[0][0], trainers[-1][1]
+    steps = [step for _, _, run_steps in trainers for step in run_steps]
+    budget = _merge_budgets([_budget(run["dir"], limit) for run in runs])
     single_arm = len({arm for arm, _ in groups}) == 1
     rows = []
     for (arm, pos), reqs in sorted(groups.items()):
@@ -136,7 +154,7 @@ def _rows(name: str, run: dict, limit: float) -> list[dict]:
             "run":
                 name,
             "dir":
-                str(run["dir"]),
+                ", ".join(str(run["dir"]) for run in runs),
             "arm":
                 arm,
             "pos":
@@ -184,9 +202,9 @@ def _rows(name: str, run: dict, limit: float) -> list[dict]:
             "budget":
                 budget,
             "swap_before_mb":
-                _swap_used_mb(setup) or _swap_file(run["dir"], "before"),
+                _swap_used_mb(setup) or _swap_file(runs[0]["dir"], "before"),
             "swap_after_mb":
-                _swap_used_mb(done) or _swap_file(run["dir"], "after"),
+                _swap_used_mb(done) or _swap_file(runs[-1]["dir"], "after"),
         }
         rows.append(row)
     return rows
@@ -218,14 +236,16 @@ def _fmt_num(value: float | None, digits: int = 2) -> str:
 
 def main() -> None:
     args = _parse_args()
-    runs = []
+    runs = {}
     for item in args.run:
         name, path = item.split("=", 1)
-        directory = Path(path)
-        run = ap.load_run(name, directory, None, ap.GPUSUM)
+        run = ap.load_run(name, Path(path), None, ap.GPUSUM)
         ap.add_metrics(run)
-        runs.append(run)
-    rows = [row for run in runs for row in _rows(run["name"], run, args.limit)]
+        runs.setdefault(name, []).append(run)
+    rows = [
+        row for name, group in runs.items()
+        for row in _rows(name, group, args.limit)
+    ]
     names = {row["run"] for row in rows}
     for name in args.baseline:
         assert name in names, f"--baseline {name} is not one of --run"
