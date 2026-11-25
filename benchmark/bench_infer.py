@@ -41,7 +41,11 @@ scheduler is always passed explicitly (``--scheduler``).
 
 ``--model distilled`` loads the 4-step distilled FLUX.2-klein-4B instead of
 klein-base-4B (same architecture; run it with ``--steps 4 --guidance 1``,
-where mflux skips CFG).
+where mflux skips CFG). ``--dump-latents DIR`` saves, for every VAE decode,
+the unpacked latent (``latent_<n>.npy``, the decoder input) and the decoded
+image (``image_<n>.npy``) in fp32: the reference of
+``benchmark/coreml_vae.py``. The saving lands inside the timed decode, so do
+not time with it.
 
 Example: python benchmark/bench_infer.py --pattern AQOOQA --out infer.json
 """
@@ -76,11 +80,14 @@ ARM_DIRS = {"A": "bf16", "Q": "w8", "O": "w8a8", "P": "w8a8_p"}
 
 class _StepClock:
     """mflux in-loop callback: wall time at the end of every step; also
-    times the VAE decode (``time_vae``)."""
+    times the VAE decode (``time_vae``) and, given ``dump_dir``, saves its
+    input latent and output image."""
 
-    def __init__(self):
+    def __init__(self, dump_dir=None):
         self.stamps = []
         self.vae_s = None
+        self.dump_dir = dump_dir
+        self.dumped = 0
 
     def time_vae(self, model):
         """Wrap ``model.vae.decode_packed_latents`` to record its seconds."""
@@ -91,9 +98,17 @@ class _StepClock:
             out = decode(*args, **kwargs)
             mx.eval(out)
             self.vae_s = time.perf_counter() - start
+            if self.dump_dir:
+                self._dump(model.vae.unpack_packed_latents(args[0]), out)
             return out
 
         model.vae.decode_packed_latents = timed
+
+    def _dump(self, latent, image):
+        for name, array in (("latent", latent), ("image", image)):
+            np.save(self.dump_dir / f"{name}_{self.dumped}.npy",
+                    np.array(array.astype(mx.float32)))
+        self.dumped += 1
 
     def call_before_loop(self, *, latents, **_):
         mx.eval(latents)
@@ -149,7 +164,9 @@ class Arms:
                     if "P" in args.pattern else None)
         self.blocks, self.trees, self.converted = _block_trees(
             transformer, p_kwargs)
-        self.clock = _StepClock()
+        if args.dump_latents:
+            args.dump_latents.mkdir(parents=True, exist_ok=True)
+        self.clock = _StepClock(args.dump_latents)
         for model in (self.bf16, self.q8):
             if model is not None:
                 model.callbacks.register(self.clock)
@@ -405,6 +422,9 @@ def main():
     parser.add_argument("--p-smooth-alpha", type=float, default=0.5)
     parser.add_argument("--reference", help="edit mode: the reference image")
     parser.add_argument("--scheduler", default="flow_match_euler_discrete")
+    parser.add_argument("--dump-latents",
+                        type=Path,
+                        help="save every decode's latent and image (npy)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     assert not (args.check and args.reference), "--check is text-to-image"
