@@ -15,10 +15,18 @@ fusion on top.
 The text encoder and VAE are dropped after the data is encoded: the step needs
 only the precomputed latents and prompt embeddings.
 
+Elastic memory: ``tier`` in CONTROL picks how much memory a ``block`` step
+takes. ``small`` is the segmented step above (block inputs only, every block
+recomputed in its backward). ``big`` is the stock graph without gradient
+checkpointing, for when the LLM server is fully released; it checks the flag
+after the forward and after every block's gradients, and a flag there drops
+the step (its activations do not fit beside a restored server), clears MLX's
+cache and only then yields and acknowledges.
+
 usage: trainer.py CONFIG RUN_DIR [--seconds S] [--max-steps N] [--warm-steps N]
                   [--stash-dir D] [--base stock|int8] [--fused]
 Writes RUN/trainer.jsonl; reads RUN/{CONTROL,STOP,REQ_FLAG}; writes TRAIN_READY.
-CONTROL is a JSON {"mode": none|block|step, "arm": str}.
+CONTROL is a JSON {"mode": none|block|step, "arm": str, "tier": small|big}.
 """
 import argparse
 import json
@@ -54,6 +62,13 @@ from tinytune.sched.memory import (
 )
 
 GB = 1e9
+TIERS = ("small", "big")
+
+
+class StepAborted(Exception):
+    """A flag reached a big-tier step; the argument names the yield point."""
+
+
 FLAG, CONTROL, READY, STOP = "REQ_FLAG", "CONTROL", "TRAIN_READY", "STOP"
 
 
@@ -99,6 +114,7 @@ class Trainer:
         self.warm_steps = warm_steps
         self.peak_footprint = 0
         self.step_s = []
+        self.tier = "small"
         self._build(config, stash_dir, base, fused)
         if cache_limit_gb is not None:
             # Freed step buffers otherwise stay in MLX's cache between steps
@@ -229,9 +245,42 @@ class Trainer:
     def _control(self):
         path = self.run_dir / CONTROL
         if not path.exists():
-            return "none", ""
+            return "none", "", "small"
         control = json.loads(path.read_text())
-        return control["mode"], control["arm"]
+        tier = control.get("tier", "small")
+        assert tier in TIERS, f"unknown tier {tier}"
+        return control["mode"], control["arm"], tier
+
+    def set_tier(self, tier):
+        """Switch the memory tier between steps; the cache goes either way."""
+        if tier == self.tier:
+            return
+        before = self._footprint()
+        self.tier = tier
+        self.transformer.gradient_checkpointing = (tier == "small" and bool(
+            self.spec.gradient_checkpointing))
+        mx.clear_cache()
+        self.event("tier",
+                   tier=tier,
+                   footprint_before_gb=before,
+                   footprint_gb=self._footprint())
+
+    def abort_if_flagged(self, where):
+        """Big tier: drop the step at a yield point if a request is flagged."""
+        if self.gate.flagged():
+            raise StepAborted(where)
+
+    def drop_step(self, where, mode, arm, start):
+        """After an aborted big step: free its buffers, then yield."""
+        before = self._footprint()
+        mx.clear_cache()
+        self.event("abort",
+                   where=where,
+                   arm=arm,
+                   lost_s=time.time() - start,
+                   footprint_before_gb=before,
+                   footprint_gb=self._footprint())
+        self.checkpoint(where, mode, arm)
 
     def checkpoint(self, where, mode, arm):
         """Yield at a block/step boundary if the proxy raised the flag."""
@@ -428,6 +477,30 @@ class Trainer:
                     self.optimizer.state)
         return float(loss), dict(tree_flatten(tree_unflatten(grads)))
 
+    def big_step(self, item, seed):
+        """Stock graph without recomputation, evaluated forward first and then
+        block by block from the last (mflux's order); returns the loss and the
+        forward's seconds. Raises ``StepAborted`` at a flagged yield point."""
+        start = time.time()
+        loss, grads = self.stock_vg(item, seed)
+        mx.eval(loss)
+        forward_s = time.time() - start
+        self.abort_if_flagged("fwd")
+        groups = {}
+        for path, grad in tree_flatten(grads):
+            # pylint: disable-next=protected-access
+            prefix = TrainingTrainer._BLOCK_PREFIX.match(path)
+            groups.setdefault(prefix.group(1) if prefix else "",
+                              []).append(grad)
+        for key in reversed(list(groups)):
+            mx.eval(*groups[key])
+            self.abort_if_flagged(key)
+        flat = grads.get("transformer", grads) if isinstance(grads,
+                                                             dict) else grads
+        self.optimizer.update(self.transformer, flat)
+        mx.eval(self.transformer.trainable_parameters(), self.optimizer.state)
+        return float(loss), forward_s
+
     def stock_step(self, item, seed, apply=True):
         loss, grads = self.stock_vg(item, seed)
         # pylint: disable-next=protected-access
@@ -496,10 +569,25 @@ class Trainer:
         k = 0
         while (time.time() < end and not (self.run_dir / STOP).exists() and
                not (max_steps and self.step_index >= max_steps)):
-            mode, arm = self._control()
+            mode, arm, tier = self._control()
+            assert tier == "small" or mode == "block", "big tier needs block"
+            self.set_tier(tier)
             item = self.items[k % len(self.items)]
             start = time.time()
-            if mode == "block":
+            forward_s = None
+            if mode == "block" and tier == "big":
+                aborted = None
+                try:
+                    loss, forward_s = self.big_step(item, 1000 + k)
+                except StepAborted as error:
+                    aborted = error.args[0]
+                # Outside the handler, whose traceback would keep the step's
+                # graph alive through the frames.
+                if aborted is not None:
+                    self.drop_step(aborted, mode, arm, start)
+                    continue
+                elapsed = time.time() - start
+            elif mode == "block":
                 loss, _ = self.seg_step(item, 1000 + k, mode, arm)
                 elapsed = time.time() - start
             else:
@@ -517,6 +605,8 @@ class Trainer:
                        loss=loss,
                        mode=mode,
                        arm=arm,
+                       tier=tier,
+                       forward_s=forward_s,
                        median_s=statistics.median(self.step_s[-20:]),
                        active_gb=mx.get_active_memory() / GB,
                        cache_gb=mx.get_cache_memory() / GB,
