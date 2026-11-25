@@ -44,7 +44,7 @@
 - 停放:`queue/parked/08_DB_p2mem_18G.sh`(旧参数,已作废)、`08_K3_lq_step`(止损)。
 
 ## 5. 下一步(≤3)
-1. 等 relay 完成 + H24 判 O 的画质(#18);排 temb (a)(下一班 K3),按 PI4 10:4x 结案数值线。DA 交接本班末还没推(DAd 在写)。
+1. 等 relay 完成 + H24 判 O 的画质(#18);排 temb (a)(下一班 K3),按 PI4 10:4x 结案数值线。worker 交接全部已推(DA 770cbf5;DAd 也独立核过 g32 的 96 张 sha256,#18 06:3x)。
 2. prevmem 出数 → 和 K1d 定 24 GB 预览方案 → 排两臂正式录制(48 GB 左右各一段、24 GB 左右各一段,`tmux -L demo`),渲染(DBd 可能接渲染)。
 3. 报告素材:各 results json 已在 main(f60_acca / s60_abccba / preempt_final_24gb(_da) / lora_in_quant_ops / block19_m5);缺的补齐。
 
