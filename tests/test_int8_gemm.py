@@ -258,3 +258,59 @@ def test_fp32_input_and_addend_match_cast_path():
                          addend=add_x,
                          out_dtype=mx.float32)
     np.testing.assert_array_equal(np.array(got), np.array(ref))
+
+
+def _check_lora_epilogue(got, base, h, w, out_dtype):
+    """``got`` vs float64 ``base + h @ w``: the epilogue sums the R products
+    in fp32 (R * 2^-24 of sum |h_r w_r|) and rounds once to the output; a
+    bf16 output also rounds the product sum to bf16 first (as MLX would)."""
+    h64 = np.array(h.astype(mx.float32)).astype(np.float64)
+    w64 = np.array(w.astype(mx.float32)).astype(np.float64)
+    lora, bound = h64 @ w64, np.abs(h64) @ np.abs(w64)
+    expect = np.array(base).astype(np.float64) + lora
+    ulp = 2.0**-24 if out_dtype == mx.float32 else 2.0**-8
+    lora_ulp = 0.0 if out_dtype == mx.float32 else 2.0**-8
+    err = np.abs(np.array(got.astype(mx.float32)) - expect)
+    tol = (h.shape[1] * 2.0**-24 * bound + lora_ulp * np.abs(lora) +
+           ulp * np.abs(expect))
+    assert np.all(err <= tol * (1 + 1e-6)), np.max(err - tol)
+
+
+def test_lora_epilogue_against_float64():
+    """The rank-R epilogue is exact fp32 against a float64 reference, in
+    both layouts. (MLX's GPU fp32 matmul, which the addend path uses, is
+    not: measured ~1e-3 of sum |h_r w_r|, 05_K2_lepi_diag, so the two paths
+    are compared in tests/test_lora.py at that level.)"""
+    rng = np.random.default_rng(10)
+    m, k, n, r = 70, 256, 384, 16
+    w_q, s_w = int8_gemm.quantize_rows(
+        mx.array(rng.standard_normal((n, k))).astype(mx.bfloat16))
+    for dtype in (mx.float32, mx.bfloat16):
+        x = mx.array(rng.standard_normal((m, k)).astype(np.float32))
+        codes, s_x = int8_gemm.quantize_rows(x)
+        h = mx.array(rng.standard_normal(
+            (m, r)).astype(np.float32)).astype(dtype)
+        w = mx.array(rng.standard_normal(
+            (r, n)).astype(np.float32)).astype(dtype)
+        base = int8_gemm.gemm(codes, w_q, s_x, s_w, out_dtype=mx.float32)
+        got = int8_gemm.gemm(codes, w_q, s_x, s_w, lora=(h, w), out_dtype=dtype)
+        _check_lora_epilogue(got, base, h, w, dtype)
+    dy = mx.array(rng.standard_normal((m, n)).astype(np.float32))
+    g, s_g = int8_gemm.quantize_rows(dy, s_w)
+    ones = mx.ones((k,), dtype=mx.float32)
+    d_h = mx.array(rng.standard_normal((m, r)).astype(np.float32))
+    a_t = mx.array(rng.standard_normal((k, r)).astype(np.float32)).T
+    base = int8_gemm.gemm(g,
+                          w_q,
+                          s_g,
+                          ones,
+                          transpose_b=False,
+                          out_dtype=mx.float32)
+    got = int8_gemm.gemm(g,
+                         w_q,
+                         s_g,
+                         ones,
+                         transpose_b=False,
+                         lora=(d_h, a_t),
+                         out_dtype=mx.float32)
+    _check_lora_epilogue(got, base, d_h, a_t, mx.float32)

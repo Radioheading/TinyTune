@@ -12,6 +12,8 @@ without changing numerics: ``quantize_rows`` reads fp32 input and rounds it
 to bf16 itself, and ``gemm`` can add an ``addend`` to the bf16-rounded
 result and write fp32.
 """
+import functools
+
 import mlx.core as mx
 
 _QUANT_HEADER = r"""
@@ -149,6 +151,21 @@ _GEMM_SRC = r"""
   }
 #endif
 
+#if HAS_LORA
+  // Stage this tile's rows of lh [M, R] and columns of lb [R, N] for the
+  // rank-R product of the epilogue.
+  threadgroup float lora_h[BM * R];
+  threadgroup float lora_b[R * BN];
+  for (uint i = thread_position_in_threadgroup.x; i < BM * R; i += 32 * NSG) {
+    const int m = m0 + int(i / R);
+    lora_h[i] = m < int(M) ? float(lh[ulong(m) * R + i % R]) : 0.0f;
+  }
+  for (uint i = thread_position_in_threadgroup.x; i < R * BN; i += 32 * NSG) {
+    lora_b[i] = float(lb[ulong(i / BN) * N + n0 + i % BN]);
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+#endif
+
   #pragma unroll
   for (uint16_t i = 0; i < acc.get_capacity(); ++i) {
     if (!acc.is_valid_element(i)) continue;
@@ -165,6 +182,13 @@ _GEMM_SRC = r"""
 #if HAS_ADDEND
     y[ulong(m) * N + n] =
         OUT_T(float(bfloat(v)) + float(addend[ulong(m) * N + n]));
+#elif HAS_LORA
+    // As MLX: the rank-R product is rounded to OUT_T before the add.
+    float l = 0.0f;
+    for (uint r = 0; r < R; ++r) {
+      l = fma(lora_h[idx[1] * R + r], lora_b[r * BN + idx[0]], l);
+    }
+    y[ulong(m) * N + n] = OUT_T(float(bfloat(v)) + float(OUT_T(l)));
 #else
     y[ulong(m) * N + n] = OUT_T(bfloat(v));
 #endif
@@ -182,7 +206,9 @@ def _make_quant():
                                 header=_QUANT_HEADER)
 
 
-def _make_gemm(is_int8, transpose_b, grouped=False, has_addend=False):
+@functools.lru_cache(maxsize=None)
+def _make_gemm(is_int8, transpose_b, grouped, epilogue):
+    """GEMM kernel variant; ``epilogue`` is None, "addend" or "lora"."""
     # Layout and dtype change the tensor types, so they are preprocessor
     # switches rather than template arguments.
     subs = {
@@ -191,17 +217,18 @@ def _make_gemm(is_int8, transpose_b, grouped=False, has_addend=False):
         "IS_INT8": str(int(is_int8)),
         "GROUPED": str(int(grouped)),
         "TRANS_B": str(int(transpose_b)),
-        "HAS_ADDEND": str(int(has_addend)),
+        "HAS_ADDEND": str(int(epilogue == "addend")),
+        "HAS_LORA": str(int(epilogue == "lora")),
     }
     src = _GEMM_SRC
     for key, value in subs.items():
         src = src.replace(key, value)
     names = ["a", "b", "sa", "sb"] if is_int8 else ["a", "b"]
-    names += ["addend"] if has_addend else []
+    names += {None: [], "addend": ["addend"], "lora": ["lh", "lb"]}[epilogue]
     layout = "nt" if transpose_b else "nn"
     name = f"tt_gemm_{'i8' if is_int8 else 'bf16'}_{layout}"
     name += "_grouped" if grouped else ""
-    name += "_addend" if has_addend else ""
+    name += f"_{epilogue}" if epilogue else ""
     return mx.fast.metal_kernel(name=name,
                                 input_names=names,
                                 output_names=["y"],
@@ -210,14 +237,6 @@ def _make_gemm(is_int8, transpose_b, grouped=False, has_addend=False):
 
 
 _QUANT = _make_quant()
-# (is_int8, transpose_b, grouped, has_addend); grouped scales exist only
-# for int8, the addend only for ungrouped int8.
-_GEMM = {
-    (i, t, g, a): _make_gemm(i, t, g, a)
-    for i, g, a in ((False, False, False), (True, False, False),
-                    (True, True, False), (True, False, True))
-    for t in (True, False)
-}
 
 
 def quantize_rows(x, col_scale=None, group=None, seed=None):
@@ -269,12 +288,16 @@ def gemm(a,
          group=None,
          tile=None,
          addend=None,
+         lora=None,
          out_dtype=mx.bfloat16):
     """``a @ b.T`` (or ``a @ b``) rounded to bf16; int8 inputs need scales.
 
     ``sa`` is ``[M]``, or ``[M, K / group]`` for per-group scales on ``a``.
     With ``addend`` (``[M, N]``, int8 per-row only) the result is
-    ``float(bf16 product) + addend`` rounded once to ``out_dtype``.
+    ``float(bf16 product) + addend`` rounded once to ``out_dtype``. With
+    ``lora = (h, w)`` (``[M, R]`` and ``[R, N]``) the addend is computed in
+    the epilogue as ``h @ w`` in fp32, rounded to ``out_dtype`` first as an
+    MLX matmul in that dtype would be.
     """
     t = dict(TILE, **(tile or {}))
     is_int8 = a.dtype == mx.int8
@@ -288,23 +311,30 @@ def gemm(a,
     if grouped:
         assert is_int8 and group % t["BK"] == 0 and k % group == 0, (group, t)
         assert sa.shape == (m, k // group), sa.shape
-    has_addend = addend is not None
-    if has_addend:
-        assert is_int8 and not grouped and addend.shape == (m,
-                                                            n), (addend.shape,
-                                                                 (m, n))
+    assert addend is None or lora is None, "one epilogue at a time"
+    epilogue = "addend" if addend is not None else "lora" if lora else None
+    extra = [addend] if addend is not None else list(lora or [])
+    rank = lora[0].shape[1] if lora else 1
+    if epilogue:
+        assert is_int8 and not grouped, "epilogues are int8 per-row only"
+    if addend is not None:
+        assert addend.shape == (m, n), (addend.shape, (m, n))
+    if lora:
+        assert lora[0].shape == (m, rank) and lora[1].shape == (rank, n), (
+            lora[0].shape, lora[1].shape, (m, n))
     tiles = -(-m // t["BM"]) * (n // t["BN"])
     inputs = [a, b, sa, sb] if is_int8 else [a, b]
-    inputs += [addend] if has_addend else []
+    inputs += extra
     if group is not None and not grouped:
         inputs[2] = sa.reshape(m)
     cap = t["BM"] * t["BN"] // (32 * t["NSG"])
-    return _GEMM[is_int8, transpose_b, grouped,
-                 has_addend](inputs=inputs,
-                             template=[("OUT_T", out_dtype), ("M", m), ("N", n),
-                                       ("K", k), ("G", group or k),
-                                       ("CAP", cap)] + list(t.items()),
-                             grid=(tiles * 32 * t["NSG"], 1, 1),
-                             threadgroup=(32 * t["NSG"], 1, 1),
-                             output_shapes=[(m, n)],
-                             output_dtypes=[out_dtype])[0]
+    return _make_gemm(is_int8, transpose_b, grouped,
+                      epilogue)(inputs=inputs,
+                                template=[("OUT_T", out_dtype), ("M", m),
+                                          ("N", n), ("K", k), ("G", group or k),
+                                          ("R", rank),
+                                          ("CAP", cap)] + list(t.items()),
+                                grid=(tiles * 32 * t["NSG"], 1, 1),
+                                threadgroup=(32 * t["NSG"], 1, 1),
+                                output_shapes=[(m, n)],
+                                output_dtypes=[out_dtype])[0]

@@ -268,6 +268,41 @@ def test_fused_lora_int8_linear_matches_unfused(smooth, stochastic):
         np.testing.assert_allclose(g, r, rtol=1e-5, atol=1e-5 * np.abs(r).max())
 
 
+@pytest.mark.parametrize("dtype", [mx.float32, mx.bfloat16])
+def test_lora_epilogue_matches_addend_path(dtype):
+    """``lora_epilogue`` changes only how the rank-16 terms are summed: the
+    epilogue in exact fp32, the addend path through MLX's GPU fp32 matmul
+    (~1e-3 of sum |terms|, 05_K2_lepi_diag; test_int8_gemm checks the
+    epilogue against float64). Output and dX agree within 2^-9 of the
+    largest value; LoRA grads are computed the same way, bit for bit."""
+    mx.random.seed(9)
+    lin = nn.Linear(512, 256, bias=False)
+    lin.set_dtype(mx.bfloat16)
+    module = LoRALinear.from_linear(lin, r=16)
+    module.linear = lora.Int8BaseLinear(lin)
+    module.lora_B = 0.1 * mx.random.normal(module.lora_B.shape)
+    module.__class__ = lora.FusedLoRAInt8Linear
+    x = mx.random.normal((2, 48, 512)).astype(dtype)
+    cot = mx.random.normal((2, 48, 256)).astype(dtype)
+
+    def run():
+
+        def f(x, a, b):
+            module.lora_A, module.lora_B = a, b
+            return module(x)
+
+        (y,), grads = mx.vjp(f, [x, module.lora_A, module.lora_B], [cot])
+        return [np.array(t.astype(mx.float32)) for t in [y] + list(grads)]
+
+    refs = run()
+    module.lora_epilogue = True
+    got = run()
+    for g, r in zip(got[:2], refs[:2]):
+        assert np.abs(g - r).max() <= 2.0**-9 * np.abs(r).max()
+    for g, r in zip(got[2:], refs[2:]):
+        np.testing.assert_array_equal(g, r)
+
+
 def _rope_tables(seq, half_dim):
     angles = mx.random.uniform(0, 6.28, (seq, half_dim))
     return mx.cos(angles), mx.sin(angles)
