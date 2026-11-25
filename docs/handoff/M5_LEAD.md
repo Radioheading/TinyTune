@@ -20,7 +20,7 @@
 - **数值线**:单步 RMS 16% 不作画质依据(PI4)。block 内逐层与 h200 一致(中位比 1.01,K2d);放大集中在最后一个单流 block(第 19 块)
   mlp 列;**K3d 05:4x 第 19 块同一份输入逐算子对 h200 一致(最大比 1.0×)**,M5 kernel / 融合排除。剩 PI4 10:4x 的 **(a) temb /
   调制向量直接比**:QX4 已导出 h200 第 0 / 14 步 temb(注意 diffusers 把 timestep 先转 bf16 再 ×1000:0.8652→0.8633→864),
-  已 relay 到 `inkling/work/K2/infer/block_io/temb.{safetensors,json}`(sha 已核)。K3d 做,kind=c,排在 32 prompt 出图后。
+  已 relay 到 `inkling/work/K2/infer/block_io/temb.{safetensors,json}`(sha 已核)。**还没排**:K3d 写进了交接 Next(e580dbc),由下一班 K3 做,kind=c 一项,排在 32 prompt 出图后。
   temb 不同 → "两边第 0 步 timestep 约定不同",数值线结案;相同 → 照实报,(b) 现在不排。
 - **画质判决看 32 prompt 出图**(PI4 09:4x,H24 08:3x 判据不改):`08_K2_infer_g32_{1..4}`(8 条 × A / Q / O 同进程,1024²,28 步,
   guidance 4,种子 0)。g32_1 / _2 rc=0(各约 19.5 min),g32_3 05:43 起,g32_4 预计约 06:23 完(估算)。出齐后 **DAd 核 96 张**
@@ -36,7 +36,8 @@
 - 正式录制还没下令;等 #18 出图和 prevmem 后由新 lead 定。
 
 ## 4. 在跑 / 排着(06:0x;runner 在 `lead` 会话,别动)
-- 在跑 `08_K2_infer_g32_3`;排着 `08_K2_infer_g32_4`、`09_K1_demo_e_prevmem`;K3d 的 temb 比对项待排(kind=c)。
+- 在跑 `08_K2_infer_g32_3`;排着 `08_K2_infer_g32_4`、`09_K1_demo_e_prevmem`;temb 比对项未排(下一班 K3)。g32 跑完后移除 worktree tt_8976db1(K2d)。
+- worker 交接:K1 8d11e87、K2 b2ebb9c、K3 e580dbc;后台只读等待循环 K1d PID 2516、K2d PID 93657(都不占 GPU)。
 - tmux `-L inkling`(pane pid):K1d 48892、K2d 48895、K3d 48898、DAd 65826、DBd 48901(都已通知 06:25 前更新交接)。
   不动 lead、usage_*、OBS。dpsk 的数(DAd、DBd)要 Opus 复核。
 - 停放:`queue/parked/08_DB_p2mem_18G.sh`(旧参数,已作废)、`08_K3_lq_step`(止损)。
