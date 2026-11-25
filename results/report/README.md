@@ -24,7 +24,7 @@
 | `gate1p_paired.png` | Gate 1′ 逐 run 丢失数,按种子配对 | can 5–24,clock 3–22 | `report_figures paired` |
 | `montage.png` | 5 主体 × {base, bf16, naive} 示例图(选图规则看图前写死) | 训练种子 0,prompt 0 / 5 / 10 | `report_figures montage` |
 | `preempt_section.md` | 报告抢占一节(24 GB 主表 + 消融、48 GB 对 naive、负结果、方法) | 每格 3 次;g3 / B 每格 6 次 | 手写,表由 `python3 benchmark/preempt_table.py` 从 `results/preempt_*.json` 出 |
-| `preempt_tables.md` | 抢占一节全部表格的脚本输出(24 GB / 48 GB 倍数从逐请求 TTFT 重算并 assert 与 JSON 一致;负结果表;decode / 训练重叠探针的 S、带宽、频率,从 `overlap_probe.json` 逐窗口重算并 assert) | 同上 | `python3 benchmark/preempt_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
+| `preempt_tables.md` | 抢占一节全部表格的脚本输出(24 GB / 48 GB 倍数从逐请求 TTFT 重算并 assert 与 JSON 一致;负结果表) | 同上 | `python3 benchmark/preempt_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
 | `speed_section.md` | 报告训练速度一节(头条 500 步整段(两边都 offload 编码器)、mflux 默认常驻的脚注、旧 100 层附加行、分母选择、同进程分项、一步拆分、负结果、方法、限制) | 整段每臂 2 段;分项每项 1 组 | 手写,表由 `python3 benchmark/speed_table.py` 从 `results/*.json` 出 |
 | `speed_tables.md` | 训练速度一节全部表格的脚本输出(各 JSON 里存的倍数从逐段 / 逐相数据重算并 assert 一致) | 同上 | `python3 benchmark/speed_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
 | `speed_bars.png` | 头条组(A′ / B′ / C′,两边都 offload 编码器)500 步整段墙钟(柱 = 2 段均值,点 = 各段)和对 mflux bf16 的倍数;常驻的 2.320× 写在图注 | 每臂 2 段 | `python3 -m benchmark.report_figures speed --root results` |

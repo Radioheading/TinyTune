@@ -14,10 +14,6 @@ Reads three files already on main and prints the markdown tables of
 * ``results/preempt_share_negative.json`` (#6 DBd 06:0x): ANE prefill under
   training, the decode-parallel slices (K1d summaries copied into the JSON),
   and Splash's minimum memory.
-* ``results/overlap_probe.json`` (#6 K2f 11:5x): why decode and training do
-  not overlap. Per window, S = x_a + x_b with x = rate while co-running over
-  the median rate alone; recomputed from the segments and asserted equal to
-  the stored ``table``. Decode bandwidth = tokens/s x bytes per token.
 """
 
 from __future__ import annotations
@@ -56,9 +52,6 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--share",
                         type=Path,
                         default=Path("results/preempt_share_negative.json"))
-    parser.add_argument("--overlap",
-                        type=Path,
-                        default=Path("results/overlap_probe.json"))
     parser.add_argument("--out",
                         type=Path,
                         help="Write the tables here instead of stdout.")
@@ -235,87 +228,6 @@ def table_share(path: Path) -> None:
           f"context {plan['context_tokens']} tokens。")
 
 
-OVERLAP_RUNS = {
-    "thread_DT": "同进程(两线程、两个 stream) | D + T",
-    "proc_DT": "跨进程 | D + T",
-    "proc_D_trainer": "跨进程,整步 | D + 真 trainer(F)",
-    "thread_SS": "对照:同进程 | 小 kernel S + S",
-    "proc_SS": "对照:跨进程 | 小 kernel S + S",
-}
-
-
-def _co_run(run: dict) -> dict:
-    """Per co-run window: x of each side and S, from the segment rates."""
-    alone = {
-        side:
-            st.median(seg["rates"][side]["rate"]
-                      for seg in run["segments"]
-                      if seg["cell"] == side) for side in ("a", "b")
-    }
-    x = {side: [] for side in ("a", "b")}
-    for seg in run["segments"]:
-        if seg["cell"] == "ab":
-            for side in ("a", "b"):
-                x[side].append(seg["rates"][side]["rate"] / alone[side])
-    s_all = [xa + xb for xa, xb in zip(x["a"], x["b"])]
-    return {"alone": alone, "x": x, "S": s_all}
-
-
-def _mid_range(values: list[float], digits: int = 3) -> str:
-    return (f"{st.median(values):.{digits}f} [{min(values):.{digits}f}, "
-            f"{max(values):.{digits}f}]")
-
-
-def table_overlap(path: Path) -> None:
-    """Decode + training co-run: S per pairing, decode bandwidth, clocks."""
-    data = json.loads(path.read_text())
-    gb_per_token = data["meta"]["D_bytes_per_token"] / 1e9
-    print("\ndecode 和训练能否重叠(每格 3 个窗口,a b ab ab b a a b ab 交错;"
-          "S = x_dec + x_train,x = 同跑速率 / 单跑中位)\n")
-    print("| 组 | 负载 | x_dec 中位 [范围] | x_train 中位 [范围] | S 中位 [范围] |")
-    print("|---|---|---|---|---|")
-    for name, label in OVERLAP_RUNS.items():
-        got = _co_run(data["runs"][name])
-        stored = data["table"][name]
-        for key, values in (("x_a", got["x"]["a"]), ("x_b", got["x"]["b"]),
-                            ("S", got["S"])):
-            for g, ref in zip(values, stored[key]["all"]):
-                assert abs(g - ref) < 1e-9, (name, key, g, ref)
-        print(f"| {label} | {_mid_range(got['x']['a'])} | "
-              f"{_mid_range(got['x']['b'])} | **{_mid_range(got['S'])}** |")
-
-    print("\ndecode(D,4-bit GEMV)有效带宽 = tok/s × "
-          f"{gb_per_token:.2f} GB / token\n")
-    print("| 组 | 单跑中位 GB/s | 同跑各窗口 GB/s |")
-    print("|---|---|---|")
-    for name in ("thread_DT", "proc_DT", "proc_D_trainer"):
-        run = data["runs"][name]
-        got = _co_run(run)
-        co = [
-            seg["rates"]["a"]["rate"] * gb_per_token
-            for seg in run["segments"]
-            if seg["cell"] == "ab"
-        ]
-        print(f"| {OVERLAP_RUNS[name].split(' |')[0]} | "
-              f"{got['alone']['a'] * gb_per_token:.1f} | "
-              f"{min(co):.1f}–{max(co):.1f} |")
-
-    print("\nGPU 频率(gpustat 0.25 s,每窗口平均 MHz)\n")
-    print("| 组 | D 单跑 | 训练单跑 | 同跑 |")
-    print("|---|---|---|---|")
-    for name in ("thread_DT", "proc_DT", "proc_D_trainer"):
-        cells = {}
-        for seg in data["runs"][name]["segments"]:
-            cells.setdefault(seg["cell"], []).append(seg["gpu"]["mhz"])
-        print(f"| {OVERLAP_RUNS[name].split(' |')[0]} | " +
-              " | ".join(f"{min(cells[c]):.0f}–{max(cells[c]):.0f}"
-                         for c in ("a", "b", "ab")) + " |")
-    alt = data["meta"]["proc_D_trainer_alt"]
-    print(f"\n整步组前两段 D 单跑在 GPU 刚起来时测(见上表最低值);只用 trainer "
-          f"退出后的两段当单跑速率({alt['r_dec']:.2f} tok/s)时 S = " +
-          " / ".join(f"{v:.3f}" for v in alt["S"]) + "(JSON `meta`)。")
-
-
 def main() -> None:
     args = _parse_args()
     with contextlib.ExitStack() as stack:
@@ -326,7 +238,6 @@ def main() -> None:
         table_24gb(args.final)
         table_48gb(args.naive)
         table_share(args.share)
-        table_overlap(args.overlap)
 
 
 if __name__ == "__main__":

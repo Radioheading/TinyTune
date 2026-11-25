@@ -110,14 +110,6 @@ trainer 在 decode 期间不让出，每个 block 后 sleep N ms(t20 / t5 / t0);
 - \* yield 臂的训练比是按比例分摊造成的(含停顿的那一步跨过了 decode 窗口),实际训练 ≈ 0(引自 #6 K1d 04:1x)。
 - 各臂 TTFT 中位 0.059–0.061 s,和让出粒度无关(prefill 前 trainer 总是先让出)。
 
-**原因(#6 PI6 16:5x 判定;数来自 `results/overlap_probe.json`,K2f 11:5x,`aa7900e`,实测,每格 3 个窗口)**:decode 和训练各自都把全部 GPU core 铺满,同跑时只能分 core,所以速率之和 S ≈ 1。不是进程边界造成的,也不是 GPU 只能在进程之间做时间片轮转。
-- 做法:D = 4-bit GEMV decode(80 层,一次过 14.86 GB = 1 token),T = 合成的 W8A8G8 前向 + dX(klein 512² 的 6 个线性形状)。两者单跑、同跑按 a b ab ab b a a b ab 交错。x = 同跑速率 / 单跑中位,S = x_dec + x_train。S ≈ 1 表示只是在分资源,S ≈ 2 表示两者完全并发。
-- 真负载 S:同进程(两个线程、两个 MLX stream)**1.030 [0.975, 1.031]**,跨进程 **1.029 [1.019, 1.036]**,跨进程配真 trainer(F,`int8_baseline.py --fused --bf16-attention --drop-weights`)**1.048 [1.027, 1.056]**。三者都 ≤ 1.1,同进程和跨进程的范围重叠,所以进程边界不是原因。
-- 对照:两个只占 1 个 GPU core 的小 kernel(1 个 threadgroup),同进程 S = **1.998**、跨进程 S = **2.001**。说明 Metal 能让两个队列(包括两个进程的队列)同时在 GPU 上执行;如果是时间片轮转,S 不会到 2。
-- 旁证:decode 单跑的有效带宽 559.5 / 559.6 GB/s(两组的单跑中位),和合成 T 同跑时降到 134–145 GB/s,和真 trainer 同跑时 300–314 GB/s。decode 自己也要占满 core 才能吃满带宽,没有出现"一边吃带宽、一边吃算力"的互补。
-- 限定:同跑段的 GPU 频率比训练单跑低约 5–10%(同进程 D + T 同跑 1249–1347 MHz,T 单跑 1305–1430 MHz;整步同跑 1088–1142 MHz,trainer 单跑 1163–1215 MHz)。只测了这一台 M5 Max(MLX 0.32.4)。小 kernel 对照证明的是"有空闲 core 时能并发",不是"任意 kernel 都能并发"。整步组最前面两段 D 单跑测在 GPU 刚起来时(644 / 921 MHz),只用 trainer 退出后的两段当单跑速率时 S = 1.028 / 1.036 / 1.008,判读不变。
-- 全表(x_dec、x_train、S、带宽、频率)由 `benchmark/preempt_table.py` 从 JSON 重算并 assert,见 `preempt_tables.md` 末尾。
-
 ### 3.2 ANE prefill 共驻(48 GB)
 
 Splash 常驻不 release,trainer(int8 `--fused`)一直训练不让出;对比 Splash 默认开 ANE 分担和 `--disable-ane`。到达 0.4,冷 / 热各 3 次。
@@ -162,6 +154,6 @@ Splash 单跑(去掉 vision 的 language-only assembly)在不同 `--max-memory` 
 |---|---|---|---|
 | 1 | `results/preempt_final_24gb.json`(K1d `548860d`);DAd 独立版 `preempt_final_24gb_da.json` | `work/K1/e/runs/n{0..6}_*` | `benchmark/summarize_preempt.py --baseline n0 n5`,`--run n4+n6=` 两次 |
 | 2 | `results/preempt_naive_48gb.json`(DB,`2ff49d1`) | `work/DB/runs/full2a`、`full2b` | `benchmark/analyze_preempt.py` |
-| 3 | `results/preempt_share_negative.json`(DBd `ace2883`);3.1 的原因:`results/overlap_probe.json`(K2f `aa7900e`) | `work/DB/runs/ane{1_on,2_off}`、`p2mem_smoke`、`p2m_1{7,8}G`;`work/K1/dp/` | `benchmark/summarize_share_negative.py` |
+| 3 | `results/preempt_share_negative.json`(DBd `ace2883`) | `work/DB/runs/ane{1_on,2_off}`、`p2mem_smoke`、`p2m_1{7,8}G`;`work/K1/dp/` | `benchmark/summarize_share_negative.py` |
 
-本节所有表:`python3 benchmark/preempt_table.py`(默认读上面四份 JSON;对 24 GB 和 48 GB 的每个倍数，从逐请求 TTFT 重算后 assert 与 JSON 里存的值一致)。
+本节所有表:`python3 benchmark/preempt_table.py`(默认读上面三份 JSON;对 24 GB 和 48 GB 的每个倍数，从逐请求 TTFT 重算后 assert 与 JSON 里存的值一致)。
