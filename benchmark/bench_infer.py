@@ -22,7 +22,11 @@ and the decode after the loop. Wall stamps go to the JSON so a gpustat
 recording can be cut per phase.
 
 ``--gallery`` saves every prompt x seed for each arm
-(``benchmark/score_infer_clip.py`` scores them). ``--check`` instead runs
+(``benchmark/score_infer_clip.py`` scores them); ``--gallery-first`` /
+``--gallery-count`` take a slice of the prompt file (prompt numbers stay
+those of the whole file) and ``--arm-dirs`` writes
+``<arm dir>/p{idx:02d}_s{seed}.png`` with the arm names of
+``benchmark/infer_quality.py`` (``ARM_DIRS``). ``--check`` instead runs
 one CFG denoising step from the same latents for each arm and reports
 O - A and Q - A (max abs, max abs / max |A|, RMS / RMS of A), then saves
 one image per arm with the same prompt and seed.
@@ -46,6 +50,9 @@ from mflux.models.flux2.variants.txt2img.flux2_klein import Flux2Klein
 
 from tinytune import lora
 from tinytune import smooth
+
+# Directory names of the arms in ``benchmark/infer_quality.py`` (#18).
+ARM_DIRS = {"A": "bf16", "Q": "w8", "O": "w8a8", "P": "w8a8_p"}
 
 
 class _StepClock:
@@ -279,11 +286,14 @@ def gallery(arms, args, out_dir):
         for line in Path(args.gallery).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    out_dir.mkdir(parents=True, exist_ok=True)
+    first = args.gallery_first
+    count = args.gallery_count or len(prompts) - first
+    assert 0 <= first and first + count <= len(prompts), (first, count)
     index = []
     for arm in args.pattern:
         model = arms.model(arm)
-        for i, prompt in enumerate(prompts):
+        for i in range(first, first + count):
+            prompt = prompts[i]
             for seed in args.gallery_seeds:
                 image = model.generate_image(seed=seed,
                                              prompt=prompt,
@@ -291,7 +301,9 @@ def gallery(arms, args, out_dir):
                                              height=args.size,
                                              width=args.size,
                                              guidance=args.guidance)
-                name = f"{arm}_p{i:02d}_s{seed}.png"
+                name = (f"{ARM_DIRS[arm]}/p{i:02d}_s{seed}.png"
+                        if args.arm_dirs else f"{arm}_p{i:02d}_s{seed}.png")
+                (out_dir / name).parent.mkdir(parents=True, exist_ok=True)
                 image.image.save(out_dir / name)
                 index.append({
                     "arm": arm,
@@ -319,6 +331,16 @@ def main():
                         help="Prompt file (one per line): save images of "
                         "every arm instead of timing.")
     parser.add_argument("--gallery-seeds", type=int, nargs="+", default=[0, 1])
+    parser.add_argument("--gallery-first", type=int, default=0)
+    parser.add_argument("--gallery-count",
+                        type=int,
+                        help="prompts from --gallery-first (default: rest)")
+    parser.add_argument("--gallery-dir",
+                        type=Path,
+                        help="image directory (default: <--out dir>/gallery)")
+    parser.add_argument("--arm-dirs",
+                        action="store_true",
+                        help="one directory per arm, named as ARM_DIRS")
     parser.add_argument("--p-keep",
                         nargs="+",
                         default=["single_transformer_blocks.19.attn.*"],
@@ -351,7 +373,9 @@ def main():
     if args.check:
         result.update(check(arms, args, args.out.parent))
     elif args.gallery:
-        result.update(gallery(arms, args, args.out.parent / "gallery"))
+        result.update(
+            gallery(arms, args, args.gallery_dir or
+                    args.out.parent / "gallery"))
     else:
         result["heat_s"] = args.heat
         result["phases"] = run_pattern(arms, args)
