@@ -106,10 +106,9 @@
     ])
     #v(0.18in)
     #panel([Metrics], [
-      - *DINO* (dinov2-base CLS) and *CLIP-I* (ViT-B/16): cosine to the
-        subject's real training images — is it the same subject?
-      - *CLIP-T*: image–prompt cosine (identifier removed) — does it follow
-        the prompt?
+      - *DINO* (dinov2-base CLS), *CLIP-I* (ViT-B/16): cosine to the
+        subject's real training images.
+      - *CLIP-T*: image–prompt cosine (identifier removed).
       - *Lost image:* per-image DINO < 0.3 (subject not rendered).
       - *TTFT:* request sent → first content token. Cold = new prefix,
         warm = follow-up in the same session.
@@ -125,8 +124,10 @@
         forward GEMM incl. quantization).
       - *Own flash-attention backward:* 1.00–1.01× vs MLX; not used.
       - *24 GB co-residence:* LLM needs ≥ 17.67 GiB, only 15.1 left.
-      - *Training during decode:* normalized rates sum ≈ 1.05 — time-sharing
-        only. *ANE prefill offload:* cold TTFT 9% slower.
+      - *Training during decode:* normalized rates sum ≈ 1.05 — both
+        kernels fill all GPU cores; a 1-core kernel pair does run
+        concurrently (sum 2.00), so it is not process time-slicing.
+        *ANE prefill offload:* cold TTFT 9% slower.
       - *SIGSTOP* beats our yield at 48 GB (ours 0.70–0.95×) but frees no
         memory: 94 / 325 samples over 24 GB.
     ])

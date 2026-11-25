@@ -130,5 +130,6 @@
 | own flash-attention backward 1.00–1.01× | `speed_section.md` 第 4 节(N = 1536 1.014×、N = 8704 1.003×) | 实测 |
 | LLM needs ≥ 17.67 GiB, only 15.1 left | `preempt_section.md` 第 3.3 节 | 实测 |
 | normalized rates sum ≈ 1.05 | `preempt_section.md` 第 3.1 节(d1 三档 1.045–1.055) | 实测，每臂 4 次 |
+| both kernels fill all GPU cores; a 1-core kernel pair runs concurrently (sum 2.00), not process time-slicing | #6 PI6 16:5x;`results/overlap_probe.json` `thread_SS` / `proc_SS` S 中位 1.998 / 2.001(真负载 `thread_DT` / `proc_DT` 1.030 / 1.029) | 实测，每格 3 窗口(K2f 11:5x) |
 | ANE: cold TTFT 9% slower | `preempt_section.md` 第 3.2 节(1.093) | 实测，各 3 次 |
 | SIGSTOP: ours 0.70–0.95×;94 / 325 samples over 24 GB | `preempt_section.md` 结论第 3 条(后者引自 #5 01:08) | 实测 |
