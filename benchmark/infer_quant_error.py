@@ -12,7 +12,8 @@ a different choice of int8 block linears:
               its output columns ``c`` (q, k, v, qk, mlp); bf16 elsewhere,
   noise:<c>   bf16 ``to_qkv_mlp_proj`` plus Gaussian noise in columns ``c``
               with, per token, the RMS of the int8 error there (is the
-              network this sensitive to any error of that size?).
+              network this sensitive to any error of that size?),
+  splice:mlp@<b>  ``splice:mlp`` in single block ``b`` only.
 The reference is A (stock mflux bf16). For the steps in ``--steps`` the
 latents are A's own trajectory (not compiled, same scheduler as mflux), and
 each variant is run on the same latents: RMS(out - A) / RMS(A) of the
@@ -56,6 +57,7 @@ QKV_MLP_COLUMNS = {
     "qk": (0, 2 * _INNER),
     "mlp": (3 * _INNER, None),
 }
+SINGLE_BLOCKS = 20
 LINEAR_TYPES = [
     (lora.BLOCK_ROOTS[0], path) for path, _ in lora.DOUBLE_LINEARS
 ] + [(lora.BLOCK_ROOTS[1], path) for path, _ in lora.SINGLE_LINEARS]
@@ -134,12 +136,16 @@ class Model:
         lora.set_fused_norm_mod(self.transformer, ours)
         lora.set_bf16_attention(self.transformer, ours)
 
-    def splice(self, columns, noise):
-        """Single-stream ``to_qkv_mlp_proj`` as ``_SpliceLinear``."""
-        for block in self.transformer.single_transformer_blocks:
-            block.attn.to_qkv_mlp_proj = _SpliceLinear(
-                block.attn.to_qkv_mlp_proj, columns, noise)
-        return len(self.transformer.single_transformer_blocks)
+    def splice(self, columns, noise, block=None):
+        """Single-stream ``to_qkv_mlp_proj`` as ``_SpliceLinear`` (in every
+        block, or only in ``block``)."""
+        blocks = self.transformer.single_transformer_blocks
+        chosen = range(len(blocks)) if block is None else [block]
+        for i in chosen:
+            attn = blocks[i].attn
+            attn.to_qkv_mlp_proj = _SpliceLinear(attn.to_qkv_mlp_proj, columns,
+                                                 noise)
+        return len(chosen)
 
     def predict(self, text, latents, latent_ids, timestep):
         """(cond, cfg) noise predictions, not compiled."""
@@ -231,6 +237,8 @@ def variants(calibrations, alphas):
     for kind in ("splice", "noise"):
         for cols in QKV_MLP_COLUMNS:
             table[f"{kind}:{cols}"] = {kind: cols}
+    for block in range(SINGLE_BLOCKS):
+        table[f"splice:mlp@{block}"] = {"splice": "mlp", "block": block}
     return table
 
 
@@ -294,7 +302,8 @@ def main():
                 amax_w, amax_x[calib], alpha)
         if "splice" in kwargs or "noise" in kwargs:
             kind = "splice" if "splice" in kwargs else "noise"
-            count = model.splice(QKV_MLP_COLUMNS[kwargs[kind]], kind == "noise")
+            count = model.splice(QKV_MLP_COLUMNS[kwargs[kind]], kind == "noise",
+                                 kwargs.get("block"))
         else:
             count = lora.convert_base_linears(model.transformer, "int8",
                                               **kwargs)
