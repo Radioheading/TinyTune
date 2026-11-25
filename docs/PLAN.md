@@ -17,8 +17,8 @@
 M1–M4 已结案;第二结果定稿(PI4 09:3x,#6)。本班只剩推理画质判决和报告收口，不开新研究。
 | 实验 / 交付 | 假设 | 决定什么 | 成功标准 | 预算 | 止损 | owner |
 |---|---|---|---|---|---|---|
-| **推理画质 #18**(主线) | O 的推理画质不比 mflux 8-bit(Q)差 | 报告写 O + 1.50×,还是跑 O′ | H24 08:3x 判据原样(dT CI 下界 > −0.005;保真 gap ≤ 0.1 s);判决只用 sha 全对后的分数(PI5 11:3x) | h200 GPU 7 打分 ~1 min;M5 图已出(06:22 ET) | O 持平 → 不做 O′;下降 / 不定 → O′ 同判据一次;半宽 > 0.004 → M5 补种子 1 | DA5 核 sha,DB5 核条数,H25 判 |
+| **推理画质 #18**(**已结案,PI5 12:0x**) | — | — | **O 持平**:dT +0.0009 [−0.0004, +0.0024];保真 gap 上界 CLIP-I 0.0015 ≤ 0.0066、DINO 0.0010 ≤ 0.0212;半宽 0.0014 不补种子;O′ / keep30 不做 | — | — | H25 判,两份打分逐条一致 |
 | #18 temb 对比 (a) | 16% 来自第 0 步 timestep / temb 约定不同 | 报告第 5 节那句怎么写 | RMS(差) / RMS(h200) 明显 ≠ 0 即"不同" | M5 一项 kind=c | 相同 → 照实写，不自动开 (b),PI5 定 | M5 lead 排,H25 填 |
 | 报告·画质节 `results/report/quality_section.md` | — | — | 无占位 | CPU | — | H25 |
 | 报告·推理节 `results/report/inference_section.md` | — | — | 速度 + 画质判决 + 16% 一段，每个数有出处 | CPU | — | H25 写,DB5 核 |
-| 报告·抢占节 `results/report/preempt_section.md` | — | — | 头条 24 GB g3 行;48 GB 次表三臂全列、95%→10%(PI5 11:3x #6);负结果三条;数能从 `results/preempt_*.json` 复算 | CPU | — | QX5 写,DA5 核 |
+| 报告·抢占节 `results/report/preempt_section.md`(**已进 main,DA5 核 0 处不一致**) | — | — | 头条 24 GB g3 行;48 GB 次表三臂全列、95%→10%(PI5 11:3x #6);负结果三条;数能从 `results/preempt_*.json` 复算 | CPU | — | QX5 写,DA5 核 |
