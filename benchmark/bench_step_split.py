@@ -10,10 +10,17 @@ shapes and dtypes, then multiplied by its count per step:
   attn_bwd      SDPA forward + backward minus the forward
   elementwise   the fused elementwise kernels left (and the joint concat)
   optimizer     AdamW update of every LoRA factor
+``--lora-layers 60`` is the 60-layer config (LoRA on the double-stream
+image q / k / v / out and both single-stream linears; the other 40 base
+linears run int8 forward / dX without a LoRA addend) and ``--keep-lora-h``
+the backward that reuses ``h = x @ A`` (``int8_baseline.py --fused``
+default since ``set_keep_lora_h``).
 Embedders, modulation, the final layer, the loss and the eval sync points
 are not timed: they are what is left when the sum is compared with the
-measured step. First ``--heat`` seconds cycle all ops untimed so the GPU
-sits at a sustained clock; the timed window's wall stamps go to the JSON
+measured step (``--step-json``, a ``bench_three_arm.py`` output: the
+median step of its phases minus the sum is reported as ``unclassified``).
+First ``--heat`` seconds cycle all ops untimed so the GPU sits at a
+sustained clock; the timed window's wall stamps go to the JSON
 so the gpustat clock can be matched with the step's.
 
 Example: python benchmark/bench_step_split.py --out split.json
@@ -52,6 +59,8 @@ LINEARS = [
 # Block 0's q / k / v (image and text) see only frozen inputs, so autodiff
 # never evaluates their dX.
 DX_SKIPPED = {"double.qkv.img": 3, "double.qkv.txt": 3}
+# Linears with LoRA in examples/dreambooth/mflux_klein_base4b_512_60.json.
+LORA_60 = ("double.qkv.img", "double.out.img", "single.qkv_mlp", "single.out")
 # Elementwise groups of bench_block_elementwise that the fusions left; the
 # per-linear glue groups are fused into int8_fwd / int8_dx now, and with the
 # projection unpacked (``--fused`` since 6d30bfc) the single block's split,
@@ -66,7 +75,7 @@ def _normal(shape, dtype=F32):
     return mx.random.normal(shape).astype(dtype)
 
 
-def linear_calls(m, k, n, dtype):
+def linear_calls(m, k, n, dtype, *, has_lora, keep_h):
     """int8 forward / dX and LoRA forward / backward calls of one linear."""
     x, cot = _normal((m, k), dtype), _normal((m, n), dtype)
     w_q, s_w = int8_gemm.quantize_rows(_normal((n, k), BF16))
@@ -81,7 +90,7 @@ def linear_calls(m, k, n, dtype):
                               w_q,
                               s_x,
                               s_w,
-                              addend=lora_out,
+                              addend=lora_out if has_lora else None,
                               out_dtype=dtype)
 
     def dx():
@@ -91,18 +100,23 @@ def linear_calls(m, k, n, dtype):
                               s_g,
                               ones,
                               transpose_b=False,
-                              addend=lora_dx,
+                              addend=lora_dx if has_lora else None,
                               out_dtype=dtype)
 
     def lora():
-        # As lora._lora_int8_linear: the backward recomputes x @ A.
+        # As lora._lora_int8_linear: without keep_h the backward recomputes
+        # x @ A.
         ac, bc = a.astype(dtype), b.astype(dtype)
-        out = mx.matmul(mx.matmul(x, ac), bc)
+        h = mx.matmul(x, ac)
+        h_bwd = h if keep_h else mx.matmul(x, ac)
         d_h = mx.matmul(cot, bc.T)
-        return (out, mx.matmul(x.T, d_h), mx.matmul(mx.matmul(x, ac).T,
-                                                    cot), mx.matmul(d_h, ac.T))
+        return (mx.matmul(h, bc), mx.matmul(x.T, d_h), mx.matmul(h_bwd.T, cot),
+                mx.matmul(d_h, ac.T))
 
-    return {"int8_fwd": fwd, "int8_dx": dx, "lora": lora}
+    calls = {"int8_fwd": fwd, "int8_dx": dx}
+    if has_lora:
+        calls["lora"] = lora
+    return calls
 
 
 def attention_calls(tokens):
@@ -120,10 +134,12 @@ def attention_calls(tokens):
     return (lambda: sdpa(q, k, v)), (lambda: mx.vjp(sdpa, [q, k, v], [cot]))
 
 
-def optimizer_call():
-    """One AdamW update of LoRA factors shaped like the 100 linears."""
+def optimizer_call(lora_names):
+    """One AdamW update of LoRA factors shaped like the LoRA linears."""
     params, grads = {}, {}
     for name, count, _, k, n, _ in LINEARS:
+        if name not in lora_names:
+            continue
         for i in range(count):
             for key, shape in (("a", (k, RANK)), ("b", (RANK, n))):
                 params[f"{name}.{i}.{key}"] = _normal(shape) * 0.02
@@ -138,11 +154,16 @@ def optimizer_call():
     return update
 
 
-def build_calls():
+def build_calls(lora_names, keep_h):
     """(class, item) -> (count per step, call)."""
     calls = {}
     for name, count, m, k, n, dtype in LINEARS:
-        for cls, fn in linear_calls(m, k, n, dtype).items():
+        for cls, fn in linear_calls(m,
+                                    k,
+                                    n,
+                                    dtype,
+                                    has_lora=name in lora_names,
+                                    keep_h=keep_h).items():
             n_calls = count - DX_SKIPPED.get(name,
                                              0) if cls == "int8_dx" else count
             calls[(cls, name)] = (n_calls, fn)
@@ -160,7 +181,7 @@ def build_calls():
         mx.eval(args, cots)
         calls[("elementwise", name)] = (
             count, lambda fn=fn, args=args, cots=cots: mx.vjp(fn, args, cots))
-    calls[("optimizer", "adamw")] = (1, optimizer_call())
+    calls[("optimizer", "adamw")] = (1, optimizer_call(lora_names))
     return calls
 
 
@@ -179,9 +200,17 @@ def main():
                         default="sync",
                         help="sync: eval + sync every call (overstates small "
                         "ops by ~0.2 ms each); batched: --reps calls per eval.")
+    parser.add_argument("--lora-layers",
+                        type=int,
+                        choices=(100, 60),
+                        default=100)
+    parser.add_argument("--keep-lora-h", action="store_true")
+    parser.add_argument("--step-json", default="")
     args = parser.parse_args()
     timer = {"sync": time_ms, "batched": batched_ms}[args.timer]
-    calls = build_calls()
+    lora_names = ([name for name, *_ in LINEARS]
+                  if args.lora_layers == 100 else LORA_60)
+    calls = build_calls(lora_names, args.keep_lora_h)
     keys = list(calls)
     start = time.perf_counter()
     while time.perf_counter() - start < args.heat:
@@ -200,9 +229,21 @@ def main():
         items[f"{cls}/{name}"] = {"ms": ms, "count": count}
         classes[cls] = classes.get(cls, 0.0) + count * ms
     classes["attn_bwd"] = classes.pop("attn_fwd_bwd") - classes["attn_fwd"]
+    total = sum(classes.values())
+    step = None
+    if args.step_json:
+        with open(args.step_json, encoding="utf-8") as f:
+            phases = json.load(f)["phases"]
+        step_ms = statistics.median(p["median_total_s"] for p in phases) * 1e3
+        step = {
+            "path": args.step_json,
+            "median_ms": step_ms,
+            "unclassified_ms": step_ms - total
+        }
+        classes["unclassified"] = step_ms - total
     for cls, ms in sorted(classes.items(), key=lambda kv: -kv[1]):
         print(f"{cls:12s} {ms:7.1f} ms/step", flush=True)
-    print(f"sum {sum(classes.values()):.1f} ms/step", flush=True)
+    print(f"sum of timed classes {total:.1f} ms/step", flush=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(
             {
@@ -210,9 +251,12 @@ def main():
                            "sums are estimates (median x count, no overlap)"),
                 "mlx": mx.__version__,
                 "timer": args.timer,
+                "lora_layers": args.lora_layers,
+                "keep_lora_h": args.keep_lora_h,
                 "window": window,
                 "classes_ms_per_step": classes,
-                "sum_ms_per_step": sum(classes.values()),
+                "sum_ms_per_step": total,
+                "step": step,
                 "items": items,
             },
             f,
