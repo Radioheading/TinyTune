@@ -53,6 +53,10 @@ class YieldGate:
         except FileNotFoundError:
             return 0.0
 
+    def flagged(self):
+        """Trainer side: is a request waiting for this trainer?"""
+        return self.flag_path.exists()
+
     def wait_ack(self, timeout):
         """Proxy side: seconds until acknowledged, ``None`` on timeout."""
         t0 = time.time()
