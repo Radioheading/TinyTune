@@ -32,11 +32,11 @@ replacing the blocks' leaf-module trees:
      instead of recomputed in the backward (``tinytune.lora.set_keep_lora_h``).
   R: Q with ``x @ A`` / ``dY @ B.T`` computed in the quantize kernels
      (``tinytune.lora.set_lora_in_quant``).
-  T: Q with the attention forward / backward of ``tinytune.ops.attn_bwd``
-     (``tinytune.lora.set_own_attention_bwd``; bf16-level numerics change).
   S: Q with mflux's step loop pipelined (``tinytune.pipeline``: the next
      step's graph is built while the GPU runs the last one; a step-loop
      change, use with ``--trainer-loop``).
+  T: Q with the attention forward / backward of ``tinytune.ops.attn_bwd``
+     (``tinytune.lora.set_own_attention_bwd``; bf16-level numerics change).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
 By default a step evaluates the backward block by block from the last
@@ -109,6 +109,8 @@ ARMS = {
     "S": ("int8", _ALL +
           ("lora_linear", "bf16_attention", "unpack", "keep_lora_h", "pipeline")
          ),
+    "T": ("int8", _ALL + ("lora_linear", "bf16_attention", "unpack",
+                          "keep_lora_h", "own_attn_bwd")),
 }
 
 
