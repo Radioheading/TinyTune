@@ -46,15 +46,17 @@ class _Int8LinearFn(torch.autograd.Function):
     """y = x W^T + b and dX with int8 GEMMs; W and b are frozen.
 
     With ``grad_rounding=None`` dY is not quantized and dX is the fp32
-    ``(dY * s_w) @ W_q``: the same weight, no rounding of dY.
+    ``(dY * s_w) @ W_q``: the same weight, no rounding of dY. With a
+    SmoothQuant scale ``s`` (``W_q`` then codes ``W * s``) the activation is
+    quantized as ``x / s`` and dX gets the column scale ``1 / s``.
     """
 
     @staticmethod
-    def forward(ctx, x, w_q, s_w, bias, grad_rounding):  # pylint: disable=too-many-positional-arguments
-        ctx.save_for_backward(w_q, s_w)
+    def forward(ctx, x, w_q, s_w, s_in, bias, grad_rounding):  # pylint: disable=too-many-positional-arguments
+        ctx.save_for_backward(w_q, s_w, s_in)
         ctx.grad_rounding = grad_rounding
         x2d = x.reshape(-1, x.shape[-1])
-        x_q, s_x = quantize_rows(x2d)
+        x_q, s_x = quantize_rows(x2d if s_in is None else x2d.float() / s_in)
         y = torch._int_mm(x_q, w_q.t()).float() * (s_x[:, None] * s_w[None])  # pylint: disable=protected-access
         if bias is not None:
             y = y + bias.float()
@@ -62,7 +64,7 @@ class _Int8LinearFn(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, dy):
-        w_q, s_w = ctx.saved_tensors
+        w_q, s_w, s_in = ctx.saved_tensors
         # Fold the per-output-channel weight scale into dY (exact), then
         # quantize per token.
         g = dy.reshape(-1, dy.shape[-1]).float() * s_w[None]
@@ -71,26 +73,35 @@ class _Int8LinearFn(torch.autograd.Function):
         else:
             g_q, s_g = quantize_rows(g, ctx.grad_rounding)
             dx = torch._int_mm(g_q, w_q).float() * s_g[:, None]  # pylint: disable=protected-access
-        return dx.to(dy.dtype).reshape(*dy.shape[:-1],
-                                       -1), None, None, None, None
+        if s_in is not None:
+            dx = dx / s_in
+        return (dx.to(dy.dtype).reshape(*dy.shape[:-1],
+                                        -1), None, None, None, None, None)
 
 
 class Int8Linear(nn.Module):
     """Frozen base linear with W8A8G8 numerics, built from an ``nn.Linear``.
 
     Only the int8 weight and its scales are kept; the bf16 weight is dropped.
+    ``in_scale`` is an optional SmoothQuant vector over input channels
+    (``emulation/smoothquant.py``).
     """
 
-    def __init__(self, linear, config):
+    def __init__(self, linear, config, in_scale=None):
         super().__init__()
         assert config.weight and config.act, (
             f"only int8 weights and activations are emulated, got {config}")
         self.in_features = linear.in_features
         self.out_features = linear.out_features
         self.grad_rounding = config.grad_rounding if config.grad else None
-        w_q, s_w = quantize_rows(linear.weight.detach())
+        weight = linear.weight.detach()
+        if in_scale is not None:
+            in_scale = in_scale.float().to(weight.device)
+            weight = weight.float() * in_scale[None]
+        w_q, s_w = quantize_rows(weight)
         self.register_buffer("w_q", w_q)
         self.register_buffer("s_w", s_w)
+        self.register_buffer("s_in", in_scale)
         self.bias = linear.bias
         if self.bias is not None:
             self.bias.requires_grad_(False)
@@ -99,39 +110,48 @@ class Int8Linear(nn.Module):
         assert self.s_w.dtype == torch.float32, (
             "weight scales were cast; Int8Linear must not be moved to "
             f"{self.s_w.dtype}")
-        return _Int8LinearFn.apply(x, self.w_q, self.s_w, self.bias,
+        return _Int8LinearFn.apply(x, self.w_q, self.s_w, self.s_in, self.bias,
                                    self.grad_rounding)
 
     def extra_repr(self):
         return (f"in_features={self.in_features}, "
                 f"out_features={self.out_features}, "
-                f"grad_rounding={self.grad_rounding}")
+                f"grad_rounding={self.grad_rounding}, "
+                f"smooth={self.s_in is not None}")
 
 
-def patch_linears(module, config):
+def patch_linears(module, config, scales=None, prefix=""):
     """Replace every ``nn.Linear`` under ``module`` except LoRA layers.
 
+    ``scales`` maps ``prefix + name`` (without peft's ``.base_layer``) to a
+    SmoothQuant vector; every replaced layer must have one if it is given.
     Returns the number of replaced layers.
     """
     targets = [(name, m)
                for name, m in module.named_modules()
                if type(m) is nn.Linear and "lora_" not in name]  # pylint: disable=unidiomatic-typecheck
     for name, linear in targets:
+        in_scale = None
+        if scales is not None:
+            in_scale = scales[prefix + name.replace(".base_layer", "")]
         parent_name, _, attr = name.rpartition(".")
         setattr(module.get_submodule(parent_name), attr,
-                Int8Linear(linear, config))
+                Int8Linear(linear, config, in_scale))
     return len(targets)
 
 
-def patch_base_linears(transformer, config):
+def patch_base_linears(transformer, config, scales=None):
     """Quantize the base linears of the FLUX.2 transformer blocks.
 
     Covers ``transformer_blocks`` and ``single_transformer_blocks``; LoRA
     ``lora_A`` / ``lora_B`` stay bf16. Call after the LoRA adapter is added,
     so that peft wraps the original layers and LoRA sees the bf16 ``x`` and
-    ``dY``. Returns the number of replaced layers.
+    ``dY``. ``scales`` are optional SmoothQuant vectors keyed as in
+    ``smoothquant.base_linears``. Returns the number of replaced layers.
     """
-    count = (patch_linears(transformer.transformer_blocks, config) +
-             patch_linears(transformer.single_transformer_blocks, config))
+    count = sum(
+        patch_linears(getattr(transformer, prefix), config, scales, prefix +
+                      ".")
+        for prefix in ("transformer_blocks", "single_transformer_blocks"))
     assert count > 0, "no base linear found in the transformer blocks"
     return count

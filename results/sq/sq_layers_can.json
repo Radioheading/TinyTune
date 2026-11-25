@@ -1,0 +1,2310 @@
+{
+ "config": {
+  "calib": "can:can",
+  "eval": [
+   "can:can",
+   "dog:dog"
+  ],
+  "eval_images": [
+   6,
+   2
+  ],
+  "alphas": [
+   0,
+   0.5,
+   0.7,
+   0.85
+  ],
+  "n_sigma": 8,
+  "eval_sigma": 4,
+  "resolution": 512,
+  "model": "/home/brucelee/inkling_dm/models/flux2/FLUX.2-klein-base-4B",
+  "data_root": "/home/brucelee/inkling_dm/data/dreambooth/dataset",
+  "calib_out": "/home/brucelee/inkling_dm/out/tinytune/sq/calib_can.pt",
+  "out": "/home/brucelee/inkling_dm/out/tinytune/sq/sq_layers.json"
+ },
+ "calib_samples": 48,
+ "eval_samples": 32,
+ "summary": {
+  "0": {
+   "median": 0.018170750284596145,
+   "mean": 0.022103482996274914,
+   "max": 0.0679961774484332,
+   "worst10": [
+    [
+     "transformer_blocks.2.ff_context.linear_out",
+     0.0679961774484332
+    ],
+    [
+     "single_transformer_blocks.4.attn.to_out",
+     0.06454475281045528
+    ],
+    [
+     "single_transformer_blocks.3.attn.to_out",
+     0.05526591659201592
+    ],
+    [
+     "transformer_blocks.1.ff_context.linear_out",
+     0.054925262260081
+    ],
+    [
+     "transformer_blocks.0.ff_context.linear_out",
+     0.04621452619175116
+    ],
+    [
+     "single_transformer_blocks.2.attn.to_out",
+     0.04518687500217235
+    ],
+    [
+     "single_transformer_blocks.13.attn.to_out",
+     0.04198861899001177
+    ],
+    [
+     "transformer_blocks.2.ff.linear_out",
+     0.03933408113964577
+    ],
+    [
+     "single_transformer_blocks.1.attn.to_out",
+     0.03888881221053803
+    ],
+    [
+     "single_transformer_blocks.15.attn.to_out",
+     0.03835001588307911
+    ]
+   ],
+   "median_by_kind": {
+    "double/attn.add_k_proj": 0.01346708909900914,
+    "double/attn.add_q_proj": 0.015590161752019898,
+    "double/attn.add_v_proj": 0.020887040607491678,
+    "double/attn.to_add_out": 0.013779826752686007,
+    "double/attn.to_k": 0.012798918241842178,
+    "double/attn.to_out.0": 0.013089669743555144,
+    "double/attn.to_q": 0.014674872979343563,
+    "double/attn.to_v": 0.022889075112755234,
+    "double/ff.linear_in": 0.014353484467883548,
+    "double/ff.linear_out": 0.03522894117239528,
+    "double/ff_context.linear_in": 0.011508069547165791,
+    "double/ff_context.linear_out": 0.04621452619175116,
+    "single/attn.to_out": 0.03414803212075343,
+    "single/attn.to_qkv_mlp_proj": 0.018470941944268356
+   },
+   "s_min": 1.0,
+   "s_max": 1.0
+  },
+  "0.5": {
+   "median": 0.013550427949983776,
+   "mean": 0.016759916507796305,
+   "max": 0.04520921636739633,
+   "worst10": [
+    [
+     "single_transformer_blocks.4.attn.to_out",
+     0.04520921636739633
+    ],
+    [
+     "single_transformer_blocks.3.attn.to_out",
+     0.04195523710302573
+    ],
+    [
+     "transformer_blocks.2.ff_context.linear_out",
+     0.036966980468229195
+    ],
+    [
+     "single_transformer_blocks.2.attn.to_out",
+     0.036045829876929586
+    ],
+    [
+     "single_transformer_blocks.13.attn.to_out",
+     0.03345528935670964
+    ],
+    [
+     "single_transformer_blocks.1.attn.to_out",
+     0.03217458392134479
+    ],
+    [
+     "single_transformer_blocks.14.attn.to_out",
+     0.031734887142563825
+    ],
+    [
+     "single_transformer_blocks.16.attn.to_out",
+     0.0317200849392941
+    ],
+    [
+     "single_transformer_blocks.15.attn.to_out",
+     0.031715933317681216
+    ],
+    [
+     "transformer_blocks.3.ff.linear_out",
+     0.03109498736694514
+    ]
+   ],
+   "median_by_kind": {
+    "double/attn.add_k_proj": 0.009444636906282961,
+    "double/attn.add_q_proj": 0.010639636160346232,
+    "double/attn.add_v_proj": 0.014818595328492907,
+    "double/attn.to_add_out": 0.013464239550479087,
+    "double/attn.to_k": 0.008732178923765644,
+    "double/attn.to_out.0": 0.012253482625474349,
+    "double/attn.to_q": 0.011174849239961163,
+    "double/attn.to_v": 0.018701032470300687,
+    "double/ff.linear_in": 0.011092478468334409,
+    "double/ff.linear_out": 0.02502467479718763,
+    "double/ff_context.linear_in": 0.01023132140171981,
+    "double/ff_context.linear_out": 0.023027430966540603,
+    "single/attn.to_out": 0.028573194564634107,
+    "single/attn.to_qkv_mlp_proj": 0.013470215127568849
+   },
+   "s_min": 0.8873310089111328,
+   "s_max": 100.0
+  },
+  "0.7": {
+   "median": 0.015518481837958096,
+   "mean": 0.01881811815790867,
+   "max": 0.05401406962242172,
+   "worst10": [
+    [
+     "single_transformer_blocks.4.attn.to_out",
+     0.05401406962242172
+    ],
+    [
+     "single_transformer_blocks.3.attn.to_out",
+     0.04897954048962646
+    ],
+    [
+     "single_transformer_blocks.2.attn.to_out",
+     0.04503951734976784
+    ],
+    [
+     "single_transformer_blocks.13.attn.to_out",
+     0.04397678896176143
+    ],
+    [
+     "single_transformer_blocks.1.attn.to_out",
+     0.041743600838890144
+    ],
+    [
+     "single_transformer_blocks.14.attn.to_out",
+     0.03989692516097915
+    ],
+    [
+     "single_transformer_blocks.9.attn.to_out",
+     0.03986235340103735
+    ],
+    [
+     "single_transformer_blocks.15.attn.to_out",
+     0.03980370364099407
+    ],
+    [
+     "single_transformer_blocks.11.attn.to_out",
+     0.038805493725248476
+    ],
+    [
+     "single_transformer_blocks.16.attn.to_out",
+     0.0371514755187175
+    ]
+   ],
+   "median_by_kind": {
+    "double/attn.add_k_proj": 0.008074688034098224,
+    "double/attn.add_q_proj": 0.009162511065865147,
+    "double/attn.add_v_proj": 0.012256073757764661,
+    "double/attn.to_add_out": 0.01563572154084625,
+    "double/attn.to_k": 0.007786427452359173,
+    "double/attn.to_out.0": 0.012745294980099986,
+    "double/attn.to_q": 0.009265886563696969,
+    "double/attn.to_v": 0.01612085994625414,
+    "double/ff.linear_in": 0.010748361861273295,
+    "double/ff.linear_out": 0.0287389270341345,
+    "double/ff_context.linear_in": 0.011344654003501101,
+    "double/ff_context.linear_out": 0.03248573789271975,
+    "single/attn.to_out": 0.0359640052781401,
+    "single/attn.to_qkv_mlp_proj": 0.015974178860987336
+   },
+   "s_min": 0.39882564544677734,
+   "s_max": 100.0
+  },
+  "0.85": {
+   "median": 0.019908896734466802,
+   "mean": 0.024904423626664566,
+   "max": 0.0701374242885756,
+   "worst10": [
+    [
+     "single_transformer_blocks.9.attn.to_out",
+     0.0701374242885756
+    ],
+    [
+     "single_transformer_blocks.4.attn.to_out",
+     0.06809344114398233
+    ],
+    [
+     "single_transformer_blocks.13.attn.to_out",
+     0.06510647089298696
+    ],
+    [
+     "single_transformer_blocks.3.attn.to_out",
+     0.06306168560714172
+    ],
+    [
+     "single_transformer_blocks.2.attn.to_out",
+     0.06267775563345973
+    ],
+    [
+     "single_transformer_blocks.1.attn.to_out",
+     0.05890036395576184
+    ],
+    [
+     "single_transformer_blocks.19.attn.to_out",
+     0.05835687956692587
+    ],
+    [
+     "transformer_blocks.0.ff_context.linear_out",
+     0.058123381811194676
+    ],
+    [
+     "single_transformer_blocks.11.attn.to_out",
+     0.05761860846468059
+    ],
+    [
+     "single_transformer_blocks.15.attn.to_out",
+     0.05647217598386521
+    ]
+   ],
+   "median_by_kind": {
+    "double/attn.add_k_proj": 0.008871146218428995,
+    "double/attn.add_q_proj": 0.010160435018999962,
+    "double/attn.add_v_proj": 0.01266865090575199,
+    "double/attn.to_add_out": 0.018458123652714237,
+    "double/attn.to_k": 0.00840040849244243,
+    "double/attn.to_out.0": 0.013483247683701315,
+    "double/attn.to_q": 0.009818228070606167,
+    "double/attn.to_v": 0.017289408613515984,
+    "double/ff.linear_in": 0.011952760967209597,
+    "double/ff.linear_out": 0.03628936625992318,
+    "double/ff_context.linear_in": 0.013247588244008826,
+    "double/ff_context.linear_out": 0.039422728178835645,
+    "single/attn.to_out": 0.05200525300883148,
+    "single/attn.to_qkv_mlp_proj": 0.02469364669353236
+   },
+   "s_min": 0.20556843280792236,
+   "s_max": 100.0
+  }
+ },
+ "rel_err": {
+  "0": {
+   "transformer_blocks.0.attn.to_q": 0.00866512178673476,
+   "transformer_blocks.0.attn.to_k": 0.009834563548348281,
+   "transformer_blocks.0.attn.to_v": 0.012062739678647735,
+   "transformer_blocks.0.attn.to_out.0": 0.030617874099020878,
+   "transformer_blocks.0.attn.add_q_proj": 0.004673748764735623,
+   "transformer_blocks.0.attn.add_k_proj": 0.004833159162696656,
+   "transformer_blocks.0.attn.add_v_proj": 0.007380198540819947,
+   "transformer_blocks.0.attn.to_add_out": 0.02419731950267679,
+   "transformer_blocks.0.ff.linear_in": 0.017337194108660452,
+   "transformer_blocks.0.ff.linear_out": 0.024474437004615667,
+   "transformer_blocks.0.ff_context.linear_in": 0.010733712935383477,
+   "transformer_blocks.0.ff_context.linear_out": 0.04621452619175116,
+   "transformer_blocks.1.attn.to_q": 0.015520987022489078,
+   "transformer_blocks.1.attn.to_k": 0.01791322747904253,
+   "transformer_blocks.1.attn.to_v": 0.022889075112755234,
+   "transformer_blocks.1.attn.to_out.0": 0.011466522726803149,
+   "transformer_blocks.1.attn.add_q_proj": 0.01834621849817916,
+   "transformer_blocks.1.attn.add_k_proj": 0.01487035421181904,
+   "transformer_blocks.1.attn.add_v_proj": 0.028004421520224115,
+   "transformer_blocks.1.attn.to_add_out": 0.013779826752686007,
+   "transformer_blocks.1.ff.linear_in": 0.01615696077743153,
+   "transformer_blocks.1.ff.linear_out": 0.03522894117239528,
+   "transformer_blocks.1.ff_context.linear_in": 0.011457306128037427,
+   "transformer_blocks.1.ff_context.linear_out": 0.054925262260081,
+   "transformer_blocks.2.attn.to_q": 0.015630469013141905,
+   "transformer_blocks.2.attn.to_k": 0.012997461616009388,
+   "transformer_blocks.2.attn.to_v": 0.0272161543321292,
+   "transformer_blocks.2.attn.to_out.0": 0.013172685209440699,
+   "transformer_blocks.2.attn.add_q_proj": 0.01881221687076262,
+   "transformer_blocks.2.attn.add_k_proj": 0.01676200762162249,
+   "transformer_blocks.2.attn.add_v_proj": 0.027405245336352746,
+   "transformer_blocks.2.attn.to_add_out": 0.013318864261458476,
+   "transformer_blocks.2.ff.linear_in": 0.014353484467883548,
+   "transformer_blocks.2.ff.linear_out": 0.03933408113964577,
+   "transformer_blocks.2.ff_context.linear_in": 0.011508069547165791,
+   "transformer_blocks.2.ff_context.linear_out": 0.0679961774484332,
+   "transformer_blocks.3.attn.to_q": 0.014674872979343563,
+   "transformer_blocks.3.attn.to_k": 0.011809428058378875,
+   "transformer_blocks.3.attn.to_v": 0.023355994389376564,
+   "transformer_blocks.3.attn.to_out.0": 0.013089669743555144,
+   "transformer_blocks.3.attn.add_q_proj": 0.015590161752019898,
+   "transformer_blocks.3.attn.add_k_proj": 0.01346708909900914,
+   "transformer_blocks.3.attn.add_v_proj": 0.020887040607491678,
+   "transformer_blocks.3.attn.to_add_out": 0.013802129879596494,
+   "transformer_blocks.3.ff.linear_in": 0.012621996711359211,
+   "transformer_blocks.3.ff.linear_out": 0.03812585452649586,
+   "transformer_blocks.3.ff_context.linear_in": 0.012293942910904763,
+   "transformer_blocks.3.ff_context.linear_out": 0.031758235914425836,
+   "transformer_blocks.4.attn.to_q": 0.01391657525913688,
+   "transformer_blocks.4.attn.to_k": 0.012798918241842178,
+   "transformer_blocks.4.attn.to_v": 0.01804034300892584,
+   "transformer_blocks.4.attn.to_out.0": 0.01274151007511981,
+   "transformer_blocks.4.attn.add_q_proj": 0.014553824080373952,
+   "transformer_blocks.4.attn.add_k_proj": 0.011958114290289461,
+   "transformer_blocks.4.attn.add_v_proj": 0.017269453404563696,
+   "transformer_blocks.4.attn.to_add_out": 0.012361233205662897,
+   "transformer_blocks.4.ff.linear_in": 0.011764193734379954,
+   "transformer_blocks.4.ff.linear_out": 0.026588602214464,
+   "transformer_blocks.4.ff_context.linear_in": 0.0175758430714351,
+   "transformer_blocks.4.ff_context.linear_out": 0.02167633427735601,
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": 0.02206351651377659,
+   "single_transformer_blocks.0.attn.to_out": 0.023404959751923027,
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": 0.01991393415985367,
+   "single_transformer_blocks.1.attn.to_out": 0.03888881221053803,
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": 0.017210508343040713,
+   "single_transformer_blocks.2.attn.to_out": 0.04518687500217235,
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": 0.014738299797638237,
+   "single_transformer_blocks.3.attn.to_out": 0.05526591659201592,
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": 0.011675388259916873,
+   "single_transformer_blocks.4.attn.to_out": 0.06454475281045528,
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": 0.013913564820841119,
+   "single_transformer_blocks.5.attn.to_out": 0.021352771305326396,
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": 0.01978885853517964,
+   "single_transformer_blocks.6.attn.to_out": 0.029196351681979583,
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": 0.019031202195318238,
+   "single_transformer_blocks.7.attn.to_out": 0.032885308794144814,
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": 0.020221187805479626,
+   "single_transformer_blocks.8.attn.to_out": 0.03306258104556788,
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": 0.019710613836223956,
+   "single_transformer_blocks.9.attn.to_out": 0.03270076130674348,
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": 0.01864072632827026,
+   "single_transformer_blocks.10.attn.to_out": 0.012732971548232564,
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": 0.017109237733545068,
+   "single_transformer_blocks.11.attn.to_out": 0.028349511925332967,
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": 0.01917650078360154,
+   "single_transformer_blocks.12.attn.to_out": 0.032179922187502735,
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": 0.020093353169308492,
+   "single_transformer_blocks.13.attn.to_out": 0.04198861899001177,
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": 0.018301157560266446,
+   "single_transformer_blocks.14.attn.to_out": 0.03806052298385536,
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": 0.01791512320834251,
+   "single_transformer_blocks.15.attn.to_out": 0.03835001588307911,
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": 0.01776111934577689,
+   "single_transformer_blocks.16.attn.to_out": 0.037322015976726866,
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": 0.017004249089430934,
+   "single_transformer_blocks.17.attn.to_out": 0.03532860972537965,
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": 0.01739562609051236,
+   "single_transformer_blocks.18.attn.to_out": 0.03523348319593897,
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": 0.021035607740202047,
+   "single_transformer_blocks.19.attn.to_out": 0.018801784108451344
+  },
+  "0.5": {
+   "transformer_blocks.0.attn.to_q": 0.0050709244181538025,
+   "transformer_blocks.0.attn.to_k": 0.005318505442870371,
+   "transformer_blocks.0.attn.to_v": 0.009699870928069187,
+   "transformer_blocks.0.attn.to_out.0": 0.023086839916818716,
+   "transformer_blocks.0.attn.add_q_proj": 0.005531470918187207,
+   "transformer_blocks.0.attn.add_k_proj": 0.005613458892985092,
+   "transformer_blocks.0.attn.add_v_proj": 0.008907032462656915,
+   "transformer_blocks.0.attn.to_add_out": 0.020228504748289113,
+   "transformer_blocks.0.ff.linear_in": 0.010754802616553911,
+   "transformer_blocks.0.ff.linear_out": 0.021726732214257062,
+   "transformer_blocks.0.ff_context.linear_in": 0.009934499856858785,
+   "transformer_blocks.0.ff_context.linear_out": 0.023027430966540603,
+   "transformer_blocks.1.attn.to_q": 0.012101142422896546,
+   "transformer_blocks.1.attn.to_k": 0.014181673979059027,
+   "transformer_blocks.1.attn.to_v": 0.019205178187130426,
+   "transformer_blocks.1.attn.to_out.0": 0.010645090179213125,
+   "transformer_blocks.1.attn.add_q_proj": 0.009693665873081915,
+   "transformer_blocks.1.attn.add_k_proj": 0.007912407252281452,
+   "transformer_blocks.1.attn.add_v_proj": 0.014818595328492907,
+   "transformer_blocks.1.attn.to_add_out": 0.012007101291868345,
+   "transformer_blocks.1.ff.linear_in": 0.012998066443021658,
+   "transformer_blocks.1.ff.linear_out": 0.02502467479718763,
+   "transformer_blocks.1.ff_context.linear_in": 0.01023132140171981,
+   "transformer_blocks.1.ff_context.linear_out": 0.02672973110844653,
+   "transformer_blocks.2.attn.to_q": 0.01124177256446577,
+   "transformer_blocks.2.attn.to_k": 0.00930030697372132,
+   "transformer_blocks.2.attn.to_v": 0.020898593189613065,
+   "transformer_blocks.2.attn.to_out.0": 0.012253482625474349,
+   "transformer_blocks.2.attn.add_q_proj": 0.010639636160346232,
+   "transformer_blocks.2.attn.add_k_proj": 0.009444636906282961,
+   "transformer_blocks.2.attn.add_v_proj": 0.01533383428629402,
+   "transformer_blocks.2.attn.to_add_out": 0.013601480081952283,
+   "transformer_blocks.2.ff.linear_in": 0.01190853438160452,
+   "transformer_blocks.2.ff.linear_out": 0.030822081991568627,
+   "transformer_blocks.2.ff_context.linear_in": 0.009799071855922357,
+   "transformer_blocks.2.ff_context.linear_out": 0.036966980468229195,
+   "transformer_blocks.3.attn.to_q": 0.011174849239961163,
+   "transformer_blocks.3.attn.to_k": 0.008732178923765644,
+   "transformer_blocks.3.attn.to_v": 0.018701032470300687,
+   "transformer_blocks.3.attn.to_out.0": 0.012262208641747454,
+   "transformer_blocks.3.attn.add_q_proj": 0.014687454672692953,
+   "transformer_blocks.3.attn.add_k_proj": 0.01262557005191544,
+   "transformer_blocks.3.attn.add_v_proj": 0.019743942515289353,
+   "transformer_blocks.3.attn.to_add_out": 0.013464239550479087,
+   "transformer_blocks.3.ff.linear_in": 0.011092478468334409,
+   "transformer_blocks.3.ff.linear_out": 0.03109498736694514,
+   "transformer_blocks.3.ff_context.linear_in": 0.011036343286383862,
+   "transformer_blocks.3.ff_context.linear_out": 0.014154274630020334,
+   "transformer_blocks.4.attn.to_q": 0.009482245654963866,
+   "transformer_blocks.4.attn.to_k": 0.008626555624228007,
+   "transformer_blocks.4.attn.to_v": 0.013337551560013067,
+   "transformer_blocks.4.attn.to_out.0": 0.01190370955485958,
+   "transformer_blocks.4.attn.add_q_proj": 0.011707262742032779,
+   "transformer_blocks.4.attn.add_k_proj": 0.00950732445337177,
+   "transformer_blocks.4.attn.add_v_proj": 0.014110679549854413,
+   "transformer_blocks.4.attn.to_add_out": 0.011933616317637877,
+   "transformer_blocks.4.ff.linear_in": 0.010111744825964511,
+   "transformer_blocks.4.ff.linear_out": 0.019582545875674078,
+   "transformer_blocks.4.ff_context.linear_in": 0.014663019371951445,
+   "transformer_blocks.4.ff_context.linear_out": 0.008995713754531915,
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": 0.013820061551664356,
+   "single_transformer_blocks.0.attn.to_out": 0.02034686630260115,
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": 0.012635785931361292,
+   "single_transformer_blocks.1.attn.to_out": 0.03217458392134479,
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": 0.011618009940987857,
+   "single_transformer_blocks.2.attn.to_out": 0.036045829876929586,
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": 0.011354240701242729,
+   "single_transformer_blocks.3.attn.to_out": 0.04195523710302573,
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": 0.008818927750878695,
+   "single_transformer_blocks.4.attn.to_out": 0.04520921636739633,
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": 0.009860779931360671,
+   "single_transformer_blocks.5.attn.to_out": 0.018029131440596535,
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": 0.01253197554100289,
+   "single_transformer_blocks.6.attn.to_out": 0.02514720061668041,
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": 0.012841973251196922,
+   "single_transformer_blocks.7.attn.to_out": 0.02581023183462088,
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": 0.014455497019521764,
+   "single_transformer_blocks.8.attn.to_out": 0.028135866516036057,
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": 0.013441054437122426,
+   "single_transformer_blocks.9.attn.to_out": 0.027611020793461432,
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": 0.012780951860762625,
+   "single_transformer_blocks.10.attn.to_out": 0.011974478463734884,
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": 0.012983861519145073,
+   "single_transformer_blocks.11.attn.to_out": 0.027170856572886475,
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": 0.017188615717075563,
+   "single_transformer_blocks.12.attn.to_out": 0.029019486967882334,
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": 0.014365814443916217,
+   "single_transformer_blocks.13.attn.to_out": 0.03345528935670964,
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": 0.014967140741285145,
+   "single_transformer_blocks.14.attn.to_out": 0.031734887142563825,
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": 0.014422634655862777,
+   "single_transformer_blocks.15.attn.to_out": 0.031715933317681216,
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": 0.014532123799565169,
+   "single_transformer_blocks.16.attn.to_out": 0.0317200849392941,
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": 0.013499375818015271,
+   "single_transformer_blocks.17.attn.to_out": 0.029010522613232156,
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": 0.014072218870544606,
+   "single_transformer_blocks.18.attn.to_out": 0.025232323494553566,
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": 0.017622667356819943,
+   "single_transformer_blocks.19.attn.to_out": 0.017288230064033933
+  },
+  "0.7": {
+   "transformer_blocks.0.attn.to_q": 0.005875455598222829,
+   "transformer_blocks.0.attn.to_k": 0.0059272741732398024,
+   "transformer_blocks.0.attn.to_v": 0.011984923061386366,
+   "transformer_blocks.0.attn.to_out.0": 0.023406074672667303,
+   "transformer_blocks.0.attn.add_q_proj": 0.004727774764933043,
+   "transformer_blocks.0.attn.add_k_proj": 0.004794093439147803,
+   "transformer_blocks.0.attn.add_v_proj": 0.007451814823342737,
+   "transformer_blocks.0.attn.to_add_out": 0.020457425697414898,
+   "transformer_blocks.0.ff.linear_in": 0.010412567948014949,
+   "transformer_blocks.0.ff.linear_out": 0.020704010421068515,
+   "transformer_blocks.0.ff_context.linear_in": 0.012011255541939396,
+   "transformer_blocks.0.ff_context.linear_out": 0.03416167012421461,
+   "transformer_blocks.1.attn.to_q": 0.009818056284492682,
+   "transformer_blocks.1.attn.to_k": 0.011951143322176868,
+   "transformer_blocks.1.attn.to_v": 0.01612085994625414,
+   "transformer_blocks.1.attn.to_out.0": 0.011341808893954891,
+   "transformer_blocks.1.attn.add_q_proj": 0.008233558280714932,
+   "transformer_blocks.1.attn.add_k_proj": 0.007041473283062845,
+   "transformer_blocks.1.attn.add_v_proj": 0.012256073757764661,
+   "transformer_blocks.1.attn.to_add_out": 0.014009158208472655,
+   "transformer_blocks.1.ff.linear_in": 0.011465049130514477,
+   "transformer_blocks.1.ff.linear_out": 0.0287389270341345,
+   "transformer_blocks.1.ff_context.linear_in": 0.011344654003501101,
+   "transformer_blocks.1.ff_context.linear_out": 0.03248573789271975,
+   "transformer_blocks.2.attn.to_q": 0.009265886563696969,
+   "transformer_blocks.2.attn.to_k": 0.007786427452359173,
+   "transformer_blocks.2.attn.to_v": 0.018439750338483142,
+   "transformer_blocks.2.attn.to_out.0": 0.012939382193597658,
+   "transformer_blocks.2.attn.add_q_proj": 0.009162511065865147,
+   "transformer_blocks.2.attn.add_k_proj": 0.008074688034098224,
+   "transformer_blocks.2.attn.add_v_proj": 0.012179620961881908,
+   "transformer_blocks.2.attn.to_add_out": 0.015754729799391014,
+   "transformer_blocks.2.ff.linear_in": 0.01119978600057175,
+   "transformer_blocks.2.ff.linear_out": 0.033759125084100026,
+   "transformer_blocks.2.ff_context.linear_in": 0.009640353771704368,
+   "transformer_blocks.2.ff_context.linear_out": 0.035039249263127424,
+   "transformer_blocks.3.attn.to_q": 0.009608603783730558,
+   "transformer_blocks.3.attn.to_k": 0.007541703149167392,
+   "transformer_blocks.3.attn.to_v": 0.01773944133927235,
+   "transformer_blocks.3.attn.to_out.0": 0.012745294980099986,
+   "transformer_blocks.3.attn.add_q_proj": 0.010728371541399474,
+   "transformer_blocks.3.attn.add_k_proj": 0.009288811894182718,
+   "transformer_blocks.3.attn.add_v_proj": 0.014198640616362451,
+   "transformer_blocks.3.attn.to_add_out": 0.01563572154084625,
+   "transformer_blocks.3.ff.linear_in": 0.010748361861273295,
+   "transformer_blocks.3.ff.linear_out": 0.032487593096870146,
+   "transformer_blocks.3.ff_context.linear_in": 0.010505579743398429,
+   "transformer_blocks.3.ff_context.linear_out": 0.015630946151048927,
+   "transformer_blocks.4.attn.to_q": 0.008680703408738876,
+   "transformer_blocks.4.attn.to_k": 0.00794702556159196,
+   "transformer_blocks.4.attn.to_v": 0.013355038331346764,
+   "transformer_blocks.4.attn.to_out.0": 0.012454941125322331,
+   "transformer_blocks.4.attn.add_q_proj": 0.010303851826216872,
+   "transformer_blocks.4.attn.add_k_proj": 0.008203965968881939,
+   "transformer_blocks.4.attn.add_v_proj": 0.012796836518091709,
+   "transformer_blocks.4.attn.to_add_out": 0.013175965869744734,
+   "transformer_blocks.4.ff.linear_in": 0.009818854788991253,
+   "transformer_blocks.4.ff.linear_out": 0.020901403037367674,
+   "transformer_blocks.4.ff_context.linear_in": 0.015623193755343469,
+   "transformer_blocks.4.ff_context.linear_out": 0.011074709507157767,
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": 0.015524003933400197,
+   "single_transformer_blocks.0.attn.to_out": 0.02969856281653654,
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": 0.015844694824696384,
+   "single_transformer_blocks.1.attn.to_out": 0.041743600838890144,
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": 0.016002088807272042,
+   "single_transformer_blocks.2.attn.to_out": 0.04503951734976784,
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": 0.014843612072404519,
+   "single_transformer_blocks.3.attn.to_out": 0.04897954048962646,
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": 0.012457529630002918,
+   "single_transformer_blocks.4.attn.to_out": 0.05401406962242172,
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": 0.014381798667722689,
+   "single_transformer_blocks.5.attn.to_out": 0.021736231038691538,
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": 0.01462957048653663,
+   "single_transformer_blocks.6.attn.to_out": 0.0308181224554274,
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": 0.01594626891470263,
+   "single_transformer_blocks.7.attn.to_out": 0.0340258208567215,
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": 0.016427695765059862,
+   "single_transformer_blocks.8.attn.to_out": 0.0347765350375627,
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": 0.015902298823528095,
+   "single_transformer_blocks.9.attn.to_out": 0.03986235340103735,
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": 0.015512959742515996,
+   "single_transformer_blocks.10.attn.to_out": 0.01486593877603352,
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": 0.014792248467048241,
+   "single_transformer_blocks.11.attn.to_out": 0.038805493725248476,
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": 0.01692742789866524,
+   "single_transformer_blocks.12.attn.to_out": 0.034102752064974595,
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": 0.016915081419732372,
+   "single_transformer_blocks.13.attn.to_out": 0.04397678896176143,
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": 0.016344167681115716,
+   "single_transformer_blocks.14.attn.to_out": 0.03989692516097915,
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": 0.016766342722286533,
+   "single_transformer_blocks.15.attn.to_out": 0.03980370364099407,
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": 0.0174502762818009,
+   "single_transformer_blocks.16.attn.to_out": 0.0371514755187175,
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": 0.01670954233120005,
+   "single_transformer_blocks.17.attn.to_out": 0.03263850378744996,
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": 0.018042025924587066,
+   "single_transformer_blocks.18.attn.to_out": 0.031120337773043922,
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": 0.024836336001808075,
+   "single_transformer_blocks.19.attn.to_out": 0.03134166185021544
+  },
+  "0.85": {
+   "transformer_blocks.0.attn.to_q": 0.007366685908017899,
+   "transformer_blocks.0.attn.to_k": 0.007428577320819711,
+   "transformer_blocks.0.attn.to_v": 0.015513084278639842,
+   "transformer_blocks.0.attn.to_out.0": 0.027078807547269747,
+   "transformer_blocks.0.attn.add_q_proj": 0.004678967654310483,
+   "transformer_blocks.0.attn.add_k_proj": 0.004774113774325386,
+   "transformer_blocks.0.attn.add_v_proj": 0.007059352825859776,
+   "transformer_blocks.0.attn.to_add_out": 0.024401464020232903,
+   "transformer_blocks.0.ff.linear_in": 0.011952760967209597,
+   "transformer_blocks.0.ff.linear_out": 0.024116568120398224,
+   "transformer_blocks.0.ff_context.linear_in": 0.015017851867374442,
+   "transformer_blocks.0.ff_context.linear_out": 0.058123381811194676,
+   "transformer_blocks.1.attn.to_q": 0.010757661571881287,
+   "transformer_blocks.1.attn.to_k": 0.012945879825463283,
+   "transformer_blocks.1.attn.to_v": 0.017289408613515984,
+   "transformer_blocks.1.attn.to_out.0": 0.012565866188486496,
+   "transformer_blocks.1.attn.add_q_proj": 0.00906589448905808,
+   "transformer_blocks.1.attn.add_k_proj": 0.00818233506672025,
+   "transformer_blocks.1.attn.add_v_proj": 0.01266865090575199,
+   "transformer_blocks.1.attn.to_add_out": 0.016757733957965457,
+   "transformer_blocks.1.ff.linear_in": 0.012183141633958755,
+   "transformer_blocks.1.ff.linear_out": 0.036864771250638355,
+   "transformer_blocks.1.ff_context.linear_in": 0.013247588244008826,
+   "transformer_blocks.1.ff_context.linear_out": 0.04443384884328127,
+   "transformer_blocks.2.attn.to_q": 0.009818228070606167,
+   "transformer_blocks.2.attn.to_k": 0.00840040849244243,
+   "transformer_blocks.2.attn.to_v": 0.020171172902759747,
+   "transformer_blocks.2.attn.to_out.0": 0.013989154131815328,
+   "transformer_blocks.2.attn.add_q_proj": 0.010189553816239606,
+   "transformer_blocks.2.attn.add_k_proj": 0.008967145513450363,
+   "transformer_blocks.2.attn.add_v_proj": 0.012097964035981252,
+   "transformer_blocks.2.attn.to_add_out": 0.018705972374078835,
+   "transformer_blocks.2.ff.linear_in": 0.012087361153830151,
+   "transformer_blocks.2.ff.linear_out": 0.04039987257582223,
+   "transformer_blocks.2.ff_context.linear_in": 0.010661456536220361,
+   "transformer_blocks.2.ff_context.linear_out": 0.039422728178835645,
+   "transformer_blocks.3.attn.to_q": 0.010384025764683192,
+   "transformer_blocks.3.attn.to_k": 0.008064761495757376,
+   "transformer_blocks.3.attn.to_v": 0.020564221004032806,
+   "transformer_blocks.3.attn.to_out.0": 0.013483247683701315,
+   "transformer_blocks.3.attn.add_q_proj": 0.010160435018999962,
+   "transformer_blocks.3.attn.add_k_proj": 0.008871146218428995,
+   "transformer_blocks.3.attn.add_v_proj": 0.012864493271851176,
+   "transformer_blocks.3.attn.to_add_out": 0.018458123652714237,
+   "transformer_blocks.3.ff.linear_in": 0.011611767276227081,
+   "transformer_blocks.3.ff.linear_out": 0.03628936625992318,
+   "transformer_blocks.3.ff_context.linear_in": 0.010979279825880041,
+   "transformer_blocks.3.ff_context.linear_out": 0.017323375664831504,
+   "transformer_blocks.4.attn.to_q": 0.009471805768453181,
+   "transformer_blocks.4.attn.to_k": 0.008773128624401157,
+   "transformer_blocks.4.attn.to_v": 0.015617964644486006,
+   "transformer_blocks.4.attn.to_out.0": 0.013062149641135437,
+   "transformer_blocks.4.attn.add_q_proj": 0.011399506620564777,
+   "transformer_blocks.4.attn.add_k_proj": 0.008927314887979675,
+   "transformer_blocks.4.attn.add_v_proj": 0.014497258784377529,
+   "transformer_blocks.4.attn.to_add_out": 0.014471516751256516,
+   "transformer_blocks.4.ff.linear_in": 0.010683409445662333,
+   "transformer_blocks.4.ff.linear_out": 0.024103306212472336,
+   "transformer_blocks.4.ff_context.linear_in": 0.019537943588424585,
+   "transformer_blocks.4.ff_context.linear_out": 0.012816782190344283,
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": 0.024856501067688892,
+   "single_transformer_blocks.0.attn.to_out": 0.04902475455955181,
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": 0.025782634568450428,
+   "single_transformer_blocks.1.attn.to_out": 0.05890036395576184,
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": 0.026306985038451428,
+   "single_transformer_blocks.2.attn.to_out": 0.06267775563345973,
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": 0.024196852531826442,
+   "single_transformer_blocks.3.attn.to_out": 0.06306168560714172,
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": 0.019646620566173854,
+   "single_transformer_blocks.4.attn.to_out": 0.06809344114398233,
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": 0.023870819718656344,
+   "single_transformer_blocks.5.attn.to_out": 0.03007158385302891,
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": 0.02221685834156616,
+   "single_transformer_blocks.6.attn.to_out": 0.039747475179133664,
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": 0.024510252104474415,
+   "single_transformer_blocks.7.attn.to_out": 0.048090822377019976,
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": 0.024798230604431343,
+   "single_transformer_blocks.8.attn.to_out": 0.04831621560442878,
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": 0.024319631451727844,
+   "single_transformer_blocks.9.attn.to_out": 0.0701374242885756,
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": 0.024062911325828083,
+   "single_transformer_blocks.10.attn.to_out": 0.019559051121492067,
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": 0.022549727556046725,
+   "single_transformer_blocks.11.attn.to_out": 0.05761860846468059,
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": 0.02465001751400938,
+   "single_transformer_blocks.12.attn.to_out": 0.0423350315454609,
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": 0.025063599477527093,
+   "single_transformer_blocks.13.attn.to_out": 0.06510647089298696,
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": 0.023780096730328805,
+   "single_transformer_blocks.14.attn.to_out": 0.05498575145811115,
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": 0.02473727587305534,
+   "single_transformer_blocks.15.attn.to_out": 0.05647217598386521,
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": 0.026077677042751615,
+   "single_transformer_blocks.16.attn.to_out": 0.04827943283546776,
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": 0.02551037215124001,
+   "single_transformer_blocks.17.attn.to_out": 0.040889841326092795,
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": 0.027250527954156677,
+   "single_transformer_blocks.18.attn.to_out": 0.042214404294229506,
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": 0.04051385659161474,
+   "single_transformer_blocks.19.attn.to_out": 0.05835687956692587
+  }
+ },
+ "s_range": {
+  "0": {
+   "transformer_blocks.0.attn.to_q": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.attn.to_k": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.attn.to_v": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.attn.add_q_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.attn.add_k_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.attn.add_v_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.to_q": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.to_k": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.to_v": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.add_q_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.add_k_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.add_v_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.to_q": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.to_k": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.to_v": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.add_q_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.add_k_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.add_v_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.to_q": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.to_k": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.to_v": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.add_q_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.add_k_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.add_v_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.to_q": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.to_k": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.to_v": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.add_q_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.add_k_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.add_v_proj": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.attn.to_out.0": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.attn.to_add_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.ff.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.ff.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.ff_context.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.0.ff_context.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.to_out.0": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.attn.to_add_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.ff.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.ff.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.ff_context.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.1.ff_context.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.to_out.0": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.attn.to_add_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.ff.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.ff.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.ff_context.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.2.ff_context.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.to_out.0": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.attn.to_add_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.ff.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.ff.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.ff_context.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.3.ff_context.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.to_out.0": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.attn.to_add_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.ff.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.ff.linear_out": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.ff_context.linear_in": [
+    1.0,
+    1.0
+   ],
+   "transformer_blocks.4.ff_context.linear_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.0.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.1.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.2.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.3.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.4.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.5.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.6.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.7.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.8.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.9.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.10.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.11.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.12.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.13.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.14.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.15.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.16.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.17.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.18.attn.to_out": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": [
+    1.0,
+    1.0
+   ],
+   "single_transformer_blocks.19.attn.to_out": [
+    1.0,
+    1.0
+   ]
+  },
+  "0.5": {
+   "transformer_blocks.0.attn.to_q": [
+    1.8165901899337769,
+    43.7203254699707
+   ],
+   "transformer_blocks.0.attn.to_k": [
+    1.8165901899337769,
+    43.7203254699707
+   ],
+   "transformer_blocks.0.attn.to_v": [
+    1.8165901899337769,
+    43.7203254699707
+   ],
+   "transformer_blocks.0.attn.add_q_proj": [
+    3.784177541732788,
+    20.02326774597168
+   ],
+   "transformer_blocks.0.attn.add_k_proj": [
+    3.784177541732788,
+    20.02326774597168
+   ],
+   "transformer_blocks.0.attn.add_v_proj": [
+    3.784177541732788,
+    20.02326774597168
+   ],
+   "transformer_blocks.1.attn.to_q": [
+    2.305443286895752,
+    33.57810592651367
+   ],
+   "transformer_blocks.1.attn.to_k": [
+    2.305443286895752,
+    33.57810592651367
+   ],
+   "transformer_blocks.1.attn.to_v": [
+    2.305443286895752,
+    33.57810592651367
+   ],
+   "transformer_blocks.1.attn.add_q_proj": [
+    4.24552583694458,
+    21.85138702392578
+   ],
+   "transformer_blocks.1.attn.add_k_proj": [
+    4.24552583694458,
+    21.85138702392578
+   ],
+   "transformer_blocks.1.attn.add_v_proj": [
+    4.24552583694458,
+    21.85138702392578
+   ],
+   "transformer_blocks.2.attn.to_q": [
+    2.5894083976745605,
+    29.564197540283203
+   ],
+   "transformer_blocks.2.attn.to_k": [
+    2.5894083976745605,
+    29.564197540283203
+   ],
+   "transformer_blocks.2.attn.to_v": [
+    2.5894083976745605,
+    29.564197540283203
+   ],
+   "transformer_blocks.2.attn.add_q_proj": [
+    4.515768051147461,
+    21.239431381225586
+   ],
+   "transformer_blocks.2.attn.add_k_proj": [
+    4.515768051147461,
+    21.239431381225586
+   ],
+   "transformer_blocks.2.attn.add_v_proj": [
+    4.515768051147461,
+    21.239431381225586
+   ],
+   "transformer_blocks.3.attn.to_q": [
+    2.682168960571289,
+    28.66769790649414
+   ],
+   "transformer_blocks.3.attn.to_k": [
+    2.682168960571289,
+    28.66769790649414
+   ],
+   "transformer_blocks.3.attn.to_v": [
+    2.682168960571289,
+    28.66769790649414
+   ],
+   "transformer_blocks.3.attn.add_q_proj": [
+    3.6773648262023926,
+    22.10315704345703
+   ],
+   "transformer_blocks.3.attn.add_k_proj": [
+    3.6773648262023926,
+    22.10315704345703
+   ],
+   "transformer_blocks.3.attn.add_v_proj": [
+    3.6773648262023926,
+    22.10315704345703
+   ],
+   "transformer_blocks.4.attn.to_q": [
+    2.8565711975097656,
+    27.091327667236328
+   ],
+   "transformer_blocks.4.attn.to_k": [
+    2.8565711975097656,
+    27.091327667236328
+   ],
+   "transformer_blocks.4.attn.to_v": [
+    2.8565711975097656,
+    27.091327667236328
+   ],
+   "transformer_blocks.4.attn.add_q_proj": [
+    4.326101303100586,
+    30.744604110717773
+   ],
+   "transformer_blocks.4.attn.add_k_proj": [
+    4.326101303100586,
+    30.744604110717773
+   ],
+   "transformer_blocks.4.attn.add_v_proj": [
+    4.326101303100586,
+    30.744604110717773
+   ],
+   "transformer_blocks.0.attn.to_out.0": [
+    2.914156436920166,
+    31.709524154663086
+   ],
+   "transformer_blocks.0.attn.to_add_out": [
+    2.908682107925415,
+    30.804908752441406
+   ],
+   "transformer_blocks.0.ff.linear_in": [
+    1.0816351175308228,
+    11.34713077545166
+   ],
+   "transformer_blocks.0.ff.linear_out": [
+    0.8873310089111328,
+    13.844310760498047
+   ],
+   "transformer_blocks.0.ff_context.linear_in": [
+    2.225752830505371,
+    11.858818054199219
+   ],
+   "transformer_blocks.0.ff_context.linear_out": [
+    1.6055458784103394,
+    36.75079345703125
+   ],
+   "transformer_blocks.1.attn.to_out.0": [
+    3.602053642272949,
+    18.634578704833984
+   ],
+   "transformer_blocks.1.attn.to_add_out": [
+    6.27072811126709,
+    30.78436279296875
+   ],
+   "transformer_blocks.1.ff.linear_in": [
+    1.1869115829467773,
+    9.61299991607666
+   ],
+   "transformer_blocks.1.ff.linear_out": [
+    1.4943658113479614,
+    14.870964050292969
+   ],
+   "transformer_blocks.1.ff_context.linear_in": [
+    2.556593418121338,
+    11.970978736877441
+   ],
+   "transformer_blocks.1.ff_context.linear_out": [
+    1.659665822982788,
+    45.004112243652344
+   ],
+   "transformer_blocks.2.attn.to_out.0": [
+    5.35508394241333,
+    21.9345760345459
+   ],
+   "transformer_blocks.2.attn.to_add_out": [
+    5.906373977661133,
+    29.102462768554688
+   ],
+   "transformer_blocks.2.ff.linear_in": [
+    1.6135205030441284,
+    7.808518886566162
+   ],
+   "transformer_blocks.2.ff.linear_out": [
+    1.7738217115402222,
+    17.09929084777832
+   ],
+   "transformer_blocks.2.ff_context.linear_in": [
+    3.1709060668945312,
+    11.207474708557129
+   ],
+   "transformer_blocks.2.ff_context.linear_out": [
+    2.638528347015381,
+    66.99826049804688
+   ],
+   "transformer_blocks.3.attn.to_out.0": [
+    8.882372856140137,
+    25.60334587097168
+   ],
+   "transformer_blocks.3.attn.to_add_out": [
+    7.738704204559326,
+    37.35573959350586
+   ],
+   "transformer_blocks.3.ff.linear_in": [
+    1.5549631118774414,
+    8.04804801940918
+   ],
+   "transformer_blocks.3.ff.linear_out": [
+    1.7968745231628418,
+    18.08147430419922
+   ],
+   "transformer_blocks.3.ff_context.linear_in": [
+    3.1731631755828857,
+    12.090195655822754
+   ],
+   "transformer_blocks.3.ff_context.linear_out": [
+    3.254131555557251,
+    100.0
+   ],
+   "transformer_blocks.4.attn.to_out.0": [
+    8.966421127319336,
+    26.750070571899414
+   ],
+   "transformer_blocks.4.attn.to_add_out": [
+    8.852060317993164,
+    44.08195495605469
+   ],
+   "transformer_blocks.4.ff.linear_in": [
+    1.431030035018921,
+    8.338516235351562
+   ],
+   "transformer_blocks.4.ff.linear_out": [
+    2.092083215713501,
+    23.11642074584961
+   ],
+   "transformer_blocks.4.ff_context.linear_in": [
+    2.7938907146453857,
+    19.666790008544922
+   ],
+   "transformer_blocks.4.ff_context.linear_out": [
+    8.159696578979492,
+    100.0
+   ],
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": [
+    1.6060230731964111,
+    20.34988021850586
+   ],
+   "single_transformer_blocks.0.attn.to_out": [
+    1.4623148441314697,
+    19.8824462890625
+   ],
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": [
+    1.7216688394546509,
+    19.533010482788086
+   ],
+   "single_transformer_blocks.1.attn.to_out": [
+    1.6996731758117676,
+    16.865480422973633
+   ],
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": [
+    1.492496132850647,
+    20.412761688232422
+   ],
+   "single_transformer_blocks.2.attn.to_out": [
+    1.7931492328643799,
+    18.3809814453125
+   ],
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": [
+    1.343809962272644,
+    19.962852478027344
+   ],
+   "single_transformer_blocks.3.attn.to_out": [
+    1.8470962047576904,
+    19.414751052856445
+   ],
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": [
+    1.474936842918396,
+    20.184099197387695
+   ],
+   "single_transformer_blocks.4.attn.to_out": [
+    1.7050855159759521,
+    19.659852981567383
+   ],
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": [
+    1.425695776939392,
+    16.76372528076172
+   ],
+   "single_transformer_blocks.5.attn.to_out": [
+    1.3562839031219482,
+    19.50238037109375
+   ],
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": [
+    1.8721513748168945,
+    14.616911888122559
+   ],
+   "single_transformer_blocks.6.attn.to_out": [
+    1.5583873987197876,
+    15.364629745483398
+   ],
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": [
+    1.6832507848739624,
+    17.243356704711914
+   ],
+   "single_transformer_blocks.7.attn.to_out": [
+    1.8773585557937622,
+    16.589914321899414
+   ],
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": [
+    1.7148503065109253,
+    14.783818244934082
+   ],
+   "single_transformer_blocks.8.attn.to_out": [
+    1.6593446731567383,
+    16.985519409179688
+   ],
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": [
+    1.6438642740249634,
+    14.8722562789917
+   ],
+   "single_transformer_blocks.9.attn.to_out": [
+    0.9650546908378601,
+    23.157630920410156
+   ],
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": [
+    1.6285496950149536,
+    14.33692455291748
+   ],
+   "single_transformer_blocks.10.attn.to_out": [
+    1.081052541732788,
+    15.30954647064209
+   ],
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": [
+    1.7627524137496948,
+    13.778692245483398
+   ],
+   "single_transformer_blocks.11.attn.to_out": [
+    1.480842113494873,
+    20.024763107299805
+   ],
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": [
+    1.7570250034332275,
+    13.672869682312012
+   ],
+   "single_transformer_blocks.12.attn.to_out": [
+    1.7083925008773804,
+    16.321640014648438
+   ],
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": [
+    1.7907404899597168,
+    16.41176414489746
+   ],
+   "single_transformer_blocks.13.attn.to_out": [
+    1.6767809391021729,
+    23.16838836669922
+   ],
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": [
+    1.82020103931427,
+    15.327427864074707
+   ],
+   "single_transformer_blocks.14.attn.to_out": [
+    1.8073922395706177,
+    18.299827575683594
+   ],
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": [
+    1.9676878452301025,
+    16.68766212463379
+   ],
+   "single_transformer_blocks.15.attn.to_out": [
+    1.9411635398864746,
+    19.890609741210938
+   ],
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": [
+    1.8257418870925903,
+    16.762327194213867
+   ],
+   "single_transformer_blocks.16.attn.to_out": [
+    1.6046806573867798,
+    18.007404327392578
+   ],
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": [
+    1.6707384586334229,
+    13.230122566223145
+   ],
+   "single_transformer_blocks.17.attn.to_out": [
+    1.6496398448944092,
+    18.590320587158203
+   ],
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": [
+    1.5874507427215576,
+    16.214773178100586
+   ],
+   "single_transformer_blocks.18.attn.to_out": [
+    1.085341453552246,
+    21.609325408935547
+   ],
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": [
+    1.4829201698303223,
+    14.64883041381836
+   ],
+   "single_transformer_blocks.19.attn.to_out": [
+    1.0380516052246094,
+    38.162227630615234
+   ]
+  },
+  "0.7": {
+   "transformer_blocks.0.attn.to_q": [
+    1.3731025457382202,
+    79.57039642333984
+   ],
+   "transformer_blocks.0.attn.to_k": [
+    1.3731025457382202,
+    79.57039642333984
+   ],
+   "transformer_blocks.0.attn.to_v": [
+    1.3731025457382202,
+    79.57039642333984
+   ],
+   "transformer_blocks.0.attn.add_q_proj": [
+    3.3531434535980225,
+    25.597740173339844
+   ],
+   "transformer_blocks.0.attn.add_k_proj": [
+    3.3531434535980225,
+    25.597740173339844
+   ],
+   "transformer_blocks.0.attn.add_v_proj": [
+    3.3531434535980225,
+    25.597740173339844
+   ],
+   "transformer_blocks.1.attn.to_q": [
+    1.7615351676940918,
+    52.6756477355957
+   ],
+   "transformer_blocks.1.attn.to_k": [
+    1.7615351676940918,
+    52.6756477355957
+   ],
+   "transformer_blocks.1.attn.to_v": [
+    1.7615351676940918,
+    52.6756477355957
+   ],
+   "transformer_blocks.1.attn.add_q_proj": [
+    3.2377142906188965,
+    37.266502380371094
+   ],
+   "transformer_blocks.1.attn.add_k_proj": [
+    3.2377142906188965,
+    37.266502380371094
+   ],
+   "transformer_blocks.1.attn.add_v_proj": [
+    3.2377142906188965,
+    37.266502380371094
+   ],
+   "transformer_blocks.2.attn.to_q": [
+    1.7641323804855347,
+    48.517642974853516
+   ],
+   "transformer_blocks.2.attn.to_k": [
+    1.7641323804855347,
+    48.517642974853516
+   ],
+   "transformer_blocks.2.attn.to_v": [
+    1.7641323804855347,
+    48.517642974853516
+   ],
+   "transformer_blocks.2.attn.add_q_proj": [
+    3.2805323600769043,
+    36.37045669555664
+   ],
+   "transformer_blocks.2.attn.add_k_proj": [
+    3.2805323600769043,
+    36.37045669555664
+   ],
+   "transformer_blocks.2.attn.add_v_proj": [
+    3.2805323600769043,
+    36.37045669555664
+   ],
+   "transformer_blocks.3.attn.to_q": [
+    2.3281688690185547,
+    46.469234466552734
+   ],
+   "transformer_blocks.3.attn.to_k": [
+    2.3281688690185547,
+    46.469234466552734
+   ],
+   "transformer_blocks.3.attn.to_v": [
+    2.3281688690185547,
+    46.469234466552734
+   ],
+   "transformer_blocks.3.attn.add_q_proj": [
+    4.564598560333252,
+    33.498443603515625
+   ],
+   "transformer_blocks.3.attn.add_k_proj": [
+    4.564598560333252,
+    33.498443603515625
+   ],
+   "transformer_blocks.3.attn.add_v_proj": [
+    4.564598560333252,
+    33.498443603515625
+   ],
+   "transformer_blocks.4.attn.to_q": [
+    2.4321601390838623,
+    42.498416900634766
+   ],
+   "transformer_blocks.4.attn.to_k": [
+    2.4321601390838623,
+    42.498416900634766
+   ],
+   "transformer_blocks.4.attn.to_v": [
+    2.4321601390838623,
+    42.498416900634766
+   ],
+   "transformer_blocks.4.attn.add_q_proj": [
+    4.941069602966309,
+    62.34050750732422
+   ],
+   "transformer_blocks.4.attn.add_k_proj": [
+    4.941069602966309,
+    62.34050750732422
+   ],
+   "transformer_blocks.4.attn.add_v_proj": [
+    4.941069602966309,
+    62.34050750732422
+   ],
+   "transformer_blocks.0.attn.to_out.0": [
+    2.302564859390259,
+    46.25693893432617
+   ],
+   "transformer_blocks.0.attn.to_add_out": [
+    2.296383857727051,
+    46.98392105102539
+   ],
+   "transformer_blocks.0.ff.linear_in": [
+    0.5217587351799011,
+    11.052569389343262
+   ],
+   "transformer_blocks.0.ff.linear_out": [
+    0.7248424887657166,
+    15.334202766418457
+   ],
+   "transformer_blocks.0.ff_context.linear_in": [
+    1.2886462211608887,
+    12.047876358032227
+   ],
+   "transformer_blocks.0.ff_context.linear_out": [
+    0.9318251013755798,
+    65.01844787597656
+   ],
+   "transformer_blocks.1.attn.to_out.0": [
+    2.5425472259521484,
+    23.771467208862305
+   ],
+   "transformer_blocks.1.attn.to_add_out": [
+    5.352978706359863,
+    43.83899688720703
+   ],
+   "transformer_blocks.1.ff.linear_in": [
+    0.568530797958374,
+    9.466119766235352
+   ],
+   "transformer_blocks.1.ff.linear_out": [
+    0.9857643842697144,
+    17.905338287353516
+   ],
+   "transformer_blocks.1.ff_context.linear_in": [
+    1.5212197303771973,
+    12.324708938598633
+   ],
+   "transformer_blocks.1.ff_context.linear_out": [
+    1.1753904819488525,
+    86.39422607421875
+   ],
+   "transformer_blocks.2.attn.to_out.0": [
+    4.589127540588379,
+    29.870994567871094
+   ],
+   "transformer_blocks.2.attn.to_add_out": [
+    4.9955596923828125,
+    45.408287048339844
+   ],
+   "transformer_blocks.2.ff.linear_in": [
+    0.8176124691963196,
+    8.195601463317871
+   ],
+   "transformer_blocks.2.ff.linear_out": [
+    1.246559977531433,
+    21.649106979370117
+   ],
+   "transformer_blocks.2.ff_context.linear_in": [
+    2.288750648498535,
+    11.93835163116455
+   ],
+   "transformer_blocks.2.ff_context.linear_out": [
+    1.6711034774780273,
+    100.0
+   ],
+   "transformer_blocks.3.attn.to_out.0": [
+    8.903353691101074,
+    39.668209075927734
+   ],
+   "transformer_blocks.3.attn.to_add_out": [
+    7.105576038360596,
+    63.185916900634766
+   ],
+   "transformer_blocks.3.ff.linear_in": [
+    0.8224890232086182,
+    7.978377342224121
+   ],
+   "transformer_blocks.3.ff.linear_out": [
+    1.4011784791946411,
+    24.77850914001465
+   ],
+   "transformer_blocks.3.ff_context.linear_in": [
+    2.4501938819885254,
+    15.670854568481445
+   ],
+   "transformer_blocks.3.ff_context.linear_out": [
+    2.0857646465301514,
+    100.0
+   ],
+   "transformer_blocks.4.attn.to_out.0": [
+    10.432711601257324,
+    42.87485122680664
+   ],
+   "transformer_blocks.4.attn.to_add_out": [
+    9.262223243713379,
+    84.07232666015625
+   ],
+   "transformer_blocks.4.ff.linear_in": [
+    0.7503685355186462,
+    8.302996635437012
+   ],
+   "transformer_blocks.4.ff.linear_out": [
+    1.5487488508224487,
+    33.114830017089844
+   ],
+   "transformer_blocks.4.ff_context.linear_in": [
+    2.6423683166503906,
+    32.586219787597656
+   ],
+   "transformer_blocks.4.ff_context.linear_out": [
+    7.754653453826904,
+    100.0
+   ],
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": [
+    1.1719032526016235,
+    35.622032165527344
+   ],
+   "single_transformer_blocks.0.attn.to_out": [
+    0.9620364308357239,
+    29.795028686523438
+   ],
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": [
+    1.0535496473312378,
+    33.89863204956055
+   ],
+   "single_transformer_blocks.1.attn.to_out": [
+    1.111708402633667,
+    23.217302322387695
+   ],
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": [
+    1.0129992961883545,
+    34.62626266479492
+   ],
+   "single_transformer_blocks.2.attn.to_out": [
+    0.9920198917388916,
+    22.202062606811523
+   ],
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": [
+    1.0507802963256836,
+    33.986961364746094
+   ],
+   "single_transformer_blocks.3.attn.to_out": [
+    0.9972002506256104,
+    23.106151580810547
+   ],
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": [
+    1.1111513376235962,
+    33.938941955566406
+   ],
+   "single_transformer_blocks.4.attn.to_out": [
+    0.9523062109947205,
+    23.33220100402832
+   ],
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": [
+    1.0910805463790894,
+    30.196144104003906
+   ],
+   "single_transformer_blocks.5.attn.to_out": [
+    0.9950165152549744,
+    25.732290267944336
+   ],
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": [
+    1.1616053581237793,
+    24.92473793029785
+   ],
+   "single_transformer_blocks.6.attn.to_out": [
+    0.8304332494735718,
+    17.06420135498047
+   ],
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": [
+    1.144152283668518,
+    27.572174072265625
+   ],
+   "single_transformer_blocks.7.attn.to_out": [
+    1.0493587255477905,
+    22.105384826660156
+   ],
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": [
+    1.2163118124008179,
+    24.821582794189453
+   ],
+   "single_transformer_blocks.8.attn.to_out": [
+    0.9322500824928284,
+    20.331207275390625
+   ],
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": [
+    1.1625534296035767,
+    24.910566329956055
+   ],
+   "single_transformer_blocks.9.attn.to_out": [
+    0.39882564544677734,
+    34.05924606323242
+   ],
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": [
+    1.171561360359192,
+    24.548147201538086
+   ],
+   "single_transformer_blocks.10.attn.to_out": [
+    0.5386526584625244,
+    18.8489990234375
+   ],
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": [
+    1.2231796979904175,
+    24.013622283935547
+   ],
+   "single_transformer_blocks.11.attn.to_out": [
+    0.8961459994316101,
+    27.9291934967041
+   ],
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": [
+    1.2341728210449219,
+    23.946001052856445
+   ],
+   "single_transformer_blocks.12.attn.to_out": [
+    1.0368455648422241,
+    19.548969268798828
+   ],
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": [
+    1.2589980363845825,
+    26.718393325805664
+   ],
+   "single_transformer_blocks.13.attn.to_out": [
+    0.8528950214385986,
+    35.002803802490234
+   ],
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": [
+    1.276183009147644,
+    25.69091033935547
+   ],
+   "single_transformer_blocks.14.attn.to_out": [
+    0.9753702282905579,
+    26.255996704101562
+   ],
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": [
+    1.3061416149139404,
+    27.03554916381836
+   ],
+   "single_transformer_blocks.15.attn.to_out": [
+    1.3148118257522583,
+    29.93103790283203
+   ],
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": [
+    1.1998870372772217,
+    27.205053329467773
+   ],
+   "single_transformer_blocks.16.attn.to_out": [
+    1.1495636701583862,
+    24.276391983032227
+   ],
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": [
+    1.1796073913574219,
+    23.68779754638672
+   ],
+   "single_transformer_blocks.17.attn.to_out": [
+    1.0092136859893799,
+    22.624481201171875
+   ],
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": [
+    1.1163008213043213,
+    26.809982299804688
+   ],
+   "single_transformer_blocks.18.attn.to_out": [
+    0.9713672995567322,
+    30.791217803955078
+   ],
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": [
+    0.9229068756103516,
+    25.225032806396484
+   ],
+   "single_transformer_blocks.19.attn.to_out": [
+    0.5946384072303772,
+    67.70616912841797
+   ]
+  },
+  "0.85": {
+   "transformer_blocks.0.attn.to_q": [
+    1.0106693506240845,
+    100.0
+   ],
+   "transformer_blocks.0.attn.to_k": [
+    1.0106693506240845,
+    100.0
+   ],
+   "transformer_blocks.0.attn.to_v": [
+    1.0106693506240845,
+    100.0
+   ],
+   "transformer_blocks.0.attn.add_q_proj": [
+    3.0624048709869385,
+    33.11778259277344
+   ],
+   "transformer_blocks.0.attn.add_k_proj": [
+    3.0624048709869385,
+    33.11778259277344
+   ],
+   "transformer_blocks.0.attn.add_v_proj": [
+    3.0624048709869385,
+    33.11778259277344
+   ],
+   "transformer_blocks.1.attn.to_q": [
+    1.2106412649154663,
+    73.83719635009766
+   ],
+   "transformer_blocks.1.attn.to_k": [
+    1.2106412649154663,
+    73.83719635009766
+   ],
+   "transformer_blocks.1.attn.to_v": [
+    1.2106412649154663,
+    73.83719635009766
+   ],
+   "transformer_blocks.1.attn.add_q_proj": [
+    2.642219066619873,
+    55.61582946777344
+   ],
+   "transformer_blocks.1.attn.add_k_proj": [
+    2.642219066619873,
+    55.61582946777344
+   ],
+   "transformer_blocks.1.attn.add_v_proj": [
+    2.642219066619873,
+    55.61582946777344
+   ],
+   "transformer_blocks.2.attn.to_q": [
+    1.2967031002044678,
+    70.34771728515625
+   ],
+   "transformer_blocks.2.attn.to_k": [
+    1.2967031002044678,
+    70.34771728515625
+   ],
+   "transformer_blocks.2.attn.to_v": [
+    1.2967031002044678,
+    70.34771728515625
+   ],
+   "transformer_blocks.2.attn.add_q_proj": [
+    2.5813913345336914,
+    54.44440460205078
+   ],
+   "transformer_blocks.2.attn.add_k_proj": [
+    2.5813913345336914,
+    54.44440460205078
+   ],
+   "transformer_blocks.2.attn.add_v_proj": [
+    2.5813913345336914,
+    54.44440460205078
+   ],
+   "transformer_blocks.3.attn.to_q": [
+    2.093682289123535,
+    69.68526458740234
+   ],
+   "transformer_blocks.3.attn.to_k": [
+    2.093682289123535,
+    69.68526458740234
+   ],
+   "transformer_blocks.3.attn.to_v": [
+    2.093682289123535,
+    69.68526458740234
+   ],
+   "transformer_blocks.3.attn.add_q_proj": [
+    4.1991753578186035,
+    45.75645446777344
+   ],
+   "transformer_blocks.3.attn.add_k_proj": [
+    4.1991753578186035,
+    45.75645446777344
+   ],
+   "transformer_blocks.3.attn.add_v_proj": [
+    4.1991753578186035,
+    45.75645446777344
+   ],
+   "transformer_blocks.4.attn.to_q": [
+    2.0129363536834717,
+    67.83551025390625
+   ],
+   "transformer_blocks.4.attn.to_k": [
+    2.0129363536834717,
+    67.83551025390625
+   ],
+   "transformer_blocks.4.attn.to_v": [
+    2.0129363536834717,
+    67.83551025390625
+   ],
+   "transformer_blocks.4.attn.add_q_proj": [
+    4.569311141967773,
+    100.0
+   ],
+   "transformer_blocks.4.attn.add_k_proj": [
+    4.569311141967773,
+    100.0
+   ],
+   "transformer_blocks.4.attn.add_v_proj": [
+    4.569311141967773,
+    100.0
+   ],
+   "transformer_blocks.0.attn.to_out.0": [
+    1.7357218265533447,
+    66.39419555664062
+   ],
+   "transformer_blocks.0.attn.to_add_out": [
+    1.5848249197006226,
+    64.48316192626953
+   ],
+   "transformer_blocks.0.ff.linear_in": [
+    0.2897507846355438,
+    10.836676597595215
+   ],
+   "transformer_blocks.0.ff.linear_out": [
+    0.54230797290802,
+    16.555932998657227
+   ],
+   "transformer_blocks.0.ff_context.linear_in": [
+    0.8484277725219727,
+    12.69346809387207
+   ],
+   "transformer_blocks.0.ff_context.linear_out": [
+    0.5739466547966003,
+    99.73878479003906
+   ],
+   "transformer_blocks.1.attn.to_out.0": [
+    1.9579797983169556,
+    28.53371238708496
+   ],
+   "transformer_blocks.1.attn.to_add_out": [
+    4.66331148147583,
+    57.148983001708984
+   ],
+   "transformer_blocks.1.ff.linear_in": [
+    0.32734495401382446,
+    9.357438087463379
+   ],
+   "transformer_blocks.1.ff.linear_out": [
+    0.6679344773292542,
+    21.420185089111328
+   ],
+   "transformer_blocks.1.ff_context.linear_in": [
+    1.0093262195587158,
+    12.925415992736816
+   ],
+   "transformer_blocks.1.ff_context.linear_out": [
+    0.7484296560287476,
+    100.0
+   ],
+   "transformer_blocks.2.attn.to_out.0": [
+    4.087455749511719,
+    38.160335540771484
+   ],
+   "transformer_blocks.2.attn.to_add_out": [
+    4.337211608886719,
+    63.3927001953125
+   ],
+   "transformer_blocks.2.ff.linear_in": [
+    0.47543561458587646,
+    8.498456001281738
+   ],
+   "transformer_blocks.2.ff.linear_out": [
+    0.9128827452659607,
+    26.930376052856445
+   ],
+   "transformer_blocks.2.ff_context.linear_in": [
+    1.6861367225646973,
+    13.326061248779297
+   ],
+   "transformer_blocks.2.ff_context.linear_out": [
+    1.1195210218429565,
+    100.0
+   ],
+   "transformer_blocks.3.attn.to_out.0": [
+    8.731264114379883,
+    55.08737564086914
+   ],
+   "transformer_blocks.3.attn.to_add_out": [
+    6.563350200653076,
+    93.71683502197266
+   ],
+   "transformer_blocks.3.ff.linear_in": [
+    0.5101378560066223,
+    7.926520347595215
+   ],
+   "transformer_blocks.3.ff.linear_out": [
+    1.1627203226089478,
+    31.383846282958984
+   ],
+   "transformer_blocks.3.ff_context.linear_in": [
+    1.8092280626296997,
+    19.03650665283203
+   ],
+   "transformer_blocks.3.ff_context.linear_out": [
+    1.4941284656524658,
+    100.0
+   ],
+   "transformer_blocks.4.attn.to_out.0": [
+    11.64582633972168,
+    61.074649810791016
+   ],
+   "transformer_blocks.4.attn.to_add_out": [
+    9.349452018737793,
+    100.0
+   ],
+   "transformer_blocks.4.ff.linear_in": [
+    0.4577942192554474,
+    8.276456832885742
+   ],
+   "transformer_blocks.4.ff.linear_out": [
+    1.2060110569000244,
+    43.929840087890625
+   ],
+   "transformer_blocks.4.ff_context.linear_in": [
+    2.0114986896514893,
+    47.58930969238281
+   ],
+   "transformer_blocks.4.ff_context.linear_out": [
+    7.218142032623291,
+    100.0
+   ],
+   "single_transformer_blocks.0.attn.to_qkv_mlp_proj": [
+    0.8579434156417847,
+    54.21086883544922
+   ],
+   "single_transformer_blocks.0.attn.to_out": [
+    0.6021863222122192,
+    45.505550384521484
+   ],
+   "single_transformer_blocks.1.attn.to_qkv_mlp_proj": [
+    0.6879492402076721,
+    51.255680084228516
+   ],
+   "single_transformer_blocks.1.attn.to_out": [
+    0.6832500696182251,
+    29.50676155090332
+   ],
+   "single_transformer_blocks.2.attn.to_qkv_mlp_proj": [
+    0.6948074698448181,
+    51.46756362915039
+   ],
+   "single_transformer_blocks.2.attn.to_out": [
+    0.6363533735275269,
+    26.609607696533203
+   ],
+   "single_transformer_blocks.3.attn.to_qkv_mlp_proj": [
+    0.8514071106910706,
+    50.655860900878906
+   ],
+   "single_transformer_blocks.3.attn.to_out": [
+    0.6146184206008911,
+    27.186126708984375
+   ],
+   "single_transformer_blocks.4.attn.to_qkv_mlp_proj": [
+    0.8985103964805603,
+    50.11469268798828
+   ],
+   "single_transformer_blocks.4.attn.to_out": [
+    0.6114364266395569,
+    26.676437377929688
+   ],
+   "single_transformer_blocks.5.attn.to_qkv_mlp_proj": [
+    0.8927487134933472,
+    46.95017623901367
+   ],
+   "single_transformer_blocks.5.attn.to_out": [
+    0.5522673726081848,
+    31.679006576538086
+   ],
+   "single_transformer_blocks.6.attn.to_qkv_mlp_proj": [
+    0.7970274686813354,
+    37.19305419921875
+   ],
+   "single_transformer_blocks.6.attn.to_out": [
+    0.481598824262619,
+    19.91840171813965
+   ],
+   "single_transformer_blocks.7.attn.to_qkv_mlp_proj": [
+    0.8133037686347961,
+    39.20649337768555
+   ],
+   "single_transformer_blocks.7.attn.to_out": [
+    0.6637305617332458,
+    27.41501808166504
+   ],
+   "single_transformer_blocks.8.attn.to_qkv_mlp_proj": [
+    0.9150046706199646,
+    36.61100387573242
+   ],
+   "single_transformer_blocks.8.attn.to_out": [
+    0.6003783345222473,
+    26.490400314331055
+   ],
+   "single_transformer_blocks.9.attn.to_qkv_mlp_proj": [
+    0.8965470790863037,
+    36.676570892333984
+   ],
+   "single_transformer_blocks.9.attn.to_out": [
+    0.20556843280792236,
+    45.48735427856445
+   ],
+   "single_transformer_blocks.10.attn.to_qkv_mlp_proj": [
+    0.9151411652565002,
+    36.74436569213867
+   ],
+   "single_transformer_blocks.10.attn.to_out": [
+    0.31424054503440857,
+    22.030929565429688
+   ],
+   "single_transformer_blocks.11.attn.to_qkv_mlp_proj": [
+    0.929960310459137,
+    36.42462158203125
+   ],
+   "single_transformer_blocks.11.attn.to_out": [
+    0.5617943406105042,
+    36.2308235168457
+   ],
+   "single_transformer_blocks.12.attn.to_qkv_mlp_proj": [
+    0.9469443559646606,
+    36.45549774169922
+   ],
+   "single_transformer_blocks.12.attn.to_out": [
+    0.6630855202674866,
+    22.381742477416992
+   ],
+   "single_transformer_blocks.13.attn.to_qkv_mlp_proj": [
+    0.9666501879692078,
+    38.5080680847168
+   ],
+   "single_transformer_blocks.13.attn.to_out": [
+    0.5130283236503601,
+    47.698875427246094
+   ],
+   "single_transformer_blocks.14.attn.to_qkv_mlp_proj": [
+    0.9393406510353088,
+    37.8453254699707
+   ],
+   "single_transformer_blocks.14.attn.to_out": [
+    0.609490692615509,
+    34.94144058227539
+   ],
+   "single_transformer_blocks.15.attn.to_qkv_mlp_proj": [
+    0.9202994704246521,
+    38.823089599609375
+   ],
+   "single_transformer_blocks.15.attn.to_out": [
+    0.8718518614768982,
+    40.665592193603516
+   ],
+   "single_transformer_blocks.16.attn.to_qkv_mlp_proj": [
+    0.8523462414741516,
+    39.11885452270508
+   ],
+   "single_transformer_blocks.16.attn.to_out": [
+    0.7232850790023804,
+    30.37273406982422
+   ],
+   "single_transformer_blocks.17.attn.to_qkv_mlp_proj": [
+    0.8285942077636719,
+    36.66446304321289
+   ],
+   "single_transformer_blocks.17.attn.to_out": [
+    0.6775309443473816,
+    26.214859008789062
+   ],
+   "single_transformer_blocks.18.attn.to_qkv_mlp_proj": [
+    0.7729135751724243,
+    39.09180450439453
+   ],
+   "single_transformer_blocks.18.attn.to_out": [
+    0.6942263841629028,
+    40.4865837097168
+   ],
+   "single_transformer_blocks.19.attn.to_qkv_mlp_proj": [
+    0.6466777920722961,
+    37.9186897277832
+   ],
+   "single_transformer_blocks.19.attn.to_out": [
+    0.39154207706451416,
+    100.0
+   ]
+  }
+ }
+}

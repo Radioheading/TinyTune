@@ -82,6 +82,26 @@ def test_unquantized_grad_dx():
     assert _err(x.grad.cpu().numpy(), dx_ref)[1] < 1e-5
 
 
+def test_smoothquant_matches_reference():
+    """With scale s, y and dX equal the reference on (x / s, W * s)."""
+    linear = _linear(384, 256)
+    s = torch.rand(384, device="cuda") * 4 + 0.25
+    layer = int8_linear.Int8Linear(linear, quant.W8A8G8, in_scale=s)
+    x = torch.randn(64, 384, device="cuda", requires_grad=True)
+    dy = torch.randn(64, 256, device="cuda")
+    y = layer(x)
+    y.backward(dy)
+    s_np = s.cpu().numpy()
+    w_q, s_w = quant.quantize_rows(
+        (linear.weight.detach().float() * s[None]).cpu().numpy())
+    y_ref = quant.linear_forward((x.detach() / s).cpu().numpy(), w_q, s_w,
+                                 linear.bias.detach().cpu().numpy())
+    dx_ref = quant.linear_backward_dx(dy.cpu().numpy(), w_q, s_w) / s_np
+    assert _err(y.detach().cpu().numpy(), y_ref)[0] == 0
+    # The epilogue divides by s in fp32 in both, in the same order.
+    assert _err(x.grad.cpu().numpy(), dx_ref)[0] == 0
+
+
 def test_bf16_output_is_rounded_reference():
     """With bf16 input the output is the fp32 reference cast to bf16."""
     linear = _linear(512, 256)

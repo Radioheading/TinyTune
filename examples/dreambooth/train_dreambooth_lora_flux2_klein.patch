@@ -1,6 +1,6 @@
 --- a/examples/dreambooth/train_dreambooth_lora_flux2_klein.py
 +++ b/examples/dreambooth/train_dreambooth_lora_flux2_klein.py
-@@ -639,6 +639,13 @@
+@@ -639,6 +639,20 @@
      )
  
      parser.add_argument(
@@ -11,22 +11,33 @@
 +        help="Emulate W8A8G8 on the frozen base linears of the transformer blocks (TinyTune emulation/).",
 +    )
 +    parser.add_argument(
++        "--sq_calib",
++        type=str,
++        default=None,
++        help="SmoothQuant calibration (per-channel max |x|) from TinyTune benchmark/smoothquant_layers.py.",
++    )
++    parser.add_argument("--sq_alpha", type=float, default=0.5, help="SmoothQuant migration strength.")
++    parser.add_argument(
          "--lora_layers",
          type=str,
          default=None,
-@@ -1311,6 +1318,11 @@
+@@ -1311,6 +1325,15 @@
          target_modules=target_modules,
      )
      transformer.add_adapter(transformer_lora_config)
 +    if args.quant != "none":
-+        from emulation import int8_linear
++        from emulation import int8_linear, smoothquant
 +
-+        n = int8_linear.patch_base_linears(transformer, int8_linear.CONFIGS[args.quant])
-+        logger.info(f"{args.quant}: replaced {n} base linears")
++        scales = None
++        if args.sq_calib is not None:
++            amax_x = torch.load(args.sq_calib)["amax_x"]
++            scales = smoothquant.smooth_scales(smoothquant.base_linears(transformer), amax_x, args.sq_alpha)
++        n = int8_linear.patch_base_linears(transformer, int8_linear.CONFIGS[args.quant], scales)
++        logger.info(f"{args.quant}: replaced {n} base linears, SmoothQuant alpha {args.sq_alpha if scales else None}")
  
      def unwrap_model(model):
          model = accelerator.unwrap_model(model)
-@@ -1950,6 +1962,9 @@
+@@ -1950,6 +1973,9 @@
              logs = {"loss": loss.detach().item(), "lr": lr_scheduler.get_last_lr()[0]}
              progress_bar.set_postfix(**logs)
              accelerator.log(logs, step=global_step)
