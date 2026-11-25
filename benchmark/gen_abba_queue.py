@@ -9,9 +9,10 @@ group into one short item (the 20-step smoke, kind=c).
 
 Arms are given as ``--arm LABEL=key=value;...``. Keys: name, runner (mflux or
 int8), drop, gc, low_ram (on/off), quantize (none/4/8), fused (int8 only;
-passes --fused to benchmark/int8_baseline.py), rounding (int8 only, pending
-K1b), smooth (int8 only, calibration path, pending K1b), repo and python
-(per-arm overrides).
+passes --fused to benchmark/int8_baseline.py), bf16_attention (int8 only,
+needs fused=on; passes --bf16-attention), rounding (int8 only, e.g.
+stochastic), smooth_calib and smooth_alpha (int8 only, SmoothQuant), repo
+and python (per-arm overrides).
 
 Example (four arms, 20 steps, one item):
   python benchmark/gen_abba_queue.py --single-item --group smoke_arms20 \
@@ -35,8 +36,9 @@ from pathlib import Path
 
 _RUNNERS = {"mflux": "mflux_baseline.py", "int8": "int8_baseline.py"}
 _ARM_KEYS = {
-    "name", "runner", "drop", "gc", "low_ram", "quantize", "fused", "rounding",
-    "smooth", "repo", "python"
+    "name", "runner", "drop", "gc", "low_ram", "quantize", "fused",
+    "bf16_attention", "rounding", "smooth_calib", "smooth_alpha", "repo",
+    "python"
 }
 _ROUNDINGS = {"nearest", "stochastic"}
 
@@ -52,8 +54,10 @@ class Arm:
     low_ram: bool
     quantize: str
     fused: bool
+    bf16_attention: bool
     rounding: str
-    smooth: str | None
+    smooth_calib: str | None
+    smooth_alpha: str | None
     repo: str
     python: str
 
@@ -149,11 +153,20 @@ def _make_arm(text: str, args: argparse.Namespace) -> Arm:
             f"arm {label}: int8 arm replaces the linears itself; keep "
             "quantize=none")
     fused = _binary(spec.get("fused", "off"), "fused")
+    bf16_attention = _binary(spec.get("bf16_attention", "off"),
+                             "bf16_attention")
     rounding = spec.get("rounding", "nearest")
-    smooth = spec.get("smooth")
+    smooth_calib = spec.get("smooth_calib")
+    smooth_alpha = spec.get("smooth_alpha")
     if runner == "mflux":
-        assert not fused and rounding == "nearest" and smooth is None, (
-            f"arm {label}: fused/rounding/smooth need runner=int8")
+        assert (not fused and not bf16_attention and rounding == "nearest" and
+                smooth_calib is None), (
+                    f"arm {label}: fused/bf16_attention/rounding/smooth need "
+                    "runner=int8")
+    assert not bf16_attention or fused, (
+        f"arm {label}: bf16_attention needs the fused attention path")
+    assert (smooth_calib is None) == (smooth_alpha is None), (
+        f"arm {label}: give both smooth_calib and smooth_alpha")
     assert rounding in _ROUNDINGS, f"arm {label}: bad rounding {rounding!r}"
     return Arm(label=label,
                name=spec.get("name", label),
@@ -163,8 +176,10 @@ def _make_arm(text: str, args: argparse.Namespace) -> Arm:
                low_ram=_binary(spec.get("low_ram", "off"), "low_ram"),
                quantize=quantize,
                fused=fused,
+               bf16_attention=bf16_attention,
                rounding=rounding,
-               smooth=smooth,
+               smooth_calib=smooth_calib,
+               smooth_alpha=smooth_alpha,
                repo=spec.get("repo", args.repo),
                python=spec.get("python", args.python))
 
@@ -179,10 +194,13 @@ def _arm_flags(arm: Arm) -> list[str]:
         flags.append("--drop-weights")
     if arm.fused:
         flags.append("--fused")
+    if arm.bf16_attention:
+        flags.append("--bf16-attention")
     if arm.rounding != "nearest":
         flags.append(f"--grad-rounding {arm.rounding}")
-    if arm.smooth:
-        flags.append(f"--smooth-scales {shlex.quote(arm.smooth)}")
+    if arm.smooth_calib:
+        flags.append(f"--smooth-calib {shlex.quote(arm.smooth_calib)}")
+        flags.append(f"--smooth-alpha {arm.smooth_alpha}")
     return flags
 
 
