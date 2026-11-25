@@ -6,11 +6,16 @@ issuing GPU work), and clears the flag once the answer is sent. The trainer
 calls ``checkpoint()`` at every yield point and blocks there while the flag is
 up: after every block in the cooperative scheme, after a whole optimization
 step in the ``N1'`` baseline. No work is lost in either placement.
+
+While the flag is down, a ``THROTTLE`` file holding a number of milliseconds
+makes the trainer sleep that long at every checkpoint: it trains on, at a
+lower rate, beside an answer's decode.
 """
 import time
 from pathlib import Path
 
 FLAG_NAME = "REQ_FLAG"
+THROTTLE_NAME = "THROTTLE"
 POLL_S = 0.002
 
 
@@ -20,6 +25,7 @@ class YieldGate:
     def __init__(self, run_dir):
         self.flag_path = Path(run_dir) / FLAG_NAME
         self.ack_path = Path(str(self.flag_path) + ".ack")
+        self.throttle_path = Path(run_dir) / THROTTLE_NAME
 
     def raise_flag(self):
         """Ask the trainer to stop at its next checkpoint."""
@@ -29,6 +35,23 @@ class YieldGate:
     def clear_flag(self):
         """Let the trainer resume."""
         self.flag_path.unlink(missing_ok=True)
+
+    def throttle(self, milliseconds):
+        """Let the trainer run, sleeping ``milliseconds`` at each checkpoint."""
+        tmp = Path(str(self.throttle_path) + ".tmp")
+        tmp.write_text(str(milliseconds))
+        tmp.replace(self.throttle_path)
+
+    def unthrottle(self):
+        """Back to full speed."""
+        self.throttle_path.unlink(missing_ok=True)
+
+    def throttle_s(self):
+        """Trainer side: the sleep per checkpoint in seconds, 0 if none."""
+        try:
+            return float(self.throttle_path.read_text()) / 1000
+        except FileNotFoundError:
+            return 0.0
 
     def wait_ack(self, timeout):
         """Proxy side: seconds until acknowledged, ``None`` on timeout."""

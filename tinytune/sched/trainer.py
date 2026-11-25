@@ -272,7 +272,11 @@ class Trainer:
             timings["restore_s"] = time.time() - started
 
         record = self.gate.checkpoint(on_yield=release, on_resume=restore)
-        if record is not None:
+        if record is None:
+            pause = self.gate.throttle_s()
+            if pause:
+                time.sleep(pause)
+        else:
             seen, resumed = record
             self.event("yield",
                        where=where,
