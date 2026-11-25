@@ -1,0 +1,131 @@
+{
+ "args": {
+  "model": "/home/brucelee/inkling_dm/models/flux2/FLUX.2-klein-base-4B",
+  "prompt": "a dog in the snow",
+  "seed": 0,
+  "resolution": 512,
+  "steps": 28,
+  "at": 14,
+  "out": "results/infer/h200_single_mlp_512.json"
+ },
+ "qkv_end": 9216,
+ "output": {
+  "all_columns": {
+   "layers": 20,
+   "step0": 0.019008953124284744,
+   "step14": 0.009064378216862679
+  },
+  "qkv_columns": {
+   "layers": 20,
+   "step0": 0.006382054183632135,
+   "step14": 0.007434106431901455
+  },
+  "mlp_columns": {
+   "layers": 20,
+   "step0": 0.018653633072972298,
+   "step14": 0.00775864627212286
+  }
+ },
+ "isolated_step0": {
+  "single_transformer_blocks.0.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.022185305133461952,
+   "qkv_columns": 0.016808360815048218,
+   "mlp_columns": 0.028450097888708115
+  },
+  "single_transformer_blocks.1.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.020407671108841896,
+   "qkv_columns": 0.01702035963535309,
+   "mlp_columns": 0.023221883922815323
+  },
+  "single_transformer_blocks.2.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.017436852678656578,
+   "qkv_columns": 0.015436306595802307,
+   "mlp_columns": 0.018914995715022087
+  },
+  "single_transformer_blocks.3.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.01501806266605854,
+   "qkv_columns": 0.014198479242622852,
+   "mlp_columns": 0.015555210411548615
+  },
+  "single_transformer_blocks.4.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.012858347967267036,
+   "qkv_columns": 0.014272649772465229,
+   "mlp_columns": 0.012254643253982067
+  },
+  "single_transformer_blocks.5.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.01464866567403078,
+   "qkv_columns": 0.014735300093889236,
+   "mlp_columns": 0.014606272801756859
+  },
+  "single_transformer_blocks.6.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.023550838232040405,
+   "qkv_columns": 0.020973818376660347,
+   "mlp_columns": 0.025263382121920586
+  },
+  "single_transformer_blocks.7.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.021915219724178314,
+   "qkv_columns": 0.019863080233335495,
+   "mlp_columns": 0.023230869323015213
+  },
+  "single_transformer_blocks.8.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.022846059873700142,
+   "qkv_columns": 0.020804734900593758,
+   "mlp_columns": 0.02408594824373722
+  },
+  "single_transformer_blocks.9.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.021897783502936363,
+   "qkv_columns": 0.021065127104520798,
+   "mlp_columns": 0.02235603891313076
+  },
+  "single_transformer_blocks.10.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.020515309646725655,
+   "qkv_columns": 0.01976737007498741,
+   "mlp_columns": 0.020937686786055565
+  },
+  "single_transformer_blocks.11.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.015227938070893288,
+   "qkv_columns": 0.01578909158706665,
+   "mlp_columns": 0.01496454793959856
+  },
+  "single_transformer_blocks.12.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.016910821199417114,
+   "qkv_columns": 0.015273400582373142,
+   "mlp_columns": 0.018054194748401642
+  },
+  "single_transformer_blocks.13.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.018029361963272095,
+   "qkv_columns": 0.016259249299764633,
+   "mlp_columns": 0.019316302612423897
+  },
+  "single_transformer_blocks.14.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.017970580607652664,
+   "qkv_columns": 0.01668674498796463,
+   "mlp_columns": 0.018811894580721855
+  },
+  "single_transformer_blocks.15.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.01933240331709385,
+   "qkv_columns": 0.019842885434627533,
+   "mlp_columns": 0.019051985815167427
+  },
+  "single_transformer_blocks.16.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.021609684452414513,
+   "qkv_columns": 0.020314857363700867,
+   "mlp_columns": 0.02245739847421646
+  },
+  "single_transformer_blocks.17.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.023861154913902283,
+   "qkv_columns": 0.021992580965161324,
+   "mlp_columns": 0.02515006810426712
+  },
+  "single_transformer_blocks.18.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.02799796313047409,
+   "qkv_columns": 0.025046344846487045,
+   "mlp_columns": 0.02997654490172863
+  },
+  "single_transformer_blocks.19.attn.to_qkv_mlp_proj": {
+   "all_columns": 0.03508101403713226,
+   "qkv_columns": 0.027605708688497543,
+   "mlp_columns": 0.03965955972671509
+  }
+ }
+}
