@@ -1223,89 +1223,89 @@
   },
   "tt_commit": "f93da91"
  },
- "07_K5_mis_1": {
+ "07_K5_mis_1r": {
   "cells": [
    {
     "cell": "cancel",
     "keys": 8,
-    "flag_down_after_last_key_s": 1.0455400943756104,
-    "first_big_step_after_last_key_s": 1.9449100494384766,
-    "paused_s": 2.4542429447174072,
-    "dropped_s": 0.26605916023254395,
+    "flag_down_after_last_key_s": 1.0138258934020996,
+    "first_big_step_after_last_key_s": 1.953089952468872,
+    "paused_s": 2.4222919940948486,
+    "dropped_s": 0.27176570892333984,
     "restores": 1,
-    "restore_end_after_last_key_s": 0.8301601409912109,
+    "restore_end_after_last_key_s": 0.7990679740905762,
     "ttft_s": null,
     "window": [
-     1795631478.49323,
-     1795631481.8705752
+     1795632160.750956,
+     1795632164.152692
     ],
     "budget_samples": 13,
     "over": 0,
-    "max_total_gib": 19.81852611154318,
-    "max_trainer_gib": 14.577854074537754,
-    "busy_mhz": 985.7142857142857,
-    "busy_samples": 7,
+    "max_total_gib": 19.829939551651478,
+    "max_trainer_gib": 14.584354296326637,
+    "busy_mhz": 1035.875,
+    "busy_samples": 8,
     "die_c_first_last": [
-     65.4,
-     67.7
+     65.1,
+     66.0
     ]
    },
    {
     "cell": "idle",
     "keys": 8,
-    "flag_down_after_last_key_s": 2.224669933319092,
-    "first_big_step_after_last_key_s": 2.916221857070923,
-    "paused_s": 3.630812168121338,
-    "dropped_s": 0.26776909828186035,
+    "flag_down_after_last_key_s": 2.1817381381988525,
+    "first_big_step_after_last_key_s": 2.8596670627593994,
+    "paused_s": 3.5941669940948486,
+    "dropped_s": 0.275454044342041,
     "restores": 1,
-    "restore_end_after_last_key_s": 0.7863879203796387,
+    "restore_end_after_last_key_s": 0.8256499767303467,
     "ttft_s": null,
     "window": [
-     1795631482.681707,
-     1795631487.051011
+     1795632164.9582982,
+     1795632169.273174
     ],
-    "budget_samples": 16,
+    "budget_samples": 15,
     "over": 0,
-    "max_total_gib": 19.82745250314474,
-    "max_trainer_gib": 14.583606638014317,
-    "busy_mhz": 954.125,
-    "busy_samples": 8,
+    "max_total_gib": 19.83056516200304,
+    "max_trainer_gib": 14.416614405810833,
+    "busy_mhz": 762.3333333333334,
+    "busy_samples": 9,
     "die_c_first_last": [
-     64.9,
-     66.7
+     66.5,
+     67.1
     ]
    },
    {
     "cell": "send",
     "keys": 8,
-    "flag_down_after_last_key_s": 4.312610864639282,
-    "first_big_step_after_last_key_s": 5.032243967056274,
-    "paused_s": 5.719212055206299,
-    "dropped_s": 0.2751297950744629,
+    "flag_down_after_last_key_s": 4.379464864730835,
+    "first_big_step_after_last_key_s": 5.080699682235718,
+    "paused_s": 5.7698469161987305,
+    "dropped_s": 0.27919602394104004,
     "restores": 1,
-    "restore_end_after_last_key_s": 0.7785158157348633,
-    "ttft_s": 2.9120099544525146,
+    "restore_end_after_last_key_s": 0.8258178234100342,
+    "ttft_s": 2.995962142944336,
     "window": [
-     1795631487.845592,
-     1795631494.3223171
+     1795632170.080925,
+     1795632176.591008
     ],
     "budget_samples": 24,
     "over": 0,
-    "max_total_gib": 20.540724843740463,
-    "max_trainer_gib": 14.592395700514317,
-    "busy_mhz": 1097.5263157894738,
-    "busy_samples": 19,
+    "max_total_gib": 20.543639183044434,
+    "max_trainer_gib": 14.408420458436012,
+    "busy_mhz": 1122.1666666666667,
+    "busy_samples": 18,
     "die_c_first_last": [
-     67.2,
-     67.5
+     64.6,
+     68.4
     ]
    }
   ],
   "run_budget": {
-   "samples": 86,
+   "samples": 88,
    "over": 0,
    "limit_gib": 22.355,
-   "max_gib": 20.540724843740463
+   "max_gib": 20.543639183044434
   },
   "tt_commit": "0dbfd4c"
  },
