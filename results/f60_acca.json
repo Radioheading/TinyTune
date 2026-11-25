@@ -1,0 +1,136 @@
+{
+ "generated_at": "2026-11-25T03:00:13-05:00",
+ "commit": "754ca6a",
+ "note": "f60 official, 60-layer config + --sigma-grid-steps 290 (#4 01:3x)",
+ "platform": "macOS-26.6-arm64-arm-64bit",
+ "pattern": "ACCA",
+ "arms": {
+  "A": {
+   "name": "mflux bf16 gc0 \u5e38\u9a7b",
+   "segments": [
+    {
+     "tag": "f60_01_bf16res_s0",
+     "source": "/Users/Shared/dev/scratch/inkling/work/DA/f60/out/f60_01_bf16res_s0.json",
+     "seed": 0,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 605.8037189590978,
+     "sum_step_s": 599.7545180419693,
+     "steady_median_s": 1.1877874585334212,
+     "steady_mean_s": 1.1913849855978143,
+     "first20_mean_s": 1.4211957646009978,
+     "peak_metal_gb": 43.635989744,
+     "peak_rss_gb": 13.795360768,
+     "swap_delta_mb": 1227.882496,
+     "mhz": 1177.0,
+     "watts": 28.5,
+     "die_c_max": 79.2,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "02:19:43.549",
+      "02:28:51.586"
+     ]
+    },
+    {
+     "tag": "f60_04_bf16res_s1",
+     "source": "/Users/Shared/dev/scratch/inkling/work/DA/f60/out/f60_04_bf16res_s1.json",
+     "seed": 1,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 595.2212476249551,
+     "sum_step_s": 589.435508791008,
+     "steady_median_s": 1.1789712499594316,
+     "steady_mean_s": 1.1801501571544972,
+     "first20_mean_s": 1.1909327666449827,
+     "peak_metal_gb": 43.63599384,
+     "peak_rss_gb": 13.783842816,
+     "swap_delta_mb": 1999.634432,
+     "mhz": 1141.0,
+     "watts": 27.3,
+     "die_c_max": 79.2,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "02:41:27.212",
+      "02:50:30.081"
+     ]
+    }
+   ],
+   "mean_total_s": 600.5124832920264,
+   "mean_sum_step_s": 594.5950134164887,
+   "mean_steady_median_s": 1.1833793542464264,
+   "mean_mhz": 1159.0
+  },
+  "C": {
+   "name": "int8 --fused --bf16-attention \u5e38\u9a7b",
+   "segments": [
+    {
+     "tag": "f60_02_int8fusedattn_s0",
+     "source": "/Users/Shared/dev/scratch/inkling/work/DA/f60/out/f60_02_int8fusedattn_s0.json",
+     "seed": 0,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 259.86925054108724,
+     "sum_step_s": 253.2622294999892,
+     "steady_median_s": 0.5110552920377813,
+     "steady_mean_s": 0.5099997630436479,
+     "first20_mean_s": 0.4509248749993276,
+     "peak_metal_gb": 21.949205224,
+     "peak_rss_gb": 9.127378944,
+     "swap_delta_mb": -25.165824,
+     "mhz": 1173.0,
+     "watts": 32.9,
+     "die_c_max": 75.5,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "02:30:21.234",
+      "02:34:15.834"
+     ]
+    },
+    {
+     "tag": "f60_03_int8fusedattn_s1",
+     "source": "/Users/Shared/dev/scratch/inkling/work/DA/f60/out/f60_03_int8fusedattn_s1.json",
+     "seed": 1,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 257.7383564999327,
+     "sum_step_s": 251.80164187494665,
+     "steady_median_s": 0.5076715830364265,
+     "steady_mean_s": 0.5072797129543134,
+     "first20_mean_s": 0.44223656664835287,
+     "peak_metal_gb": 21.949203688,
+     "peak_rss_gb": 9.12777216,
+     "swap_delta_mb": -50.331648,
+     "mhz": 1194.0,
+     "watts": 33.4,
+     "die_c_max": 70.5,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "02:35:41.052",
+      "02:39:34.401"
+     ]
+    }
+   ],
+   "mean_total_s": 258.80380352051,
+   "mean_sum_step_s": 252.53193568746792,
+   "mean_steady_median_s": 0.5093634375371039,
+   "mean_mhz": 1183.5
+  }
+ },
+ "ratios": {
+  "C": {
+   "total_ratio": 2.3203387087950444,
+   "paired_total_ratios": [
+    2.331186616722534,
+    2.3094011140135073
+   ],
+   "sum_step_ratio": 2.354533939629545,
+   "steady_ratio": 2.3232514684767196,
+   "frequency_ratio": 1.0211389128559103,
+   "equal_frequency_ratio": 2.2723046586340994
+  }
+ }
+}
