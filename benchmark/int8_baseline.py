@@ -6,7 +6,9 @@ final LoRA under ``--run-root``). The only change: when mflux enters
 ``TrainingTrainer.train`` (data encoded, LoRA injected), every linear in
 the double- and single-stream blocks becomes an ``Int8BaseLinear``; the
 LoRA branch, attention and elementwise ops stay stock unless ``--fused``
-switches on every elementwise fusion (``tinytune.lora.set_fusions``). The
+switches on every elementwise fusion (``tinytune.lora.set_fusions``).
+``--smooth-calib`` / ``--smooth-alpha`` turn on SmoothQuant and
+``--grad-rounding stochastic`` the SR dY of #10 (both off by default). The
 conversion time is printed; it falls before the first step, so it is in the
 total wall time but not in the step times.
 
@@ -20,20 +22,48 @@ import mflux_baseline
 from mflux.models.common.training.trainer import TrainingTrainer
 
 from tinytune import lora
+from tinytune import smooth
 
 
-def _install_int8_base(fused):
+def _quant_variants(transformer, args, train_seed):
+    """``convert_base_linears`` keywords for SmoothQuant / SR dY (#10)."""
+    kwargs = {}
+    if args.smooth_calib:
+        kwargs["smooth"] = smooth.smooth_scales_from_amax(
+            lora.base_linear_weight_amax(transformer),
+            smooth.load_calibration(args.smooth_calib), args.smooth_alpha)
+    if args.grad_rounding == "stochastic":
+        kwargs["seeds"] = lora.StepSeed(train_seed)
+    return kwargs
+
+
+def _install_int8_base(args):
     train = TrainingTrainer.train
+    compute_loss = TrainingTrainer.compute_loss
 
     def int8_train(**kwargs):
         start = time.monotonic()
         transformer = kwargs["adapter"].transformer()
-        count = lora.convert_base_linears(transformer, "int8")
-        lora.set_fusions(transformer, fused)
+        variants = _quant_variants(transformer, args,
+                                   kwargs["training_spec"].seed)
+        count = lora.convert_base_linears(transformer, "int8", **variants)
+        lora.set_fusions(transformer, args.fused)
         print(
             f"int8_baseline: {count} block linears converted in "
-            f"{time.monotonic() - start:.1f} s, fusions {fused}",
+            f"{time.monotonic() - start:.1f} s, fusions {args.fused}, "
+            f"smooth {args.smooth_calib} alpha {args.smooth_alpha}, "
+            f"dY rounding {args.grad_rounding}",
             flush=True)
+        if "seeds" in variants:
+            iterator = kwargs["training_state"].iterator
+
+            def seeded_loss(*loss_args):
+                # The SR step is mflux's iteration count when the loss is
+                # built; the seed base is a graph input, nothing recompiles.
+                variants["seeds"].set_step(iterator.num_iterations)
+                return compute_loss(*loss_args)
+
+            TrainingTrainer.compute_loss = staticmethod(seeded_loss)
         return train(**kwargs)
 
     TrainingTrainer.train = staticmethod(int8_train)
@@ -44,7 +74,15 @@ if __name__ == "__main__":
     parser.add_argument("--fused",
                         action="store_true",
                         help="Turn on every elementwise fusion.")
+    parser.add_argument("--smooth-calib",
+                        help="SmoothQuant: h200 calib_*.safetensors (#10).")
+    parser.add_argument("--smooth-alpha", type=float, default=0.5)
+    parser.add_argument("--grad-rounding",
+                        choices=("nearest", "stochastic"),
+                        default="nearest",
+                        help="dY rounding; stochastic seeds from the "
+                        "training seed, step and layer (quant.sr_seed).")
     own, rest = parser.parse_known_args()
     sys.argv[1:] = rest
-    _install_int8_base(own.fused)
+    _install_int8_base(own)
     mflux_baseline.main()

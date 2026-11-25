@@ -35,17 +35,22 @@ def input_groups(names):
 
 def smooth_scales(weights, amax_x, alpha):
     """{name: fp32 s [K]} from ``weights`` {name: [N, K]} and input amax."""
+    return smooth_scales_from_amax(
+        {
+            n: np.abs(np.asarray(w, dtype=np.float32)).max(0)
+            for n, w in weights.items()
+        }, amax_x, alpha)
+
+
+def smooth_scales_from_amax(amax_w, amax_x, alpha):
+    """``smooth_scales`` from per-input-channel ``max|W_j|`` {name: [K]}."""
     scales = {}
-    for group in input_groups(list(weights)):
-        k = weights[group[0]].shape[1]
+    for group in input_groups(list(amax_w)):
+        k = amax_w[group[0]].shape[0]
         if alpha == 0:
             s = np.ones(k, dtype=np.float32)
         else:
-            w_max = np.max([
-                np.abs(np.asarray(weights[n], dtype=np.float32)).max(0)
-                for n in group
-            ],
-                           axis=0)
+            w_max = np.max([amax_w[n] for n in group], axis=0)
             x_max = np.asarray(amax_x[group[0]], dtype=np.float32)
             s = np.clip(
                 np.power(x_max, np.float32(alpha)) /

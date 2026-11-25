@@ -445,3 +445,13 @@ def test_convert_base_linears_keeps_bf16_layers():
                                            name.endswith("attn.to_out"))
         assert isinstance(
             module, lora.Bf16BaseLinear if kept else lora.Int8BaseLinear), name
+
+
+def test_base_linear_weight_amax_by_name():
+    """Column max|W| per diffusers name, through a LoRALinear wrapper too."""
+    model = _fake_klein(1, 1)
+    amax = lora.base_linear_weight_amax(model)
+    assert len(amax) == 14
+    for name, module in _base_modules(model).items():
+        w = np.abs(np.array(module.weight.astype(mx.float32)))
+        np.testing.assert_array_equal(amax[name], w.max(0))

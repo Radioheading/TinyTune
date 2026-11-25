@@ -34,6 +34,7 @@ import functools
 import mlx.core as mx
 from mlx import nn
 from mlx.utils import tree_map_with_path
+import numpy as np
 
 from mflux.models.common.config.model_config import ModelConfig
 from mflux.models.common.lora.layer.linear_lora_layer import LoRALinear
@@ -114,6 +115,24 @@ class StepSeed:
         """uint32 ``[1]`` seed of ``layer`` at the current step."""
         offset = (layer * _SR_LAYER_MUL) % 2**32
         return self.base + mx.array([offset], dtype=mx.uint32)
+
+
+def base_linear_weight_amax(transformer):
+    """{diffusers name: fp32 numpy max|W_j| over output rows} of the stock
+    base linears, the weight side of ``smooth.smooth_scales_from_amax``."""
+    found = {}
+    for (root, block, path), (_, name) in base_linear_table(
+            len(transformer.transformer_blocks),
+            len(transformer.single_transformer_blocks)).items():
+        module = getattr(transformer, root)[block]
+        for part in path.split("."):
+            module = getattr(module, part)
+        if "linear" in module and isinstance(module.linear, nn.Linear):
+            module = module.linear
+        assert isinstance(module, nn.Linear), f"{name} is {type(module)}"
+        found[name] = np.array(
+            mx.max(mx.abs(module.weight.astype(mx.float32)), axis=0))
+    return found
 
 
 def quantize_weight(w, s=None):
