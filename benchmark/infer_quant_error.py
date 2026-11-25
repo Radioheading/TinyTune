@@ -17,7 +17,7 @@ a different choice of int8 block linears:
   keep:<n>    O with the last single-stream linears ``LAST_BLOCK_KEEPS[n]``
               left bf16 (also with SmoothQuant).
 The reference is A (stock mflux bf16). For the steps in ``--steps`` the
-latents are A's own trajectory (not compiled, same scheduler as mflux), and
+latents are A's own trajectory (not compiled, scheduler ``--scheduler``), and
 each variant is run on the same latents: RMS(out - A) / RMS(A) of the
 conditional prediction (no CFG) and of the CFG prediction
 ``uncond + g * (cond - uncond)``.
@@ -114,7 +114,7 @@ class _SpliceLinear(nn.Module):
 class Model:
     """mflux bf16 klein with block linears swapped per variant."""
 
-    def __init__(self, size, steps, guidance):
+    def __init__(self, size, steps, guidance, scheduler):
         self.flux = Flux2Klein(model_config=ModelConfig.flux2_klein_base_4b())
         self.transformer = self.flux.transformer
         self.blocks = [(root, i, b)
@@ -122,6 +122,7 @@ class Model:
                        for i, b in enumerate(getattr(self.transformer, root))]
         self.stock = [b.leaf_modules() for _, _, b in self.blocks]
         self.size, self.steps, self.guidance = size, steps, guidance
+        self.scheduler = scheduler
         self.table = lora.base_linear_table(
             len(self.transformer.transformer_blocks),
             len(self.transformer.single_transformer_blocks))
@@ -133,7 +134,8 @@ class Model:
                       num_inference_steps=self.steps,
                       height=self.size,
                       width=self.size,
-                      guidance=self.guidance)
+                      guidance=self.guidance,
+                      scheduler=self.scheduler)
 
     def set_stock(self, ours):
         """Stock linears; O's fusions and bf16 attention if ``ours``."""
@@ -271,6 +273,12 @@ def main():
     parser.add_argument("--guidance", type=float, default=4.0)
     parser.add_argument("--prompt", default="a dog in the snow")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--scheduler",
+                        default="linear",
+                        help="mflux scheduler; ``linear`` (Config's default) "
+                        "passes step indices as timesteps, "
+                        "``flow_match_euler_discrete`` (generate_image's "
+                        "default) sigma * 1000 as h200 (#18 (a))")
     parser.add_argument("--eval-steps", type=int, nargs="+", default=[0, 14])
     parser.add_argument("--calib-prompts",
                         type=Path,
@@ -289,7 +297,7 @@ def main():
     args = parser.parse_args()
 
     mx.random.seed(args.seed)
-    model = Model(args.size, args.steps, args.guidance)
+    model = Model(args.size, args.steps, args.guidance, args.scheduler)
     prompts = [
         line.strip()
         for line in args.calib_prompts.read_text(encoding="utf-8").splitlines()

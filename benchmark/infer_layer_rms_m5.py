@@ -89,7 +89,8 @@ class Probe:
                         num_inference_steps=args.steps,
                         height=args.size,
                         width=args.size,
-                        guidance=1.0)
+                        guidance=1.0,
+                        scheduler=args.scheduler)
         pe, ti, _, _ = self.flux._encode_prompt_pair(  # pylint: disable=protected-access
             prompt=args.prompt,
             negative_prompt=None,
@@ -187,6 +188,12 @@ def main():
     parser.add_argument("--size", type=int, default=512)
     parser.add_argument("--steps", type=int, default=28)
     parser.add_argument("--step", type=int, default=0)
+    parser.add_argument("--scheduler",
+                        default="linear",
+                        help="mflux scheduler; ``linear`` (Config's default) "
+                        "passes step indices as timesteps, "
+                        "``flow_match_euler_discrete`` (generate_image's "
+                        "default) sigma * 1000 as h200 (#18 (a))")
     parser.add_argument("--prompt", default="a dog in the snow")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--ref-rows", type=int, default=128)
