@@ -20,7 +20,7 @@
 |---|---|---|
 | Apple M5 Max, 48 GB | `README.md` | — |
 | FLUX.2-klein-base-4B; 512², 500 steps | `README.md`;`results/f60_acca.json` `segments[].steps` = 500 | — |
-| LoRA on 60 layers, sigma grid 290 | `quality_section.md` 第 3 节;`docs/PLAN.md` M1 | M5 训练配置 |
+| LoRA rank 16 on 60 layers, sigma grid 290 | `speed_section.md` 第 1 节"两组共用的设置";`quality_section.md` 第 3 节 | M5 训练配置 |
 | Splash 1.7.2, Qwen3.8-27B-4bit; ≈ 3.55k tokens, 96 output tokens | `preempt_section.md` 第 4 节"请求 trace" | — |
 | 5 subjects; 25 prompts × 4 inference seeds = 100 images | `quality_section.md` 开头 | — |
 | dinov2-base / CLIP ViT-B/16;identifier removed | `quality_section.md` 开头 | — |
@@ -31,7 +31,7 @@
 
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
-| speed from 2 runs per arm | `results/f60_acca.json` | — |
+| speed from 2 runs per arm, no CI; breakdown from older 100-layer config | `speed_section.md` 第 6 节 | — |
 | Gate 1 (15 clusters) failed on DINO / CLIP-I, driven by one run | `quality_section.md` 第 2 节"为什么换判据"(DINO −0.35 δ [−1.42, +0.39],CLIP-I −0.09 δ [−1.15, +0.74];can 种子 2) | 实测;海报只写结论不写数 |
 | Gate 1′ fixed before the new seeds | `quality_section.md` 第 2 节(PI2 01:28,未看 can 5–9 任何画质数) | — |
 | dog × 2 seeds | `quality_section.md` 第 3 节 | — |
@@ -42,19 +42,30 @@
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
 | 100 GEMMs;weight per output channel;activation per token;forward / backward 公式;LoRA sees bf16 x, dY | `tinytune/quant.py` 模块 docstring;`results/sq/base_linears.json`(100 项) | 格式定义 |
-| SwiGLU, q/k norm + RoPE, each within 1 bf16 ulp of an fp32 reference | `results/fused_ops.json` `swiglu_concat.tests`、`norm_rope.tests` | 单测;头条臂具体用了哪些融合，以 #19 速度节为准 |
-| headline arm: int8 + fused + bf16 attention | `results/f60_acca.json` `arms.C.name` | — |
+| SwiGLU and q/k norm + RoPE within 1 bf16 ulp of an fp32 reference;LayerNorm + modulation, gated residual | `speed_section.md` 第 3 节"数值";`results/fused_ops.json` tests 字段 | 单测 |
+| linear glue / proj unpack / LoRA reuses h: bit-identical | `speed_section.md` 第 3 节"数值"(#3 K2b 21:1x;`keep_lora_h.json` `first_loss_equal`) | — |
+| bf16 attention changes numerics, not lossless | `speed_section.md` 第 3 节"数值"、第 6 节 | — |
+| own flash-attention backward 1.00–1.01× vs MLX, not used | `speed_section.md` 结论第 3 条、第 4 节;`results/flash_attn_bwd.json` | 实测 |
 | keeps its first 8.5 GiB resident;pre-reads next chunk | `preempt_section.md` 第 1 节"各行配置"g3 / P3 | — |
 | int8 lower trainer peak frees the 8.5 GiB | `preempt_section.md` 第 1 节 g3(PI3 05:0x) | — |
 | footprint ≤ 22.355 GiB, sampled every 0.25 s, one sample over rejects | `preempt_section.md` 第 4 节"内存上限" | — |
 | 示意图条长:B 6.38 s (n0, 3 runs), g3 3.63 s (6 runs) | `preempt_section.md` 第 1 节 TTFT 绝对值表,10% 冷 p50,n0+n5 / n4+n6 | 实测;条内分段未测，海报已注明 |
 
-## Result 1 训练速度(#19 速度节出来前的占位)
+## Result 1 训练速度(#19 速度节,main `cd4a463`)
 
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
-| 2.320× | 同标题条 | 实测 |
-| per-pair 2.331× / 2.309× | `results/f60_acca.json` `ratios.C.paired_total_ratios` = 2.3312 / 2.3094,由 JSON 取整 | 实测 |
+| 图 `speed_bars.png` | `results/report/speed_bars.png`(`report_figures.py speed`) | — |
+| A / C\*: 2.320× measured, 2.272× equal clock | `speed_section.md` 第 1.1 节;`speed_tables.md`;`results/f60_acca.json` | 整段实测;等频估算;每臂 2 段 |
+| A′ / C′: 2.056× / 2.021× | `speed_section.md` 第 1.2 节;`results/s60_abccba.json` | 同上 |
+| A′ / B′: 1.785× / 1.762× | 同上 | 同上 |
+| 2 runs per arm (seeds 0 / 1), one A C C A or A B C C B A session | `speed_section.md` 第 1.1、1.2 节 | — |
+| 1.213 s/step vs 1.455 with checkpointing | `speed_section.md` 第 2 节;`results/mflux_baseline_512.json` | 稳态，每格 1 次，实测 |
+| Goal ≥ 1.2× | `README.md` | — |
+| bf16 GEMM instead of fp32 1.156×, int8 on top 1.162× (with checkpointing) | `speed_section.md` 第 3 节;`results/m5_three_arm_512.json` `06_K2_s3_steady` | 旧 100 层配置，同进程稳态，1 组，实测 |
+| all fusion + linear glue vs unfused int8 1.305× | `speed_section.md` 第 3 节;`results/fused_step.json` CJJC | 同上 |
+| bf16 attention alone 1.152× (60-layer, full run) | `speed_section.md` 第 1.2 节 B′ / C′ | 500 步整段，实测 |
+| 不能相乘 | `speed_section.md` 第 3 节 | — |
 
 ## Result 2 训练画质(h200 仿真)
 
@@ -102,17 +113,19 @@
 | 海报原文 | 出处 |
 |---|---|
 | 2.32× | 2.320× 取两位 |
+| 1.79× against the strict baseline | `speed_section.md` A′ / B′ 1.785× 取两位 |
 | non-inferior / on par | 同 Result 2 / 3 |
 | 1.38–3.34× (cold to warm) | 同标题条(冷下界到热上界) |
 
-## Negative results(前三条不在 `results/report/` 各节里，出处是 issue 帖)
+## Negative results(SR、SmoothQuant 两条不在 `results/report/` 各节里，出处是 issue 帖)
 
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
 | SR of dY: failed the original Gate 1 like naive | #8(SR 臂 15 簇,00:44:DINO [−2.20, +0.33]、CLIP-I [−2.99, +0.19] 不过);`docs/handoff/H2.md` | 实测 |
 | forward-only int8 +0.0020 = W8A8G8 +0.0020, 3 seeds | #10 QX 00:59 表(can 种子 0–2,500 步均值配对 loss 差) | 实测，各 1 次 |
 | SmoothQuant α = 0.5: +0.0020 → +0.0016;target ≤ +0.0007 | #10 QX 00:59、PI 01:01 | 实测，各 1 次 |
-| group-wise g ≤ 256 slower than bf16: 0.39–0.87× | #10 PI 00:18(g256 0.62–0.87×、g128 0.39–0.55×);`results/int8_group_cost.json` | 实测,kernel 级，冷 GPU,1 次 |
+| group-wise g ≤ 256 slower than bf16: 0.41–0.80× (forward GEMM incl. quantization) | `speed_section.md` 第 4 节(256 0.65–0.80×、128 0.41–0.52×);`results/int8_group_cost.json` | 实测,kernel 级。#10 PI 00:18 的 0.39–0.87× 是另一种切法(含 dX),海报按速度节 |
+| own flash-attention backward 1.00–1.01× | `speed_section.md` 第 4 节(N = 1536 1.014×、N = 8704 1.003×) | 实测 |
 | LLM needs ≥ 17.67 GiB, only 15.1 left | `preempt_section.md` 第 3.3 节 | 实测 |
 | normalized rates sum ≈ 1.05 | `preempt_section.md` 第 3.1 节(d1 三档 1.045–1.055) | 实测，每臂 4 次 |
 | ANE: cold TTFT 9% slower | `preempt_section.md` 第 3.2 节(1.093) | 实测，各 3 次 |
