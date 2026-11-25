@@ -46,9 +46,9 @@ def fixture_mflux(h200):
     return mflux_lora.to_mflux(*h200)
 
 
-def _convert(tmp_path, tensors, lora_layers, name="out"):
+def _convert(tmp_path, tensors, lora_layers, name="out", layers="recipe"):
     zip_path = _write_zip(tmp_path / f"{name}.zip", tensors, lora_layers)
-    mflux_lora.convert(zip_path, tmp_path / name, MODEL)
+    mflux_lora.convert(zip_path, tmp_path / name, MODEL, layers)
     return tmp_path / name / WEIGHTS
 
 
@@ -63,7 +63,7 @@ def test_round_trip_bitwise(tmp_path, h200, mflux):
                            t.view(torch.int16)), k
     assert (out_meta["r"], out_meta["lora_alpha"]) == (metadata["r"],
                                                        metadata["lora_alpha"])
-    assert set(out_meta["target_modules"]) == mflux_lora.recipe_layers(
+    assert set(out_meta["target_modules"]) == mflux_lora.layer_set(
         mflux_lora.base_shapes(MODEL))
 
 
@@ -125,6 +125,34 @@ def test_untransposed_factor_fails(tmp_path, mflux):
     tensors[key] = tensors[key].T.contiguous()
     with pytest.raises(AssertionError, match="to_v A"):
         _convert(tmp_path, tensors, lora_layers)
+
+
+def _with_mflux100_extras(tensors, lora_layers):
+    """The recipe adapter plus zero factors on the 40 extra mflux100 layers."""
+    shapes = mflux_lora.base_shapes(MODEL)
+    extras = mflux_lora.layer_set(shapes,
+                                  "mflux100") - mflux_lora.layer_set(shapes)
+    tensors, targets = dict(tensors), list(lora_layers["targets"])
+    for name in extras:
+        out_dim, in_dim = shapes[name]
+        tensors[f"transformer.{name}.lora_A.weight"] = torch.zeros(16, in_dim)
+        tensors[f"transformer.{name}.lora_B.weight"] = torch.zeros(out_dim, 16)
+        targets.append({"module_path": name, "rank": 16, "alpha": 16})
+    return tensors, {"targets": targets}
+
+
+def test_mflux100_layer_set(tmp_path, mflux):
+    shapes = mflux_lora.base_shapes(MODEL)
+    assert len(mflux_lora.layer_set(shapes)) == 60
+    assert len(mflux_lora.layer_set(shapes, "mflux100")) == 100
+    full = _with_mflux100_extras(*mflux)
+    out_state, _ = mflux_lora.load_diffusers(
+        _convert(tmp_path, *full, "m100", layers="mflux100"))
+    assert len(out_state) == 200
+    with pytest.raises(AssertionError, match="vs recipe: 100 layers"):
+        _convert(tmp_path, *full, "as_recipe")
+    with pytest.raises(AssertionError, match="vs mflux100: 60 layers"):
+        _convert(tmp_path, *mflux, "short", layers="mflux100")
 
 
 def _forward(transformer, lora_dir, name, inputs):

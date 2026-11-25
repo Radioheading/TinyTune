@@ -1,6 +1,6 @@
 --- a/examples/dreambooth/train_dreambooth_lora_flux2_klein.py
 +++ b/examples/dreambooth/train_dreambooth_lora_flux2_klein.py
-@@ -639,6 +639,20 @@
+@@ -639,6 +639,27 @@
      )
  
      parser.add_argument(
@@ -18,10 +18,17 @@
 +    )
 +    parser.add_argument("--sq_alpha", type=float, default=0.5, help="SmoothQuant migration strength.")
 +    parser.add_argument(
++        "--sigma_grid",
++        type=str,
++        default="none",
++        choices=["none", "mflux500"],
++        help="Diagnostic: draw training sigmas like mflux with steps=500 (TinyTune examples/dreambooth/mflux_sigma.py).",
++    )
++    parser.add_argument(
          "--lora_layers",
          type=str,
          default=None,
-@@ -1311,6 +1325,15 @@
+@@ -1311,6 +1332,15 @@
          target_modules=target_modules,
      )
      transformer.add_adapter(transformer_lora_config)
@@ -37,7 +44,21 @@
  
      def unwrap_model(model):
          model = accelerator.unwrap_model(model)
-@@ -1950,6 +1973,9 @@
+@@ -1848,6 +1878,13 @@
+                 # Add noise according to flow matching.
+                 # zt = (1 - texp) * x + texp * z1
+                 sigmas = get_sigmas(timesteps, n_dim=model_input.ndim, dtype=model_input.dtype)
++                if args.sigma_grid == "mflux500":
++                    from examples.dreambooth import mflux_sigma
++
++                    grid = mflux_sigma.sigma_grid(model_input.shape[-2] * model_input.shape[-1], 500)
++                    sigma = mflux_sigma.sample(grid, bsz, model_input.device)
++                    timesteps = sigma * 1000
++                    sigmas = sigma.to(model_input.dtype).view(bsz, *[1] * (model_input.ndim - 1))
+                 noisy_model_input = (1.0 - sigmas) * model_input + sigmas * noise
+ 
+                 # [B, C, H, W] -> [B, H*W, C]
+@@ -1950,6 +1987,9 @@
              logs = {"loss": loss.detach().item(), "lr": lr_scheduler.get_last_lr()[0]}
              progress_bar.set_postfix(**logs)
              accelerator.log(logs, step=global_step)

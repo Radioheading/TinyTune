@@ -10,12 +10,16 @@ mflux module paths are diffusers' except the double-stream ``attn.to_out``,
 which diffusers calls ``attn.to_out.0``. mflux loads ``to_qkv_mlp_proj``
 unchanged from the diffusers weights, so its rows need no reordering.
 
-The output must hold exactly the layers of the TinyTune recipe (#1, the
-defaults of diffusers' train_dreambooth_lora_flux2_klein.py); any other layer
-set is an error. Tensors are copied bit for bit and alpha goes into the
+The output must hold exactly one named layer set, by default the TinyTune
+recipe (#1, the defaults of diffusers' train_dreambooth_lora_flux2_klein.py,
+60 layers); any other set is an error. ``mflux100`` is the set of mflux's
+README config that the M5 M4 runs used (#16): the recipe plus the
+double-stream ``add_{q,k,v}_proj``, ``to_add_out``, ``ff.*`` and
+``ff_context.*``. Tensors are copied bit for bit and alpha goes into the
 adapter metadata, so ``load_lora_weights`` applies the same scale.
 
 usage: python -m examples.dreambooth.mflux_lora CHECKPOINT_ZIP OUT_DIR
+       [--layers recipe|mflux100]
 """
 import argparse
 import json
@@ -28,9 +32,18 @@ from diffusers import Flux2KleinPipeline
 from safetensors import safe_open
 import safetensors.torch
 
-RECIPE = re.compile(r"transformer_blocks\.\d+\.attn\.(to_q|to_k|to_v|to_out\.0)"
-                    r"|single_transformer_blocks\.\d+\.attn\."
-                    r"(to_qkv_mlp_proj|to_out)")
+LAYER_SETS = {
+    "recipe":
+        re.compile(r"transformer_blocks\.\d+\.attn\.(to_q|to_k|to_v|to_out\.0)"
+                   r"|single_transformer_blocks\.\d+\.attn\."
+                   r"(to_qkv_mlp_proj|to_out)"),
+    "mflux100":
+        re.compile(r"transformer_blocks\.\d+\.(attn\.(to_q|to_k|to_v|to_out\.0"
+                   r"|add_q_proj|add_k_proj|add_v_proj|to_add_out)"
+                   r"|ff\.linear_(in|out)|ff_context\.linear_(in|out))"
+                   r"|single_transformer_blocks\.\d+\.attn\."
+                   r"(to_qkv_mlp_proj|to_out)"),
+}
 DOUBLE_TO_OUT = re.compile(r"(transformer_blocks\.\d+\.attn\.to_out)(\.0)?")
 FACTORS = ("lora_A", "lora_B")
 
@@ -48,9 +61,9 @@ def base_shapes(model):
     }
 
 
-def recipe_layers(shapes):
-    """The diffusers modules the recipe puts a LoRA on."""
-    return {m for m in shapes if RECIPE.fullmatch(m)}
+def layer_set(shapes, layers="recipe"):
+    """The diffusers modules a named layer set puts a LoRA on."""
+    return {m for m in shapes if LAYER_SETS[layers].fullmatch(m)}
 
 
 def to_diffusers_path(path):
@@ -108,11 +121,11 @@ def check_layer_set(have, want, what):
     """Fail with the difference unless two module sets are equal."""
     extra, missing = sorted(have - want), sorted(want - have)
     assert not extra and not missing, (
-        f"{what}: {len(have)} layers, recipe has {len(want)}; "
+        f"{what}: {len(have)} layers, want {len(want)}; "
         f"extra {extra}, missing {missing}")
 
 
-def to_diffusers(tensors, targets, shapes):
+def to_diffusers(tensors, targets, shapes, layers="recipe"):
     """mflux adapter -> (diffusers state dict without prefix, metadata)."""
     modules = {}
     for key, t in tensors.items():
@@ -122,7 +135,7 @@ def to_diffusers(tensors, targets, shapes):
         "adapter and config disagree: "
         f"{sorted(set(modules) ^ set(targets))}")
     check_layer_set({to_diffusers_path(p) for p in modules},
-                    recipe_layers(shapes), "mflux adapter")
+                    layer_set(shapes, layers), f"mflux adapter vs {layers}")
     assert len(set(targets.values())) == 1, (
         f"rank / scale differ between layers: {set(targets.values())}")
     rank, scale = next(iter(targets.values()))
@@ -186,11 +199,11 @@ def save_diffusers(state, metadata, out_dir):
         transformer_lora_adapter_metadata=dict(metadata))
 
 
-def convert(checkpoint, out_dir, model):
+def convert(checkpoint, out_dir, model, layers="recipe"):
     """mflux checkpoint zip -> diffusers LoRA in out_dir; returns metadata."""
     tensors, config = read_checkpoint(checkpoint)
     state, metadata = to_diffusers(tensors, expand_targets(config),
-                                   base_shapes(model))
+                                   base_shapes(model), layers)
     save_diffusers(state, metadata, out_dir)
     return metadata
 
@@ -202,8 +215,11 @@ def main():
     parser.add_argument("--model",
                         default=os.path.expanduser(
                             "~/inkling_dm/models/flux2/FLUX.2-klein-base-4B"))
+    parser.add_argument("--layers",
+                        choices=sorted(LAYER_SETS),
+                        default="recipe")
     args = parser.parse_args()
-    meta = convert(args.checkpoint, args.out_dir, args.model)
+    meta = convert(args.checkpoint, args.out_dir, args.model, args.layers)
     layers, rank, alpha = (len(meta["target_modules"]), meta["r"],
                            meta["lora_alpha"])
     print(f"{layers} layers, r {rank}, alpha {alpha}")
