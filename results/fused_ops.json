@@ -1,0 +1,95 @@
+{
+ "status": "measured, kernel level, 1 run each",
+ "swiglu_concat": {
+  "queue_item": "08_K2_v_fused",
+  "tests": "tests/test_fused.py 6 passed first (vs fp32 reference, <= 1 bf16 ulp)",
+  "method": "single op, 4 rounds A B B A, median of 20-call means; fwd_bwd evaluates outputs and input grads together",
+  "rows": [
+   {
+    "op": "swiglu_concat",
+    "shape": "t2i_512",
+    "tokens": 1536,
+    "attn_dtype": "bf16",
+    "mlp_dtype": "fp32",
+    "median_ms": {
+     "stock/fwd": 1.365335425361991,
+     "fused/fwd": 0.5635364534100518,
+     "stock/fwd_bwd": 4.268884373595938,
+     "fused/fwd_bwd": 1.1685437493724748
+    },
+    "speedup": {
+     "fwd": 2.422798768562569,
+     "fwd_bwd": 3.6531660674993054
+    }
+   },
+   {
+    "op": "swiglu_concat",
+    "shape": "t2i_512",
+    "tokens": 1536,
+    "attn_dtype": "bf16",
+    "mlp_dtype": "bf16",
+    "median_ms": {
+     "stock/fwd": 0.7217197999125347,
+     "fused/fwd": 0.39887812454253435,
+     "stock/fwd_bwd": 2.223165624309331,
+     "fused/fwd_bwd": 0.7236906269099563
+    },
+    "speedup": {
+     "fwd": 1.8093742311395522,
+     "fwd_bwd": 3.0719834438120253
+    }
+   },
+   {
+    "op": "swiglu_concat",
+    "shape": "edit_1024",
+    "tokens": 8704,
+    "attn_dtype": "bf16",
+    "mlp_dtype": "fp32",
+    "median_ms": {
+     "stock/fwd": 7.278654174297117,
+     "fused/fwd": 2.286121851648204,
+     "stock/fwd_bwd": 22.984678123611957,
+     "fused/fwd_bwd": 5.342395827756263
+    },
+    "speedup": {
+     "fwd": 3.183843489816386,
+     "fwd_bwd": 4.302316575682342
+    }
+   },
+   {
+    "op": "swiglu_concat",
+    "shape": "edit_1024",
+    "tokens": 8704,
+    "attn_dtype": "bf16",
+    "mlp_dtype": "bf16",
+    "median_ms": {
+     "stock/fwd": 3.6635812517488375,
+     "fused/fwd": 1.295188526273705,
+     "stock/fwd_bwd": 11.494304175721481,
+     "fused/fwd_bwd": 2.7100729232188314
+    },
+    "speedup": {
+     "fwd": 2.8286084824184377,
+     "fwd_bwd": 4.24132652566019
+    }
+   }
+  ]
+ },
+ "stock_elementwise_ranking": {
+  "queue_item": "08_K2_w_elem",
+  "unit": "ms per single block, fwd + bwd, stock mflux ops",
+  "tokens_1536": {
+   "ln_mod": 0.5380083021009341,
+   "qk_norm_rope": 3.6463364493101835,
+   "swiglu_concat": 4.174444774980657,
+   "gated_resid": 0.44754479895345867
+  },
+  "tokens_8704": {
+   "ln_mod": 2.346010398468934,
+   "qk_norm_rope": 22.91025729791727,
+   "swiglu_concat": 22.605503126396798,
+   "gated_resid": 1.580454147187993
+  }
+ },
+ "step_level": "pending: 08_K2_x_fused_step (int8 gc0 vs int8 gc0 + fused, C E E C)"
+}
