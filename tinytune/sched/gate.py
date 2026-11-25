@@ -158,7 +158,7 @@ class MultiGate:
     in flight every member has ``WANT``; a member whose ``LIVE`` names a
     running process is also flagged (``YieldGate.ensure_flag``) and waited
     for, a dead one has its flag and ack removed. Clearing leaves the flag of
-    a member under ``Hold``. Offers the three methods ``YieldProxy`` calls;
+    a member under ``Hold``. Offers the methods ``YieldProxy`` calls;
     ``on_wait(name, seconds or None)`` reports each member's own ack wait.
     """
 
@@ -170,19 +170,26 @@ class MultiGate:
         self.on_wait = on_wait
         self._raised = []
 
-    def raise_flag(self):
-        """Want every member, flag the live ones."""
+    def ensure_flag(self):
+        """Want every member, flag the live ones (``YieldGate.ensure_flag``);
+        returns whether any flag went up anew."""
         self._raised = []
+        raised = False
         for name, (gate, _) in self.members.items():
             run_dir = gate.flag_path.parent
             with _locked(run_dir):
                 (run_dir / WANT_NAME).write_text("")
                 if is_live(run_dir):
-                    gate.ensure_flag()
+                    raised |= gate.ensure_flag()
                     self._raised.append(name)
                 else:
                     gate.clear_flag()
                     gate.ack_path.unlink(missing_ok=True)
+        return raised
+
+    def raise_flag(self):
+        """As ``ensure_flag``: a parked member is never re-raised."""
+        self.ensure_flag()
 
     def clear_flag(self):
         """Stop wanting; clear each flag no holder keeps."""
