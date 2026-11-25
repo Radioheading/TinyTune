@@ -588,3 +588,29 @@ def test_a_request_finding_its_flag_kept_does_not_wait_for_a_new_ack(tmp_path):
         upstream.server_close()
     kinds = _kinds(tmp_path)
     assert kinds.count("flag_up") == 1 and "flag_held" in kinds, kinds
+
+
+def test_proxy_runs_on_a_multi_gate(tmp_path):
+    """YieldProxy with a MultiGate: a signal and two back-to-back requests on
+    a parked trainer; the second finds its flag held, nothing times out."""
+    trainer = tmp_path / "trainer"
+    trainer.mkdir()
+    stop = _parked_trainer(trainer)
+    proxy, upstream = _signal_proxy(tmp_path, misfire_s=5.0)
+    waits = []
+    proxy.gate = gate_lib.MultiGate({"trainer": (trainer, 1.0)},
+                                    on_wait=lambda _, s: waits.append(s))
+    try:
+        proxy.signal()
+        # pylint: disable=protected-access
+        proxy._begin(98)
+        proxy._begin(99)
+        proxy._end(98, "done")
+        proxy._end(99, "done")
+    finally:
+        proxy.close()
+        upstream.shutdown()
+        upstream.server_close()
+        stop.set()
+    assert waits and None not in waits and max(waits) < 0.5, waits
+    assert not (trainer / gate_lib.FLAG_NAME).exists()
