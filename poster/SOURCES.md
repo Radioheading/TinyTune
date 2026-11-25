@@ -33,7 +33,7 @@
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
 | speed from 2 runs per arm, no CI | `results/ladder60.json`(每臂 2 段) | — |
-| A first S I F session (1.605×) was discarded: CPU rendering overlapped it | `results/ladder60_g1_noisy.json` `ratios["S/F"].total_ratio` = 1.6048;作废原因 #19 PI7 19:0x(渲染吃 CPU) | 实测,作废 |
+| A first S I F F I S session (1.605×) was discarded: CPU rendering overlapped it | `results/ladder60_g1_noisy.json` `pattern` = SIFFIS,`ratios["S/F"].total_ratio` = 1.6048;作废原因 #19 PI7 19:0x(渲染吃 CPU) | 实测,作废 |
 | Gate 1 (15 clusters) failed on DINO / CLIP-I, driven by one run | `quality_section.md` 第 2 节"为什么换判据"(DINO −0.35 δ [−1.42, +0.39],CLIP-I −0.09 δ [−1.15, +0.74];can 种子 2) | 实测;海报只写结论不写数 |
 | Gate 1′ fixed before the new seeds | `quality_section.md` 第 2 节(PI2 01:28,未看 can 5–9 任何画质数) | — |
 | dog × 2 seeds | `quality_section.md` 第 3 节 | — |
@@ -63,10 +63,10 @@
 | S / I 1.161×, 1.113× | `ratios["S/I"]` = 1.1606、1.1130 | 同上 |
 | I / F 1.444×, 1.571× | `ratios["I/F"]` = 1.4439、1.5709 | 同上 |
 | paired S / F 1.692× / 1.660× | `ratios["S/F"].paired_total_ratios` = 1.6920 / 1.6595 | 实测 |
-| one S I F F I S session; seeds 0 / 1 | `pattern` = SIFCCFIS(C 是同组的回退检查臂 F / C 0.995×,海报不列);`segments[].seed` | — |
+| one S I F C C F I S session (C: code-regression check, F / C 0.995×); seeds 0 / 1 | `pattern` = SIFCCFIS;F / C = `ratios["F/C"].total_ratio` 0.9952;`segments[].seed` | — |
 | 60 LoRA layers, sigma grid 290, no checkpointing, TE + VAE offloaded, bf16 attention;S = mflux with bf16 linears | `arms.S.name`、`flags`;口径 #19 PI7 19:0x 第 1 条 | 配置 |
 | Goal was ≥ 1.2× | `README.md` | — |
-| vs mflux's default numerics (fp32 GEMM, fp32 attention; separate session) 2.056× | `results/s60_abccba.json` `ratios.C.total_ratio` = 2.0555(A′ / C′;C′ 与 F 同配置,`results/ladder60.json` `versus_s60.C_over_F.total_ratio` = 0.996);定位按 #19 PI7 19:0x("对照行") | 跨会话,实测。2.320× 不上海报 |
+| vs mflux's default numerics (fp32 GEMM, fp32 attention), F's configuration (C′, separate session) 2.056× | `results/s60_abccba.json` `ratios.C.total_ratio` = 2.0555(A′ / C′;C′ 与 F 同配置,`results/ladder60.json` `versus_s60.C_over_F.total_ratio` = 0.996);定位按 #19 PI7 19:0x("对照行") | 跨会话,实测。2.320× 不上海报 |
 
 ## Result 2 训练画质(h200 仿真)
 

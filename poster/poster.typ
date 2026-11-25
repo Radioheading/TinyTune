@@ -222,12 +222,13 @@
         [I / F: fusion], [1.444×], [1.571×],
       )
       #src[Bars: mean 500-step wall-clock, 2 runs per arm (seeds 0 / 1), one
-        S I F F I S session; paired S / F 1.692× / 1.660×. All arms: 60 LoRA
+        S I F C C F I S session (C: code-regression check, F / C 0.995×);
+        paired S / F 1.692× / 1.660×. All arms: 60 LoRA
         layers, sigma grid 290, no gradient checkpointing, text encoder and
         VAE offloaded after prompt encoding, bf16 attention. S = mflux with
         bf16 linears; F is our final configuration. Goal was ≥ 1.2×.]
-      - Against mflux's default numerics (fp32 GEMM, fp32 attention;
-        separate session) the same F is 2.056× faster.
+      - Against mflux's default numerics (fp32 GEMM, fp32 attention),
+        F's configuration (C′, separate session) is 2.056× faster.
     ])
     #v(0.18in)
     #panel([Result 2 · Training quality (H200 emulation)], [
@@ -330,8 +331,8 @@
     ])
     #v(0.18in)
     #panel([Limitations], [
-      - One machine; speed from 2 runs per arm, no CI. A first S I F
-        session (1.605×) was discarded: CPU rendering overlapped it.
+      - One machine; speed from 2 runs per arm, no CI. A first
+        S I F F I S session (1.605×) was discarded: CPU rendering overlapped it.
       - The original criterion (Gate 1, 15 clusters) *failed* on DINO /
         CLIP-I, driven by one run; Gate 1′ was fixed before the new seeds.
       - M5-trained LoRAs: dog × 2 seeds only.
