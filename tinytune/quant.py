@@ -24,9 +24,27 @@ Per row, with ``amax`` the fp32 max of ``|row|``: ``scale = amax / 127``
 and ``code = clip(rint(v * (127 / amax)), -127, 127)``, i.e. the kernels
 multiply by the fp32 reciprocal instead of dividing by ``scale``. ``rint`` is
 round-half-to-even. A row with ``amax <= MIN_AMAX`` gets scale 0 and all-zero
-codes. ``stochastic`` rounding (``floor(v * inv + u)``, ``u ~ U[0, 1)``) is
-used only for ``dY``, as the first fallback if nearest rounding loses
-quality. Inputs are bf16; ``dY * s_w`` is formed in fp32 before quantizing.
+codes. ``stochastic`` rounding is used only for ``g = dY * s_w`` (SR_DY,
+issue #10): ``code = clip(floor(v * inv + u), -127, 127)`` with ``v * inv``
+and the sum in fp32 and ``u`` a deterministic function of the element and a
+seed, so the M5 kernel and the h200 emulation draw the same numbers:
+
+* ``u = sr_uniform(seed, rows, cols)``: for row ``r`` (token, flattened) and
+  column ``c`` (output channel, absolute even when grouped), in uint32
+  arithmetic mod 2^32::
+
+    h = c * 0x9E3779B1 + r * 0x85EBCA77 + seed
+    h ^= h >> 15; h *= 0x2C1B3C6D; h ^= h >> 12; h *= 0x297A2D39; h ^= h >> 15
+    u = float32(h >> 8) * 2^-24          # in [0, 1), 24 bits
+
+* ``seed = sr_seed(train_seed, step, layer)``
+  ``= train_seed * 0x9E3779B1 + step * 0x85EBCA77 + layer * 0xC2B2AE3D``,
+  ``step`` the optimizer step from 0 and ``layer`` the index (0-99) of the
+  base linear in ``model.transformer`` module order: 5 double-stream blocks,
+  then 20 single-stream blocks, in definition order within a block. dY of a
+  layer is quantized once per step, with or without checkpointing.
+
+Inputs are bf16; ``dY * s_w`` is formed in fp32 before quantizing.
 Accumulation is exact int32; the epilogue is
 ``float(acc) * (s_x[m] * s_w[n]) (+ bias)`` in fp32, cast to bf16.
 
@@ -51,6 +69,7 @@ import dataclasses
 import numpy as np
 
 QMAX = 127
+_U32 = np.uint32
 # Rows at or below this amax are treated as all-zero (scale 0).
 MIN_AMAX = 1e-30
 
@@ -72,30 +91,61 @@ W8A8G8 = QuantConfig()
 W8A8G8_SR = QuantConfig(grad_rounding="stochastic")
 
 
-def quantize_rows(x, rounding="nearest", rng=None, group=None):
+def sr_seed(train_seed, step, layer):
+    """uint32 seed of one dY quantization (see the module docstring)."""
+    with np.errstate(over="ignore"):
+        return _U32(train_seed) * _U32(0x9E3779B1) + _U32(step) * _U32(
+            0x85EBCA77) + _U32(layer) * _U32(0xC2B2AE3D)
+
+
+def sr_uniform(seed, rows, cols):
+    """fp32 ``[rows, cols]`` uniforms in [0, 1) for stochastic rounding."""
+    r = np.arange(rows, dtype=_U32)[:, None]
+    c = np.arange(cols, dtype=_U32)[None]
+    with np.errstate(over="ignore"):
+        h = c * _U32(0x9E3779B1) + r * _U32(0x85EBCA77) + _U32(seed)
+        h ^= h >> _U32(15)
+        h *= _U32(0x2C1B3C6D)
+        h ^= h >> _U32(12)
+        h *= _U32(0x297A2D39)
+        h ^= h >> _U32(15)
+    return (h >> _U32(8)).astype(np.float32) * np.float32(2.0**-24)
+
+
+def quantize_rows(x, rounding="nearest", seed=None, group=None):
     """Symmetric int8 per-row (or per row and column group) quantization.
 
     Returns int8 codes shaped like ``x`` and fp32 scales ``[..., K / group]``
-    (``[...]`` when ``group`` is None).
+    (``[...]`` when ``group`` is None). ``stochastic`` rounding needs the
+    uint32 ``seed``; rows are numbered over all leading axes.
     """
     x = np.asarray(x, dtype=np.float32)
+    u = None
+    if rounding == "stochastic":
+        assert seed is not None, "stochastic rounding needs a seed"
+        k = x.shape[-1]
+        u = sr_uniform(seed, x.size // k, k).reshape(x.shape)
+    else:
+        assert rounding == "nearest", f"unknown rounding {rounding}"
     if group is not None:
         k = x.shape[-1]
         assert k % group == 0, f"row length {k} not a multiple of {group}"
-        q, s = quantize_rows(x.reshape(*x.shape[:-1], k // group, group),
-                             rounding, rng)
+        grouped = (*x.shape[:-1], k // group, group)
+        q, s = _quantize_last_axis(x.reshape(grouped),
+                                   None if u is None else u.reshape(grouped))
         return q.reshape(x.shape), s
+    return _quantize_last_axis(x, u)
+
+
+def _quantize_last_axis(x, u):
+    """Codes and scales along the last axis; ``u`` None means nearest."""
     amax = np.abs(x).max(axis=-1)
     coded = amax > MIN_AMAX
     safe = np.where(coded, amax, 1).astype(np.float32)
     inv = np.where(coded, np.float32(QMAX) / safe, 0).astype(np.float32)
     scale = np.where(coded, safe / np.float32(QMAX), 0).astype(np.float32)
     y = x * inv[..., None]
-    if rounding == "nearest":
-        y = np.rint(y)
-    else:
-        assert rounding == "stochastic", f"unknown rounding {rounding}"
-        y = np.floor(y + rng.random(y.shape, dtype=np.float32))
+    y = np.rint(y) if u is None else np.floor(y + u)
     return np.clip(y, -QMAX, QMAX).astype(np.int8), scale
 
 
@@ -133,11 +183,11 @@ def linear_backward_dx(dy,
                        s_w,
                        *,
                        rounding="nearest",
-                       rng=None,
+                       seed=None,
                        group=None):
     """dX of a quantized base linear; ``dy: [T, N]``, ``w_q: [N, K]``."""
     g = np.asarray(dy, dtype=np.float32) * s_w[None]
-    g_q, s_g = quantize_rows(g, rounding, rng, group)
+    g_q, s_g = quantize_rows(g, rounding, seed, group)
     if group is not None:
         return grouped_matmul(g_q, s_g, w_q, group)
     return int8_matmul(g_q, w_q).astype(np.float32) * s_g[:, None]

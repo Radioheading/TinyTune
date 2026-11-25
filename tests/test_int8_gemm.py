@@ -46,6 +46,36 @@ def test_quantize_rows_column_scale():
                  *quant.quantize_rows(xf * col[None]))
 
 
+def test_quantize_rows_stochastic_matches_reference():
+    """SR codes of dY * s_w match the numpy hash reference, also grouped."""
+    xb, xf = _bf16((70, 1024), 7)
+    col = np.random.default_rng(8).uniform(0.1, 2.0, 1024).astype(np.float32)
+    seed = quant.sr_seed(1234, 56, 78)
+    for group in (None, 128):
+        codes, scale = int8_gemm.quantize_rows(xb, mx.array(col), group, seed)
+        ref = quant.quantize_rows(xf * col[None], "stochastic", seed, group)
+        _check_codes(np.array(codes), np.array(scale), *ref)
+    nearest, _ = int8_gemm.quantize_rows(xb, mx.array(col))
+    assert (np.array(codes) != np.array(nearest)).mean() > 0.3
+
+
+def test_quantize_rows_stochastic_unbiased():
+    """Over 400 seeds the mean of code * scale is the input, per element."""
+    xb, xf = _bf16((16, 512), 9)
+    total = mx.zeros(xb.shape, dtype=mx.float32)
+    for step in range(400):
+        codes, scale = int8_gemm.quantize_rows(xb,
+                                               seed=quant.sr_seed(0, step, 5))
+        total = total + codes.astype(mx.float32) * scale[:, None]
+    mean = np.array(total) / 400
+    s = np.array(quant.quantize_rows(xf)[1])[:, None]
+    err = (mean - xf) / np.where(s > 0, s, 1)
+    # One draw has std <= s / 2, so the mean of 400 has std <= s / 40:
+    # 6 sigma per element, and the average bias far tighter.
+    assert np.abs(err).max() < 0.15 and abs(
+        err.mean()) < 0.01, (np.abs(err).max(), err.mean())
+
+
 def _ref_epilogue(acc, sa, sb):
     y = acc.astype(np.float32) * (sa[:, None] * sb[None])
     return np.array(mx.array(y).astype(mx.bfloat16).astype(mx.float32))

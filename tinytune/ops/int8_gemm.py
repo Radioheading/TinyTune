@@ -40,10 +40,18 @@ _QUANT_SRC = r"""
   const bool coded = amax > 1e-30f;
   const float inv = coded ? 127.0f / amax : 0.0f;
   if (tid == 0) scale[tg] = coded ? amax / 127.0f : 0.0f;
+  const uint row = tg / (K / G);
   for (uint k = tid * 4; k < G; k += TPG * 4) {
     float4 v = float4(*((device const vec<bfloat, 4> *)(x + base + k)));
     if (COL_SCALE) v *= COLS(col0 + k);
-    *((device char4 *)(codes + base + k)) = char4(int4(clamp(rint(v * inv), -127.0f, 127.0f)));
+    float4 r = rint(v * inv);
+    if (SR) {
+      // Stochastic rounding, hash of (row, absolute column, seed): tinytune.quant.sr_uniform.
+      uint4 h = (uint4(col0 + k) + uint4(0, 1, 2, 3)) * 0x9E3779B1u + (row * 0x85EBCA77u + seed[0]);
+      h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+      r = floor(v * inv + float4(h >> 8) * (1.0f / 16777216.0f));
+    }
+    *((device char4 *)(codes + base + k)) = char4(int4(clamp(r, -127.0f, 127.0f)));
   }
 """
 
@@ -156,7 +164,7 @@ TILE = {"BM": 128, "BN": 128, "BK": 128, "NSG": 8, "SWZ": 8}
 
 def _make_quant():
     return mx.fast.metal_kernel(name="tt_quantize_rows",
-                                input_names=["x", "col_scale"],
+                                input_names=["x", "col_scale", "seed"],
                                 output_names=["codes", "scale"],
                                 source=_QUANT_SRC,
                                 header=_QUANT_HEADER)
@@ -195,11 +203,12 @@ _GEMM = {
 }
 
 
-def quantize_rows(x, col_scale=None, group=None):
+def quantize_rows(x, col_scale=None, group=None, seed=None):
     """Int8 codes and fp32 scales of bf16 ``x * col_scale``.
 
     Scales are per row (``[rows]``) or, with ``group``, per row and group of
-    ``group`` columns (``[rows, K / group]``).
+    ``group`` columns (``[rows, K / group]``). With a uint32 ``seed`` codes are
+    stochastically rounded (``tinytune.quant.sr_uniform``), else nearest.
     """
     assert x.ndim == 2 and x.dtype == mx.bfloat16, (x.shape, x.dtype)
     rows, k = x.shape
@@ -210,9 +219,12 @@ def quantize_rows(x, col_scale=None, group=None):
     if not has_col:
         col_scale = mx.zeros((4,), dtype=mx.float32)
     assert col_scale.dtype == mx.float32
-    codes, scale = _QUANT(inputs=[x, col_scale],
+    sr = seed is not None
+    seed = mx.array([int(seed) if sr else 0], dtype=mx.uint32)
+    codes, scale = _QUANT(inputs=[x, col_scale, seed],
                           template=[("K", k), ("G", g), ("TPG", threads),
-                                    ("COL_SCALE", int(has_col))],
+                                    ("COL_SCALE", int(has_col)),
+                                    ("SR", int(sr))],
                           grid=(rows * (k // g) * threads, 1, 1),
                           threadgroup=(threads, 1, 1),
                           output_shapes=[(rows, k),
