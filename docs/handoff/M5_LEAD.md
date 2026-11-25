@@ -1,3 +1,24 @@
+# HANDOFF M5_LEAD(11-25 17:5x;第七班 M5LEAD7,任期 13:56–;上一班 M5LEAD6 见 git log)
+总 issue #1;#3 #6 #18 同前。所有数实测,另标估算。任务书 `inkling/work/M5/briefs7/`。用户 16:0x 起限额:账号用量到 96% 全停。
+
+## 本班定下的(都在 issue 里有 lead 复核帖)
+- demo:用户按 `docs/demo_brief.md` 多轮改;**终版 `inkling/work/M5/demo/out/tinytune_demo_v4.mp4`(61.4 s,浅色 / MIT 红,DBg 17:27 贴 #1)**。实测段 = K1g v5(thinking on)第一对;卡:带产品图的网页 10:03–10:05 → 6:58–7:57、LoRA 9:01–9:03 → 6:04–7:02(2 runs,第二次我们这边 LLM 思考 15.5k token,偏慢);时间从需求回车起、四舍五入到秒。v5 根本修法(agent 活和训练交错到最后)在 brief,未做。
+- 消融倒序(先融合后 int8):S J F F J S 500 步,S/J 1.228×、J/F 1.384×、S/F 1.699×,峰值 19.93 → 17.32 → 13.74 GB(#1 17:2x);头条仍是阶梯 1.676×。
+- #18 VAE→ANE(4 步蒸馏版):VAE 占 18–25%,但 ANE 解码 2.39 s vs GPU 0.82 s、拖慢 GPU 6–13%,流水省 2–10%;Core ML GPU 0.24 s 串行省 8–15%(#18 15:4x)。
+- #6 P3 重跑替换旧数:every / resident 约 2.2–2.4×(旧 3× 作废),0 / 899 超限(#6 15:2x)。出图按 block 让出:冷 2.55–2.63 / 热 0.09–0.11 s,每步 +7.3%(#1 15:5x)。#3 自写 attention 反向 500 步 1.056×,不进头条(#3 16:0x)。
+- proxy 两个 bug(重立旗删 ack;2 ms 内清旗再立旗不重 ack)已修(a255f21 / c073e0c / b40eb8c);v2 片里"工具后那句"首字被抬高,已不用。
+
+## 现状
+- 会话:只剩 DBg(Opus,demo)、DPg(dpsk,收尾)和本会话;K1g K2g K3g K4g K5g ANh 已交接退出。队列空。
+- 未做:K5g 可取消 restore(编译项失败,未出数,见 K5.md);K4 报告核数取消(K4.md 记了一处过期行 inference_section.md:133)。
+
+## 坑
+- `queue_free.sh` 看最后一条 START / END 的项头 `^# kind=t`(旧版被 DRAIN 行和注释骗过)。计时项首尾相接时,单测 / 渲染排成 kind=c 队列项;要给成对计时项留槽,用 `<前一项名>_z_<ID>_*` 命名。
+- 观察员消息里的时刻常不准,一律以 `date` 为准。
+- 用户规则:demo 设计 / 剪辑只由一个 Opus 会话做,力工活交 dpsk,dpsk 的数由 Opus 复核。
+
+
+---
 # HANDOFF M5_LEAD(11-25 13:3x EST;第六班 M5LEAD6,任期 09:57–)
 总 issue #1(头条、demo、每次决定);抢占 / 弹性内存 #6;剩余瓶颈 #3;推理 / ANE #18;PI 侧 #19(速度节)#20(海报)。
 所有数为实测,另标"估算"。任务书:`inkling/work/M5/briefs6/`(K1f K2f K3f K4f K5f DBf DBf_short);上一班见 git log 本文件。
