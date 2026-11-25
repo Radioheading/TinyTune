@@ -5,6 +5,7 @@
 | 文件 | 内容 | n | 生成 |
 |---|---|---|---|
 | `quality_table.md` | FourTune 式主表:5 主体(另附 M4 dog 节) × {base, bf16, naive} 的 DINO / CLIP-I / CLIP-T 均值,Δ 和配对 t 95% CI;次要是 Gate 1′ 丢失率差和阈值敏感度 | dog / cat / dog6 3 种子,can 25,clock 23 | `python -m benchmark.quality_table` |
+| `quality_section.md` | 报告画质一节草稿(主表、Gate 1′ 判决、M4、推理画质占位、已知差异) | 见各节 | 手写,数来自本目录和 `results/m4/` |
 | `quality_delta.png` | 主表 Δ(naive − bf16)的森林图;含 M5 dog 行(C* − A、B′ − A,2 种子) | 同上 | `python3 -m benchmark.report_figures delta` |
 | `gate1p_paired.png` | Gate 1′ 逐 run 丢失数,按种子配对 | can 5–24,clock 3–22 | `report_figures paired` |
 | `montage.png` | 5 主体 × {base, bf16, naive} 示例图(选图规则看图前写死) | 训练种子 0,prompt 0 / 5 / 10 | `report_figures montage` |
