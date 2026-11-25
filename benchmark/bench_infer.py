@@ -14,7 +14,8 @@ Arms share one process:
 A, O and P swap the blocks' leaf-module trees and attention classes in place.
 
 Each phase of ``--pattern`` (e.g. ``AQOOQA``) first generates untimed for
-``--heat`` seconds, then times ``--images`` images: wall clock of
+``--heat`` seconds (at least one image, of ``--heat-steps`` steps when
+given), then times ``--images`` images: wall clock of
 ``generate_image`` (prompt encoding, which mflux caches after the first
 call, 28 denoising steps with CFG, VAE decode), the end of every denoising
 step (an in-loop callback evaluates the latents, as mflux does right after)
@@ -177,13 +178,15 @@ def _timed_image(model, clock, args, seed):
 
 def run_pattern(arms, args):
     """Heat, then time ``--images`` images, for every phase."""
+    heat_args = argparse.Namespace(**vars(args))
+    heat_args.steps = args.heat_steps or args.steps
     phases = []
     for arm in args.pattern:
         model = arms.model(arm)
         heat_end = time.perf_counter() + args.heat
         heat_images = 0
         while time.perf_counter() < heat_end:
-            _generate(model, args, args.seed)
+            _generate(model, heat_args, args.seed)
             heat_images += 1
         mx.reset_peak_memory()
         start = _stamp()
@@ -331,6 +334,10 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--images", type=int, default=3)
     parser.add_argument("--heat", type=float, default=60.0)
+    parser.add_argument("--heat-steps",
+                        type=int,
+                        default=0,
+                        help="steps of the heat images (0: --steps)")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--check-step", type=int, default=0)
     parser.add_argument("--gallery",
@@ -389,6 +396,7 @@ def main():
                     args.out.parent / "gallery"))
     else:
         result["heat_s"] = args.heat
+        result["heat_steps"] = args.heat_steps or args.steps
         result["phases"] = run_pattern(arms, args)
     args.out.write_text(json.dumps(result, indent=1))
 
