@@ -5,8 +5,8 @@
 # usage: benchmark/reproduce_report.sh OUT_DIR [GPU]
 #   Without GPU only the CPU items run (stats, tables, figures); with GPU the
 #   inference RMS tables and the M4 converter check run on that card too.
-# Inputs: ~/inkling_dm/out/tinytune/gate1 (Gate 1 / 1' runs with scores.json)
-# and ~/inkling_dm/out/tinytune/m4 (M5 LoRAs, scores.json, loss csv); with
+# Inputs: results/*.json (preemption, speed), ~/inkling_dm/out/tinytune/gate1
+# (Gate 1 / 1' runs with scores.json) and ~/inkling_dm/out/tinytune/m4 (M5 LoRAs, scores.json, loss csv); with
 # GPU also ~/inkling_dm/out/tinytune/infer18 (#18 M5 1024^2 images, h200 bf16
 # seed-distance images).
 set -u
@@ -69,9 +69,16 @@ run fig_delta "$py_fig" -m benchmark.report_figures delta --root "$gate1" \
 # re-derives every multiple from per-request TTFTs and asserts the stored ones.
 run preempt_table "$py" benchmark/preempt_table.py \
   --out "$out/report/preempt_tables.md"
+# Training-speed tables and figure (#19): M5 timings already in results/*.json;
+# the script recomputes every stored ratio from the segments and asserts it.
+run speed_table "$py" benchmark/speed_table.py \
+  --out "$out/report/speed_tables.md"
+run fig_speed "$py_fig" -m benchmark.report_figures speed --root results \
+  --out "$out/report/speed_bars.png"
 files=(gate1p/naive.json gate1p/sensitivity.json report/quality_table.md
   m4/quality_table.md m4/stats.json m4/loss.json report/gate1p_paired.png
-  report/montage.png report/quality_delta.png report/preempt_tables.md)
+  report/montage.png report/quality_delta.png report/preempt_tables.md
+  report/speed_tables.md report/speed_bars.png)
 
 if [ -n "$gpu" ]; then
   export CUDA_VISIBLE_DEVICES=$gpu

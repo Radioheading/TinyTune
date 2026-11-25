@@ -17,6 +17,10 @@ Subcommands
            (PI5 12:0x, after the verdict, descriptive only): prompts 0 / 13 /
            29 are the lowest fidelity values picked from the data (Q DINO,
            O DINO, O CLIP-I), 31 is the text sign.
+  speed    #19 training speed: 500-step wall clock per arm (mean bar, one dot
+           per segment) for the 60-layer headline (f60_acca.json) and strict
+           denominator (s60_abccba.json) groups from --root (results/), with
+           each arm's multiple of its group's mflux bf16 arm.
 
 Usage (from the repo root):
   python -m benchmark.report_figures paired --root ~/inkling_dm/out/tinytune/gate1 \
@@ -268,10 +272,65 @@ def plot_infer(root, scores, out):
     fig.savefig(out, dpi=110)
 
 
+SPEED_GROUPS = (
+    ('f60_acca', 'official denominator\n(encoders resident)',
+     (('A', 'A: mflux bf16'), ('C', 'C*: int8 fused\n+ bf16 attn'))),
+    ('s60_abccba', 'strict denominator\n(encoders dropped)',
+     (('A', "A': mflux bf16"), ('B', "B': int8 fused"),
+      ('C', "C': int8 fused\n+ bf16 attn"))),
+)
+
+
+def plot_speed(root, out):
+    """Bars of mean 500-step wall clock; dots are the two segments."""
+    fig, axes = plt.subplots(1,
+                             len(SPEED_GROUPS),
+                             figsize=(9, 4.2),
+                             sharey=True,
+                             gridspec_kw={'width_ratios': (2, 3)})
+    for ax, (name, title, arms) in zip(axes, SPEED_GROUPS):
+        with open(os.path.join(root, f'{name}.json'), encoding='utf-8') as f:
+            data = json.load(f)['arms']
+        base = data['A']['mean_total_s']
+        for i, (arm, _) in enumerate(arms):
+            mean = data[arm]['mean_total_s']
+            color = BF16_COLOR if arm == 'A' else NAIVE_COLOR
+            ax.bar(i, mean, width=0.6, color=color)
+            for seg in data[arm]['segments']:
+                ax.plot(i, seg['total_s'], 'o', color=INK, markersize=3)
+            text = f'{mean:.0f} s'
+            if arm != 'A':
+                text += f'\n{base / mean:.3f}x'
+            ax.text(i,
+                    mean + 12,
+                    text,
+                    ha='center',
+                    va='bottom',
+                    fontsize=8,
+                    color=INK)
+        ax.set_xticks(range(len(arms)), [label for _, label in arms],
+                      fontsize=8)
+        ax.set_title(title, fontsize=9, color=INK)
+        ax.spines[['top', 'right']].set_visible(False)
+        ax.set_ylim(0, 720)
+    axes[0].set_ylabel('500-step wall clock (s), mean of 2 segments',
+                       fontsize=8)
+    fig.suptitle(
+        'M5 Max, DreamBooth dog 512^2, 60 LoRA layers, LoRA r16; multiple = '
+        'mflux bf16 / arm (measured, 2 segments per arm)',
+        fontsize=8,
+        color=INK)
+    fig.tight_layout()
+    fig.savefig(out, dpi=110)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n', maxsplit=1)[0])
-    ap.add_argument('cmd', choices=('paired', 'montage', 'delta', 'infer'))
-    ap.add_argument('--root', required=True, help='gate1 tree root (infer: m5_1024)')
+    ap.add_argument('cmd',
+                    choices=('paired', 'montage', 'delta', 'infer', 'speed'))
+    ap.add_argument('--root',
+                    required=True,
+                    help='gate1 tree root (infer: m5_1024; speed: results/)')
     ap.add_argument('--m4', nargs='+', help='delta: ARM:SEED:PATH M5 runs')
     ap.add_argument('--scores', help='infer: infer_quality scores.json')
     ap.add_argument('--out', required=True)
@@ -283,6 +342,8 @@ def main():
         plot_montage(args.root, args.out)
     elif args.cmd == 'infer':
         plot_infer(args.root, args.scores, args.out)
+    elif args.cmd == 'speed':
+        plot_speed(args.root, args.out)
     else:
         plot_delta(args.root, args.m4, args.out)
 

@@ -10,6 +10,7 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 - 每项的日志在 `OUT_DIR/<项名>.log`。
 
 **核对记录**
+- QX6,2026-11-25 14:36 UTC,main `c51b90f` 加上本次改动(加入训练速度节的 `speed_table` / `fig_speed`,#19),h200 只跑 CPU 部分(不给 GPU;#19 预算 0 GPU,GPU 项的输入和脚本都没动),用时 6 s,退出码 0。12 个文件全部逐字节相同(含新加的 `report/speed_tables.md`、`report/speed_bars.png`)。GPU 部分的 7 个文件沿用 13:24 那次的结果。
 - QX5,2026-11-25 13:24 UTC,main `711c07f` 加上本次改动(加入 #18 推理画质的 `infer18_score` / `infer18_stats`,PI5 13:2x #7),h200 GPU 4,全量一次用时 83 s,退出码 0。17 个文件全部对上:13 个逐字节相同(含 `infer18/scores.json`、`infer18/stats.json`),另 4 个 JSON 数值相同(最大差 0)。
 - QX5,2026-11-25 12:58 UTC,main `5b1e041` 加上本次改动(加入 `preempt_table`;H25 12:29 `39289f6` 改过两份 `quality_table.md` 的结论 / 脚注文字，脚本从这两个文件读这段文字),h200 GPU 4,全量一次用时 75 s,退出码 0。15 个文件全部对上:11 个逐字节相同，另 4 个 JSON 数值相同(最大差 0)。
 - QX4,2026-11-25 09:40 UTC,main `1bcb374` 加上本文件的 commit,h200 GPU 4,全量一次用时 70 s。14 个文件全部对上:10 个逐字节相同，另 4 个 JSON 数值相同(最大差 0)。
@@ -47,6 +48,8 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 | #18 逐层表(单层 / 累积)+ 尾部三个点 | `infer/h200_layer_rms_512.json` | `layer_rms`(GPU):`benchmark/infer_layer_rms.py` | `c976a1e` | 模型 | 数值相同(差 0) |
 | #18 只量化单流 `to_qkv_mlp_proj`(整层 / qkv 列 / mlp 列) | `infer/h200_single_mlp_512.json` | `single_mlp`(GPU):`benchmark/infer_single_mlp.py` | `1bcb374` | 模型 | 数值相同(差 0) |
 | 抢占一节全部表格(24 GB 终表 + 消融、48 GB 对 naive、负结果);24 / 48 GB 的 56 个倍数从逐请求 TTFT 重算并 assert 与 JSON 一致 | `report/preempt_tables.md` | `preempt_table`:`benchmark/preempt_table.py --out …`(CPU,只读 JSON) | 本次 | `results/preempt_{final_24gb,naive_48gb,share_negative}.json`(M5 实测，原始数据在 M5) | 逐字节 |
+| 训练速度一节全部表格(头条 / 严分母 500 步整段、旧 100 层附加行、分母选择、同进程分项、一步拆分、负结果);各 JSON 里存的倍数从逐段 / 逐相数据重算并 assert 一致 | `report/speed_tables.md` | `speed_table`:`benchmark/speed_table.py --out …`(CPU,只读 JSON) | 本次 | `results/{f60_acca,s60_abccba,final_abccba,strict_acca,gate2_abba_recheck,mflux_baseline_512,m5_three_arm_512,fused_*,step_split*,…}.json`(M5 实测,原始数据在 M5) | 逐字节(14:36) |
+| 图:两组 500 步整段墙钟和倍数 | `report/speed_bars.png` | `fig_speed`:`-m benchmark.report_figures speed --root results` | 本次 | `results/{f60_acca,s60_abccba}.json` | 逐字节(14:36) |
 | #18 推理画质的逐图分数(CLIP-T、对 bf16 的 CLIP-I / DINO、种子距离)| `infer18/scores.json` | `infer18_score`(GPU):`-m benchmark.infer_quality score --root I/m5_1024 --prompts benchmark/infer_prompts_32.txt --seed_dir I/h200_seed_s/bf16` | `23ff9ad` | I、CLIP / DINO 模型 | 逐字节 |
 | #18 推理画质判决:O 持平(dT、保真 gap 的 bootstrap CI,加种子判据) | `infer18/stats.json` | `infer18_stats`:`-m benchmark.infer_quality stats --scores …` | `23ff9ad` | 上一行 | 逐字节 |
 | 判据对照表(新旧判据、为什么改、时间线) | `report/criteria_table.md` | **手写，没有生成脚本** | `ec4c1fe` | — | 只核了数：见下 |
@@ -60,8 +63,9 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 - **M4 的两段文字**(`--m4_note` 脚注、`--m4_conclusion` 结论)是 PI4 / H24 写的，作为参数传进脚本。复现时从仓库里的 `m4/quality_table.md` 取出原文。所以表里的数字可以复现，这两段文字只是原样回填。
 - **上游**:`scores.json` 是 DreamBooth 打分(`dreambooth_score.py`)的产物;Gate 1 的训练和出图(`gate1.sh`)、M5 的训练和 relay 都不在本表范围内。本表从 `scores.json` / loss 文件 / 模型权重往下算。M4 的 `scores.json` 是 DB4 打的,H24 抽 A_s0 / C_s0 独立重打过，结果相同(#16 09:1x)。
 - `report/infer_montage.png`(#18 并排图)不在脚本里:只作描述，按 PI5 13:2x(#7)不加。生成命令见 `README.md`。
+- `speed_section.md` 是手写的，表里的数取自 `speed_tables.md`(排版、行名和保留位数有调整，数相同);正文里标"引自 #x"的数不在 JSON 里。速度 JSON 是 M5 上的汇总，从 M5 原始逐段文件重算不在 h200 上做。
 - `preempt_section.md` 是手写的，表里的数取自 `preempt_tables.md`(排版和行名有调整，数相同);正文里标"引自 #x"的数不在 JSON 里，由 DA5 11:40 对过原帖(#6)。抢占的 JSON 本身是 M5 上的汇总，从 M5 原始目录重算不在 h200 上做。
-- 不在 PI4 列的范围内、也没跑的:`gate1p/e6b.json`、M5 侧的速度数(#1,原始数据只在 M5 上)。
+- 不在 PI4 列的范围内、也没跑的:`gate1p/e6b.json`、M5 侧速度数的原始逐段文件(#1;`results/` 里的汇总 JSON 已由 `speed_table` 复算)。
 
 ## 测试(全量 `pytest tests/`,h200,`venv_ft`,09:3x)
 - **49 passed,0 failed**。能收集到的 7 个文件都过了:`test_emulation`、`test_gate1p_stats`、`test_gate_stats`、`test_infer_quality`、`test_mflux_lora`、`test_mflux_sigma`、`test_quant`。
