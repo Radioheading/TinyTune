@@ -282,6 +282,9 @@ def main():
                         default="results/sq/calib_can.safetensors")
     parser.add_argument("--alphas", type=float, nargs="+", default=[0.5, 0.8])
     parser.add_argument("--only", nargs="+", default=["*"])
+    parser.add_argument("--save-calib",
+                        type=Path,
+                        help="write the infer calibration (safetensors)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
@@ -300,6 +303,10 @@ def main():
     amax_x = {"can": smooth.load_calibration(args.can_calib)}
     if any(name.endswith(":infer") for name in table):
         amax_x["infer"] = model.calibrate(prompts, args.calib_seed)
+        if args.save_calib:
+            mx.save_safetensors(str(args.save_calib), {
+                n: mx.array(a) for n, a in amax_x["infer"].items()
+            })
     amax_w = lora.base_linear_weight_amax(model.transformer)
 
     model.set_stock(False)

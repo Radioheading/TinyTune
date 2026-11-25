@@ -7,7 +7,11 @@ Arms share one process:
      (int8 forward GEMM), every elementwise fusion (single-stream projection
      read in place, double-block norm + RoPE and SwiGLU, LayerNorm +
      modulation, gated residual) and bf16 attention. No LoRA.
-A and O swap the blocks' leaf-module trees and attention classes in place.
+  P: O with the linears matching ``--p-keep`` left bf16 and SmoothQuant
+     (``--p-smooth-calib``, ``--p-smooth-alpha``) on the int8 ones; the
+     default keeps the last single block, whose error reaches ``norm_out``
+     unmixed (#18, ``benchmark/infer_quant_error.py``).
+A, O and P swap the blocks' leaf-module trees and attention classes in place.
 
 Each phase of ``--pattern`` (e.g. ``AQOOQA``) first generates untimed for
 ``--heat`` seconds, then times ``--images`` images: wall clock of
@@ -41,6 +45,7 @@ from mflux.models.flux2.latent_creator.flux2_latent_creator import (
 from mflux.models.flux2.variants.txt2img.flux2_klein import Flux2Klein
 
 from tinytune import lora
+from tinytune import smooth
 
 
 class _StepClock:
@@ -62,28 +67,47 @@ def _stamp():
     return time.strftime("%H:%M:%S") + f"{time.time() % 1:.3f}"[1:]
 
 
-def _block_trees(transformer):
-    """Stock and int8 leaf-module trees of every block."""
+def _block_trees(transformer, p_kwargs):
+    """Stock, int8 (O) and, given ``p_kwargs``, P leaf-module trees of every
+    block; P's ``convert_base_linears`` keywords are ``p_kwargs``."""
     blocks = list(transformer.transformer_blocks) + list(
         transformer.single_transformer_blocks)
     stock = [b.leaf_modules() for b in blocks]
-    count = lora.convert_base_linears(transformer, "int8")
-    int8 = [b.leaf_modules() for b in blocks]
-    for block, tree in zip(blocks, stock):
-        block.update_modules(tree)
-    return blocks, {"A": stock, "O": int8}, count
+    trees = {"A": stock}
+    counts = {}
+    for arm, kwargs in (("O", {}), ("P", p_kwargs)):
+        if kwargs is None:
+            continue
+        counts[arm] = lora.convert_base_linears(transformer, "int8", **kwargs)
+        trees[arm] = [b.leaf_modules() for b in blocks]
+        for block, tree in zip(blocks, stock):
+            block.update_modules(tree)
+    return blocks, trees, counts
+
+
+def p_arm_kwargs(transformer, args):
+    """``convert_base_linears`` keywords of arm P."""
+    kwargs = {"keep": tuple(args.p_keep)}
+    if args.p_smooth_calib:
+        kwargs["smooth"] = smooth.smooth_scales_from_amax(
+            lora.base_linear_weight_amax(transformer),
+            smooth.load_calibration(args.p_smooth_calib), args.p_smooth_alpha)
+    return kwargs
 
 
 class Arms:
     """The two model instances and the A / O switch."""
 
-    def __init__(self, need_q):
+    def __init__(self, need_q, args):
         config = ModelConfig.flux2_klein_base_4b()
         self.bf16 = Flux2Klein(model_config=config)
         self.q8 = Flux2Klein(model_config=config,
                              quantize=8) if need_q else None
         transformer = self.bf16.transformer
-        self.blocks, self.trees, self.converted = _block_trees(transformer)
+        p_kwargs = (p_arm_kwargs(transformer, args)
+                    if "P" in args.pattern else None)
+        self.blocks, self.trees, self.converted = _block_trees(
+            transformer, p_kwargs)
         self.clock = _StepClock()
         for model in (self.bf16, self.q8):
             if model is not None:
@@ -96,7 +120,7 @@ class Arms:
         if arm == "Q":
             return self.q8
         transformer = self.bf16.transformer
-        ours = arm == "O"
+        ours = arm in "OP"
         for block, tree in zip(self.blocks, self.trees[arm]):
             block.update_modules(tree)
         lora.set_fused_single_attention(transformer, "unpack" if ours else None)
@@ -295,10 +319,18 @@ def main():
                         help="Prompt file (one per line): save images of "
                         "every arm instead of timing.")
     parser.add_argument("--gallery-seeds", type=int, nargs="+", default=[0, 1])
+    parser.add_argument("--p-keep",
+                        nargs="+",
+                        default=["single_transformer_blocks.19.attn.*"],
+                        help="fnmatch patterns of linears P leaves bf16")
+    parser.add_argument("--p-smooth-calib",
+                        help="SmoothQuant calibration of P (safetensors)")
+    parser.add_argument("--p-smooth-alpha", type=float, default=0.5)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    assert set(args.pattern) <= set("AQO") and "A" in args.pattern
-    arms = Arms(need_q="Q" in args.pattern)
+    assert set(args.pattern) <= set("AQOP"), args.pattern
+    assert args.gallery or "A" in args.pattern, "timing needs the A arm"
+    arms = Arms("Q" in args.pattern, args)
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
                             capture_output=True,
                             text=True,
@@ -310,6 +342,9 @@ def main():
         "guidance": args.guidance,
         "prompt": args.prompt,
         "converted_linears": arms.converted,
+        "p_keep": args.p_keep,
+        "p_smooth_calib": args.p_smooth_calib,
+        "p_smooth_alpha": args.p_smooth_alpha,
         "mlx": mx.__version__,
         "commit": commit,
     }
