@@ -69,7 +69,7 @@
 - 每臂 2 个训练种子 × 100 张，实测。
 
 **结论**
-- M5 上 int8 训练的逐层数值误差和 h200 仿真一致。依据:M5 训练前向和推理走同一条 int8 路径;100 层单层误差对 h200 的比值，中位数 1.01;kernel 对 fp64 参考的差 ≤ 0.0018。均为实测，见 #18 K2d 04:3x。
+- M5 上 int8 训练的逐层数值误差和 h200 仿真一致。依据:M5 训练前向和推理走同一条 int8 路径;100 层单层误差对 h200 的比值，中位数 1.00,100 层全在 [0.98, 1.03];kernel 对 fp64 参考的差 ≤ 0.0018。均为实测，用正确的 timestep 约定(flow_match)测得，见 #18 K3e 07:3x、`results/infer/m5_layer_rms_fm_512.json`(早先 K2d 04:3x 那张表用的是 t = 0 约定，已被取代，见 `inference_section.md` 第 3 节)。
 - dog 2 个种子上,LoRA 画质与 bf16 持平。
 
 | dog | DINO | CLIP-I | CLIP-T | 丢失 / 100 |
@@ -112,5 +112,5 @@
   - LoRA 初始化:mflux 的 A 是 U(±1/√in),diffusers 是 N(0, 1/r);
   - 梯度裁剪:mflux 没有,diffusers 是 1.0;
   - weight decay:mflux 0.01,diffusers 1e-4。
-- **推理单步误差 16% 的解释**:已移到 `results/report/inference_section.md` 第 3 节。原因那一句还在等 #18 (a) 的 temb / 调制对比。
+- **推理单步误差 16% 的解释**:已移到 `results/report/inference_section.md` 第 3 节。结论是 M5 单步诊断脚本的 timestep 约定(t = 0)造成的;用正确约定重测，M5 是 0.0211,h200 是 0.0209。
 - **训练 sigma 分布**:M5 起初用 500 步移位网格，训练 sigma 中位数 0.18;后来改为 `--sigma-grid-steps 290`,和 U(0, 1) 的 KS 距离 0.0034。M4 用的是改过以后的配置。
