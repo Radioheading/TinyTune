@@ -69,7 +69,7 @@
 - 每臂 2 个训练种子 × 100 张，实测。
 
 **结论**
-- M5 上 int8 训练的逐层数值误差和 h200 仿真一致。依据:M5 训练前向和推理走同一条 int8 路径;100 层单层误差对 h200 的比值，中位数 1.00,100 层全在 [0.98, 1.03];kernel 对 fp64 参考的差 ≤ 0.0018。均为实测，用正确的 timestep 约定(flow_match)测得，见 #18 K3e 07:3x、`results/infer/m5_layer_rms_fm_512.json`(早先 K2d 04:3x 那张表用的是 t = 0 约定，已被取代，见 `inference_section.md` 第 3 节)。
+- M5 上 int8 训练的逐层数值误差和 h200 仿真一致。依据:M5 训练前向和推理走同一条 int8 路径;100 层单层误差对 h200 的比值，中位数 1.00,100 层全在 [0.98, 1.03];kernel 对 fp64 参考的差 ≤ 0.0018。均为实测，用出图实际用的 timestep 约定(flow_match)测得，见 #18 K3e 07:3x、`results/infer/m5_layer_rms_fm_512.json`(早先的表见脚注)。
 - dog 2 个种子上,LoRA 画质与 bf16 持平。
 
 | dog | DINO | CLIP-I | CLIP-T | 丢失 / 100 |
@@ -90,6 +90,7 @@
 - 已按条款核查转换器，无误：重新转换逐位相同;60 层 ΔW 最大差 0;层集合、r、scale 都和种子 0 相同。
 - 判据 1–3(绑定、配对差、loss)都满足。
 - M5 两个种子之间 DINO 差 0.053(h200 是 0.011),CLIP-T 整体比 h200 低 0.004–0.006。这两点只列不解释：只有 2 个种子，而且两边训练器不同(见第 5 节)。
+- 逐层误差：早先引用的 #18 K2d 04:3x 逐层表(中位 1.01)是诊断脚本在 LinearScheduler 步序号约定(第 0 步 t = 0)下测的,49 / 100 层落在 [0.8, 1.25] 外;已由 K3e 07:3x 按正确约定重测的表取代(PI5 12:3x)。
 - 表格和判据:`results/m4/quality_table.md`、`results/m4/stats.json`。
 
 ## 4. 推理画质(int8 推理 vs bf16 vs mflux 8-bit):持平
@@ -112,5 +113,5 @@
   - LoRA 初始化:mflux 的 A 是 U(±1/√in),diffusers 是 N(0, 1/r);
   - 梯度裁剪:mflux 没有,diffusers 是 1.0;
   - weight decay:mflux 0.01,diffusers 1e-4。
-- **推理单步误差 16% 的解释**:已移到 `results/report/inference_section.md` 第 3 节。结论是 M5 单步诊断脚本的 timestep 约定(t = 0)造成的;用正确约定重测，M5 是 0.0211,h200 是 0.0209。
+- **推理单步误差 16% 的解释**:已移到 `results/report/inference_section.md` 第 3 节。M5 单步诊断最初报的 16%,是脚本用 mflux 默认 LinearScheduler 的步序号当 timestep(第 0 步 t = 0)造成的;按出图实际用的约定重测是 0.021,h200 0.021,逐层中位比 1.00。
 - **训练 sigma 分布**:M5 起初用 500 步移位网格，训练 sigma 中位数 0.18;后来改为 `--sigma-grid-steps 290`,和 U(0, 1) 的 KS 距离 0.0034。M4 用的是改过以后的配置。

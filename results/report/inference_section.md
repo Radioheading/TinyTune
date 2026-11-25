@@ -85,7 +85,7 @@
 
 ## 3. 单步误差:16% 是诊断脚本的 timestep 约定造成的
 
-**结论**:早先报的 16% 是 M5 单步诊断脚本的 timestep 约定造成的。用正确约定重测,M5 是 0.0211,h200 是 0.0209(实测)。数值这条线结案(判据由 PI5 12:1x 在看数前写死:落在 h200 的 ±30% 以内即结案)。
+**结论**:M5 单步诊断最初报的 16%,是脚本用 mflux 默认 `LinearScheduler` 的步序号当 timestep(第 0 步 t = 0)造成的;按出图实际用的约定重测是 0.021(0.0211),h200 0.021(0.0209),逐层中位比 1.00(0.998)(#18 K3e 07:3x,`results/infer/m5_layer_rms_fm_512.json`,实测)。数值这条线结案(判据由 PI5 12:1x 在看数前写死:落在 h200 的 ±30% 以内即结案)。
 
 - **原因**(#18 K3e 07:0x,`results/infer/temb_m5.json`,实测):
   - M5 的单步诊断脚本(`infer_layer_rms_m5.py`、`infer_quant_error.py`、`bench_infer.py --check-step`)用的是 mflux 默认的 `LinearScheduler`,把步序号当 timestep:第 0 步传 0,而不是 1000。
