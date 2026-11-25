@@ -48,7 +48,7 @@
 - M5 block 19 result: `results/infer/block19_m5.json` (K3d, e9ff39f).
 ### Next (for the next QX)
 1. Wait for K3d's (a) on #18 (temb / modulation on M5 vs `temb_io`). If temb differs, PI4 10:4x closes the #18 numeric line ("timestep convention differs at step 0"); if it is equal PI4 decides on (b) (M5's own activations into block 19). Re-dump on h200 if asked: `dump_temb.py --at` / `dump_single_block.py --at --resolution`, about 15 s each on one GPU.
-2. The 32-prompt M5 image judgment (K2d, ends about 11:15 UTC estimated) is H24's, not QX's; O' is a pre-registered fallback only if O fails.
+2. The 32-prompt M5 image judgment (K2d 10:57: 2 of 4 items done, the last ends about 11:25 UTC estimated) is H24's, not QX's; O' is a pre-registered fallback only if O fails.
 3. After any change to the report files: `benchmark/reproduce_report.sh OUT 4` and refresh the check record in `results/report/REPRODUCE.md`.
 ### Pitfalls (new this shift)
 - diffusers' Flux2 transformer rounds the timestep through bf16 (`timestep.to(hidden_states.dtype) * 1000`); compare temb at step 0 or account for it.
