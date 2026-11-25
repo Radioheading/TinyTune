@@ -7,6 +7,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import pytest
+
 from tinytune.sched import Suspend, YieldGate, YieldProxy
 from tinytune.sched import gate as gate_lib
 from tinytune.sched import memory
@@ -507,22 +509,47 @@ def test_multi_gate_flags_live_members_and_waits_for_each(tmp_path):
     assert not any((d / gate_lib.FLAG_NAME).exists() for d in dirs.values())
 
 
-def test_multi_gate_leaves_a_held_member_alone(tmp_path):
-    """A member under HOLD keeps the holder's flag through raise and clear."""
-    trainer, gen = tmp_path / "trainer", tmp_path / "gen"
-    for path in (trainer, gen):
-        path.mkdir()
-        gate_lib.mark_live(path)
-    (trainer / gate_lib.HOLD_NAME).write_text("")
-    YieldGate(trainer).raise_flag()
-    multi = gate_lib.MultiGate({"trainer": (trainer, 1.0), "gen": (gen, 1.0)})
-    multi.raise_flag()
-    assert multi.live() == ["gen"]
-    (gen / (gate_lib.FLAG_NAME + ".ack")).write_text("")
-    assert multi.wait_ack() is not None
-    multi.clear_flag()
-    assert (trainer / gate_lib.FLAG_NAME).exists()
-    assert not (gen / gate_lib.FLAG_NAME).exists()
+def _parked_trainer(run_dir):
+    """A live member whose waiter parks on every flag in a thread."""
+    gate_lib.mark_live(run_dir)
+    stop = threading.Event()
+
+    def loop():
+        gate = YieldGate(run_dir)
+        while not stop.is_set():
+            gate.checkpoint()
+            time.sleep(0.001)
+
+    threading.Thread(target=loop, daemon=True).start()
+    return stop
+
+
+@pytest.mark.parametrize("proxy_first", [False, True])
+def test_hold_and_proxy_share_the_flag(tmp_path, proxy_first):
+    """The flag clears only once neither a request (WANT) nor a holder (HOLD)
+    wants it, whichever came first; neither waits out a timeout."""
+    trainer = tmp_path / "trainer"
+    trainer.mkdir()
+    stop = _parked_trainer(trainer)
+    flag = trainer / gate_lib.FLAG_NAME
+    multi = gate_lib.MultiGate({"trainer": (trainer, 1.0)})
+    hold = gate_lib.Hold(trainer, 1.0)
+    if proxy_first:
+        multi.raise_flag()
+        assert multi.wait_ack() is not None
+        with hold:
+            assert hold.held and hold.ack_s < 0.5
+            multi.clear_flag()
+            assert flag.exists()
+            assert gate_lib.wait_idle(trainer) < 0.1
+    else:
+        with hold:
+            multi.raise_flag()
+            assert multi.wait_ack() < 0.5
+        assert flag.exists()
+        multi.clear_flag()
+    assert not flag.exists()
+    stop.set()
 
 
 def test_ensure_flag_keeps_a_parked_waiters_ack(tmp_path):

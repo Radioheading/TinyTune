@@ -13,10 +13,14 @@ lower rate, beside an answer's decode.
 
 ``MultiGate`` lets one proxy hold several yielding processes at once (the
 trainer and an image generator): each writes its pid to ``LIVE`` in its run
-dir, and only live ones are flagged and waited for. A tool that holds a
-yielding process itself (an image generator keeping the trainer paused)
-writes ``HOLD`` in that run dir; the proxy then leaves its flag alone.
+dir, and only live ones are flagged and waited for. A tool can also hold a
+yielding process for a while (``Hold``: an image generator keeps the trainer
+paused for its whole batch). The flag then has two owners, the proxy
+(``WANT``, while a request is in flight) and the holder (``HOLD``); it clears
+only when neither wants it, decided under a lock on the run dir.
 """
+import contextlib
+import fcntl
 import os
 import time
 from pathlib import Path
@@ -24,6 +28,8 @@ from pathlib import Path
 FLAG_NAME = "REQ_FLAG"
 LIVE_NAME = "LIVE"
 HOLD_NAME = "HOLD"
+WANT_NAME = "WANT"
+LOCK_NAME = "LOCK"
 THROTTLE_NAME = "THROTTLE"
 POLL_S = 0.002
 
@@ -122,21 +128,37 @@ def mark_live(run_dir):
     tmp.replace(path)
 
 
-def _alive(pid):
+def is_live(run_dir):
+    """Whether the run dir's ``LIVE`` names a running process."""
+    path = Path(run_dir) / LIVE_NAME
+    if not path.exists():
+        return False
     try:
-        os.kill(pid, 0)
+        os.kill(int(path.read_text()), 0)
     except ProcessLookupError:
         return False
     return True
 
 
+@contextlib.contextmanager
+def _locked(run_dir):
+    """The run dir's lock: the proxy and a holder decide its flag in turn."""
+    with open(Path(run_dir) / LOCK_NAME, "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
 class MultiGate:
     """Several ``YieldGate`` run dirs raised, waited for and cleared together.
 
-    ``members`` maps a name to ``(run_dir, ack_timeout)``. A member takes part
-    while its ``LIVE`` file names a running process and no ``HOLD`` is there;
-    a dead one has its flag and ack removed, a held one is left as it is.
-    Offers the three methods ``YieldProxy`` calls.
+    ``members`` maps a name to ``(run_dir, ack_timeout)``. While a request is
+    in flight every member has ``WANT``; a member whose ``LIVE`` names a
+    running process is also flagged (``YieldGate.ensure_flag``) and waited
+    for, a dead one has its flag and ack removed. Clearing leaves the flag of
+    a member under ``Hold``. Offers the three methods ``YieldProxy`` calls;
     ``on_wait(name, seconds or None)`` reports each member's own ack wait.
     """
 
@@ -148,32 +170,28 @@ class MultiGate:
         self.on_wait = on_wait
         self._raised = []
 
-    def live(self):
-        """Names of the members whose process is running and not held."""
-        names = []
-        for name, (gate, _) in self.members.items():
-            if (gate.flag_path.parent / HOLD_NAME).exists():
-                continue
-            path = gate.flag_path.parent / LIVE_NAME
-            pid = int(path.read_text()) if path.exists() else None
-            if pid is not None and _alive(pid):
-                names.append(name)
-            else:
-                gate.clear_flag()
-                gate.ack_path.unlink(missing_ok=True)
-        return names
-
     def raise_flag(self):
-        """Flag every live member (``YieldGate.ensure_flag``)."""
-        self._raised = self.live()
-        for name in self._raised:
-            self.members[name][0].ensure_flag()
+        """Want every member, flag the live ones."""
+        self._raised = []
+        for name, (gate, _) in self.members.items():
+            run_dir = gate.flag_path.parent
+            with _locked(run_dir):
+                (run_dir / WANT_NAME).write_text("")
+                if is_live(run_dir):
+                    gate.ensure_flag()
+                    self._raised.append(name)
+                else:
+                    gate.clear_flag()
+                    gate.ack_path.unlink(missing_ok=True)
 
     def clear_flag(self):
-        """Clear every member's flag but the held ones'."""
+        """Stop wanting; clear each flag no holder keeps."""
         for gate, _ in self.members.values():
-            if not (gate.flag_path.parent / HOLD_NAME).exists():
-                gate.clear_flag()
+            run_dir = gate.flag_path.parent
+            with _locked(run_dir):
+                (run_dir / WANT_NAME).unlink(missing_ok=True)
+                if not (run_dir / HOLD_NAME).exists():
+                    gate.clear_flag()
 
     def wait_ack(self, timeout=None):  # pylint: disable=unused-argument
         """Wait for each flagged member up to its own timeout (the proxy's
@@ -200,3 +218,44 @@ class MultiGate:
         if any(w is None for w in waits.values()):
             return None
         return max(waits.values(), default=0.0)
+
+
+class Hold:
+    """A tool's hold on a yielding process: flagged and acknowledged on
+    entry, cleared on exit unless a ``MultiGate`` request still wants it.
+    A run dir without a live process is not held."""
+
+    def __init__(self, run_dir, ack_timeout):
+        self.run_dir = Path(run_dir)
+        self.gate = YieldGate(run_dir)
+        self.ack_timeout = ack_timeout
+        self.held = False
+        # Seconds until acknowledged; None when not held.
+        self.ack_s = None
+
+    def __enter__(self):
+        with _locked(self.run_dir):
+            self.held = is_live(self.run_dir)
+            if self.held:
+                (self.run_dir / HOLD_NAME).write_text(str(os.getpid()))
+                self.gate.ensure_flag()
+        if self.held:
+            self.ack_s = self.gate.wait_ack(self.ack_timeout)
+            assert self.ack_s is not None, (
+                f"{self.run_dir} did not yield in {self.ack_timeout} s")
+        return self
+
+    def __exit__(self, *exc):
+        if self.held:
+            with _locked(self.run_dir):
+                (self.run_dir / HOLD_NAME).unlink(missing_ok=True)
+                if not (self.run_dir / WANT_NAME).exists():
+                    self.gate.clear_flag()
+
+
+def wait_idle(run_dir, poll=0.05):
+    """Wait until no ``MultiGate`` request wants this run dir; seconds."""
+    started = time.time()
+    while (Path(run_dir) / WANT_NAME).exists():
+        time.sleep(poll)
+    return time.time() - started
