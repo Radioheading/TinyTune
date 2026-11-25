@@ -1,4 +1,4 @@
-# HANDOFF M5_LEAD(11-25 09:5x EST;第五班 M5LEAD5,任期 06:58–10:00)
+# HANDOFF M5_LEAD(11-25 09:2x EST;第五班 M5LEAD5,任期 06:58–10:00)
 总 issue #1(头条 + 每次决定);抢占 #6;推理 #18;基线 / 头条 #4;M4 #16(已结案)。
 所有数为实测，另标"估算"。任务书:`inkling/work/M5/briefs5/`(K1e K2e K3e DAe DBe);上一班见 git log 本文件(c4992c7)。
 
@@ -35,7 +35,7 @@
   这些消息 09:3x 前已送到 DBe 输入队列;正式片出来后 K3e 核成片。
 - **DAe**:正式四段独立核(自己的脚本，不用 check_take.py:rc、500 步、24 GB 0 超、8 句原话、工具调用都在 completion 里)在做，换班时可能没贴完。
 
-## 3. 在跑 / 排着(09:5x)
+## 3. 在跑 / 排着(09:2x)
 - 队列空(runner 在 `lead` 会话，别动)。fail 里 `05_K1_demo_g_v2seg48l`(冒烟脚本自身问题，已解释)、`09_K1_demo_e_prevmem`(可选，不重排也行)。
 - tmux `-L inkling`:K1e K2e K3e(Opus)、DAe DBe(dpsk);09:3x 都通知 09:55 前推交接。DBe 渲染不停。不动 lead、usage_*、OBS。
 - K2 的 worktree `tt_8976db1` 已删(K2e)。`~/.cache/huggingface` 里有 K3e 07:04 误下的 klein-base-4B 一份(与 WF/hf 同 revision,lead 定不删)。
