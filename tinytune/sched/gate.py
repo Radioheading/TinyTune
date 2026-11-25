@@ -113,6 +113,11 @@ class YieldGate:
             on_yield()
         self.ack_path.write_text(str(seen))
         while self.flag_path.exists():
+            if not self.ack_path.exists():
+                # Cleared and raised again between two polls: still parked,
+                # so acknowledge the new flag (else its raiser waits out its
+                # timeout; #1 K1g 15:2x, v4 smoke s3_S rid 2: 20 s).
+                self.ack_path.write_text(str(time.time()))
             time.sleep(POLL_S)
         resumed = time.time()
         if on_resume is not None:

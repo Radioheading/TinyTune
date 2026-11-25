@@ -552,6 +552,27 @@ def test_hold_and_proxy_share_the_flag(tmp_path, proxy_first):
     stop.set()
 
 
+def test_a_flag_cleared_and_raised_between_polls_is_acknowledged(
+        tmp_path, monkeypatch):
+    """The waiter misses a clear followed at once by a new raise (it stays
+    parked) and acknowledges the new flag, so the raiser does not wait out
+    its timeout (#1 K1g 15:2x)."""
+    monkeypatch.setattr(gate_lib, "POLL_S", 0.2)
+    gate = YieldGate(tmp_path)
+    gate.raise_flag()
+    parked = threading.Thread(target=gate.checkpoint)
+    parked.start()
+    assert gate.wait_ack(1.0) is not None
+    time.sleep(0.05)
+    gate.clear_flag()
+    gate.raise_flag()
+    assert gate.wait_ack(1.0) is not None
+    assert parked.is_alive()
+    gate.clear_flag()
+    parked.join(1.0)
+    assert not parked.is_alive()
+
+
 def test_ensure_flag_keeps_a_parked_waiters_ack(tmp_path):
     """A waiter parked on a flag that never cleared keeps its ack, so a second
     request does not wait out its timeout; a stale ack is not trusted."""
