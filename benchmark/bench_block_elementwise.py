@@ -18,6 +18,10 @@ left after the fusions of ``tinytune.lora.set_fusions``. Groups:
                 head-transposed q / k / v and the mlp half, made contiguous
                 as the fused kernels read them, and the gradient assembled
                 back (the copies a strided-reading kernel would avoid)
+  attn_core     single block, to_qkv_mlp_proj output to to_out input with
+                bf16 attention: split + norm_rope + SDPA + swiglu_concat
+                (stock column: the swiglu_norm_rope path) vs
+                unpack_single_proj + SDPA + attn_concat (fused column)
   linear_glue   per base linear with LoRA: x fp32 -> bf16 for the int8
                 GEMM, its bf16 output -> fp32, ``base + scale * lora``, and
                 in the backward the casts back and the dX sum (not fused;
@@ -156,6 +160,38 @@ def _proj_split(m):
     return fn, None, [proj]
 
 
+def _attn_core(m):
+    proj = _normal((1, m, 3 * DIM + 2 * FF))
+    weight = mx.ones((HEAD_DIM,))
+    cos, sin = _rope(m)
+
+    def sdpa(q, k, v):
+        return mx.fast.scaled_dot_product_attention(q,
+                                                    k,
+                                                    v,
+                                                    scale=HEAD_DIM**-0.5)
+
+    def split_path(proj):
+        qkv, mlp = mx.split(proj, [3 * DIM], axis=-1)
+        q, k, v = (_heads(t, m) for t in mx.split(qkv, 3, axis=-1))
+        q, k = _fused_norm_rope(q, k, weight, cos, sin, out_dtype=mx.bfloat16)
+        return fused.swiglu_concat(sdpa(q, k, v.astype(mx.bfloat16)), mlp)
+
+    def unpack_path(proj):
+        q, k, v, gated = fused.unpack_single_proj(proj,
+                                                  weight,
+                                                  weight,
+                                                  cos,
+                                                  sin,
+                                                  heads=HEADS,
+                                                  eps=EPS_RMS,
+                                                  qk_dtype=mx.bfloat16,
+                                                  v_dtype=mx.bfloat16)
+        return fused.attn_concat(sdpa(q, k, v), gated)
+
+    return split_path, unpack_path, [proj]
+
+
 def _swiglu(m):
     return fused.swiglu_reference, fused.swiglu, [3 * _normal((1, m, 2 * FF))]
 
@@ -196,6 +232,7 @@ def groups(m_img, m_txt):
         "single.qk_norm_rope": (s, _qk_single(m)),
         "single.swiglu_concat": (s, _swiglu_concat(m)),
         "single.proj_split": (s, _proj_split(m)),
+        "single.attn_core": (s, _attn_core(m)),
         "single.gated_resid": (s, _gated(m)),
         "single.linear_glue.qkv_mlp": (s, _linear_glue(m, DIM,
                                                        3 * DIM + 2 * FF)),
