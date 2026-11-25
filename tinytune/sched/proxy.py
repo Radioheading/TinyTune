@@ -29,7 +29,8 @@ class YieldProxy:
                  release="done",
                  release_upstream_after=False,
                  upstream_footprint=None,
-                 release_drop=0):
+                 release_drop=0,
+                 on_release=None):
         assert release in ("done", "first")
         self.upstream_host, upstream_port = upstream.rsplit(":", 1)
         self.upstream_port = int(upstream_port)
@@ -43,8 +44,14 @@ class YieldProxy:
         # upstream's footprint fell release_drop bytes (memory.wait_released).
         self.upstream_footprint = upstream_footprint
         self.release_drop = release_drop
+        # Called with the release fields after every release, so the benchmark
+        # can log the settle into switch.jsonl (this file logs proxy.jsonl).
+        self.on_release = on_release
         self._lock = threading.Lock()
         self._inflight = 0
+        # Releases still settling when the run ends; close() waits for them.
+        self._releases = 0
+        self._release_idle = threading.Condition(self._lock)
         self._rid = 0
         self._log = open(  # pylint: disable=consider-using-with
             f"{run_dir}/proxy.jsonl",
@@ -62,8 +69,14 @@ class YieldProxy:
         self._server.serve_forever()
 
     def close(self):
+        # The last response returns before its release has settled; closing the
+        # log first makes that release's write fail, which skips clear_flag and
+        # leaves the trainer paused until the benchmark times out (120 s).
         self._server.shutdown()
         self._server.server_close()
+        with self._release_idle:
+            while self._releases:
+                self._release_idle.wait()
         self._log.close()
 
     def _emit(self, kind, **fields):
@@ -96,35 +109,51 @@ class YieldProxy:
         with self._lock:
             self._inflight -= 1
             last = self._inflight == 0
-        if last and self.release_upstream_after:
-            self._release_upstream(rid)
         if last:
-            self.gate.clear_flag()
-            self._emit("flag_down", rid=rid, why=why)
+            # A release that fails still has to drop the flag; otherwise the
+            # trainer stays paused and the next request waits for it.
+            try:
+                if self.release_upstream_after:
+                    self._release_upstream(rid)
+            finally:
+                self.gate.clear_flag()
+                self._emit("flag_down", rid=rid, why=why)
 
     def _release_upstream(self, rid):
         """Ask the upstream to drop its weights before the trainer resumes."""
-        before = self.upstream_footprint() if self.upstream_footprint else 0
-        started = time.time()
-        conn = http.client.HTTPConnection(self.upstream_host,
-                                          self.upstream_port,
-                                          timeout=60)
-        conn.request("POST",
-                     "/v1/memory/release",
-                     body=b"{}",
-                     headers={"Content-Type": "application/json"})
-        response = conn.getresponse()
-        response.read()
-        conn.close()
-        released_s = time.time() - started
-        settle_s = (wait_released(
-            self.upstream_footprint, before, min_drop=self.release_drop)
-                    if self.upstream_footprint else 0.0)
-        self._emit("llm_release",
-                   rid=rid,
-                   s=released_s,
-                   settle_s=settle_s,
-                   http=response.status)
+        with self._release_idle:
+            self._releases += 1
+        try:
+            before = self.upstream_footprint() if self.upstream_footprint else 0
+            started = time.time()
+            conn = http.client.HTTPConnection(self.upstream_host,
+                                              self.upstream_port,
+                                              timeout=60)
+            conn.request("POST",
+                         "/v1/memory/release",
+                         body=b"{}",
+                         headers={"Content-Type": "application/json"})
+            response = conn.getresponse()
+            response.read()
+            conn.close()
+            released_s = time.time() - started
+            settle_s = (wait_released(
+                self.upstream_footprint, before, min_drop=self.release_drop)
+                        if self.upstream_footprint else 0.0)
+            self._emit("llm_release",
+                       rid=rid,
+                       s=released_s,
+                       settle_s=settle_s,
+                       http=response.status)
+            if self.on_release is not None:
+                self.on_release(rid=rid,
+                                released_s=released_s,
+                                settle_s=settle_s,
+                                http=response.status)
+        finally:
+            with self._release_idle:
+                self._releases -= 1
+                self._release_idle.notify_all()
 
     def _handler(self):
         proxy = self

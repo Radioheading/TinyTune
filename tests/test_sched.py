@@ -178,3 +178,83 @@ def test_wait_released_waits_for_the_drop_to_settle():
                                  timeout=0.05,
                                  poll=0.0)
     assert stuck >= 0.05
+
+
+class _ReleaseUpstream(BaseHTTPRequestHandler):
+    """Answers the release endpoint; nothing else."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):  # pylint: disable=arguments-differ
+        pass
+
+    def do_POST(self):  # pylint: disable=invalid-name
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+
+def test_proxy_release_reports_the_settle_to_the_benchmark(tmp_path):
+    """on_release gets the settle wait; the benchmark logs it to switch."""
+    gib = 2**30
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), _ReleaseUpstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    drops = iter([20, 20, 19, 12, 8, 7.6, 7.58] + [7.58] * 1000)
+    released = []
+    proxy = YieldProxy(f"127.0.0.1:{upstream.server_address[1]}",
+                       tmp_path,
+                       port=0,
+                       upstream_footprint=lambda: next(drops) * gib,
+                       release_drop=4 * gib,
+                       on_release=lambda **fields: released.append(fields))
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        proxy._release_upstream(1)  # pylint: disable=protected-access
+    finally:
+        proxy.close()
+        upstream.shutdown()
+        upstream.server_close()
+    assert len(released) == 1
+    assert released[0]["rid"] == 1 and released[0]["settle_s"] > 0
+    with open(tmp_path / "proxy.jsonl") as log:
+        release = [
+            json.loads(line)
+            for line in log
+            if json.loads(line)["kind"] == "llm_release"
+        ]
+    assert release and release[0]["settle_s"] == released[0]["settle_s"]
+
+
+def test_proxy_close_waits_for_a_settling_release(tmp_path):
+    """close() never closes the log under a release that is still settling."""
+    gib = 2**30
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), _ReleaseUpstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    drops = iter([20, 20, 19, 12, 8, 7.6, 7.58] + [7.58] * 1000)
+    proxy = YieldProxy(f"127.0.0.1:{upstream.server_address[1]}",
+                       tmp_path,
+                       port=0,
+                       upstream_footprint=lambda: next(drops) * gib,
+                       release_drop=4 * gib)
+    errors = []
+
+    def release():
+        try:
+            proxy._release_upstream(1)  # pylint: disable=protected-access
+        except (ValueError, OSError) as exc:  # the closed-log race
+            errors.append(exc)
+
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    time.sleep(0.05)
+    worker = threading.Thread(target=release)
+    worker.start()
+    time.sleep(0.05)
+    proxy.close()
+    worker.join(1.0)
+    upstream.shutdown()
+    upstream.server_close()
+    assert not worker.is_alive() and not errors
+    with open(tmp_path / "proxy.jsonl") as log:
+        assert any(json.loads(line)["kind"] == "llm_release" for line in log)

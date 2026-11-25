@@ -423,7 +423,9 @@ class Runner:
                 release_upstream_after=self.args.llm_release_after,
                 upstream_footprint=(self.upstream_footprint
                                     if self.args.release_settle_gib else None),
-                release_drop=int(self.args.release_settle_gib * 2**30))
+                release_drop=int(self.args.release_settle_gib * 2**30),
+                on_release=lambda **fields: self.event(
+                    "release_settle", arm=arm, **fields))
             threading.Thread(target=self.proxy.serve_forever,
                              daemon=True).start()
             wait_http(self.args.proxy_port, path="/v1/models")

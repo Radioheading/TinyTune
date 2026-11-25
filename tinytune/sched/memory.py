@@ -32,13 +32,14 @@ def phys_footprint(pid=None):
     return int.from_bytes(raw, "little")
 
 
-def wait_released(footprint, before, *, min_drop, timeout=1.0, poll=0.02):
+def wait_released(footprint, before, *, min_drop, timeout=0.5, poll=0.02):
     """Wait until ``footprint()`` is ``min_drop`` bytes below ``before`` and has
     stopped falling, or ``timeout`` s; returns the seconds waited.
 
     A release request returns before the process's physical footprint falls
     (about 0.25 s on M5 Max, #6), so a trainer resumed at once would hold its
-    memory while the other process still does.
+    memory while the other process still does. The settle takes 0.08-0.33 s
+    measured, so waiting longer than 0.5 s only delays the trainer.
     """
     start = time.monotonic()
     last = footprint()
