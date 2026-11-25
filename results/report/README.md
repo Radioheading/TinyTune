@@ -28,4 +28,4 @@
 | `criteria_table.md` | 新旧判据对照,为什么改、什么时候改 | — | 手写 |
 | `runs.csv` | DB3 的逐 run 汇总,已逐行复核 | 119 run | DB3 |
 
-M4(M5 训练的 LoRA)的 dog 表在 `results/m4/quality_table.md`;推理画质(#18)的逐图分数和判决在 `results/infer18/{scores,stats}.json`(`python -m benchmark.infer_quality score/stats`,命令见 `docs/handoff/H2.md` H24 节;图在 h200 `out/tinytune/infer18/m5_1024/`,种子距离用 `infer18/h200_seed_s/bf16`)。h200 上没有 CJK 字体，图内文字用英文。
+M4(M5 训练的 LoRA)的 dog 表在 `results/m4/quality_table.md`;推理画质(#18)的逐图分数和判决在 `results/infer18/{scores,stats}.json`(`python -m benchmark.infer_quality score/stats`;`benchmark/reproduce_report.sh` 已覆盖这一步(QX5 `272bd05`),并排图 `infer_montage.png` 不在其中;图在 h200 `out/tinytune/infer18/m5_1024/`,种子距离用 `infer18/h200_seed_s/bf16`)。h200 上没有 CJK 字体，图内文字用英文。
