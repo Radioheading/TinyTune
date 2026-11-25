@@ -10,7 +10,7 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 - 每项的日志在 `OUT_DIR/<项名>.log`。
 
 **核对记录**
-- QX7,2026-11-25 19:08 UTC,main `0985e4f` 加上本次改动(#19 PI7 19:0x 第 2、3 条:`preempt_tables.md` 加弹性内存表,新增 `infer_table` 项和 `report/infer_tables.md`),只跑 CPU 部分,退出码 0,13 个文件全部逐字节相同(含新加的 `report/infer_tables.md`)。
+- QX7,2026-11-25 19:08 UTC,main `1251ccb` 加上本次改动(提交为 `7f0a6d5`;运行时工作区 HEAD 是 `0985e4f`,和 `1251ccb` 只差海报和 docs 文件)(#19 PI7 19:0x 第 2、3 条:`preempt_tables.md` 加弹性内存表,新增 `infer_table` 项和 `report/infer_tables.md`),只跑 CPU 部分,退出码 0,13 个文件全部逐字节相同(含新加的 `report/infer_tables.md`)。
 - QX7,2026-11-25 19:03 UTC,main `4dcb49e` 加上本次改动(提交为 `0985e4f`;运行时共享工作区的 HEAD 还是 `ddbe3e5`,和 `4dcb49e` 只差 H27 的 `--dpi` 与海报文件;DA7 19:1x 在 `0985e4f` 的干净树上重跑,同样退出码 0、12 / 12 逐字节相同)(#19 PI7 19:0x:速度节头条换强基线阶梯 S / F,`speed_tables.md` 加阶梯表、作废第 1 组附录、F 60 层拆分表,s60 降为对照;`speed_bars.png` 改为 S / I / F 三柱 + A′ 淡色参考),只跑 CPU 部分,退出码 0,12 个文件全部逐字节相同。
 - QX6,2026-11-25 15:39 UTC,main `b73070e` 加上本次改动(#19 PI6 15:4x 改头条口径:速度节头条改为两边都 offload 编码器的 `s60`,`speed_tables.md` 表序和措辞、`speed_bars.png` 都改了),只跑 CPU 部分,退出码 0,12 个文件全部逐字节相同。
 - QX6,2026-11-25 15:17 UTC,main `c22a739` 加上本次改动(DA6 14:5x 备注 1:附加行的 commit 列改名为"JSON 的 commit 字段",`speed_tables.md` 一行表头变了),只跑 CPU 部分,退出码 0,12 个文件全部逐字节相同。
