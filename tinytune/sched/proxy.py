@@ -6,11 +6,17 @@ when the last response is fully relayed (``release="done"``) or as soon as the
 first token arrives (``release="first"``). Non-generation requests pass through
 untouched. Events go to ``<run_dir>/proxy.jsonl``.
 
-``POST /tinytune/signal`` (the user started typing) raises the flag ahead of
-the request: once the trainer acknowledged, a one-token request restores the
-upstream's weights, and the request that follows finds the flag up and the
-weights resident. A signal no request takes within ``misfire_s`` ends as a
-request would (release, then the flag clears).
+``POST /tinytune/signal`` (a key press in the chat box) raises the flag ahead
+of the request: once the trainer acknowledged, a one-token request restores
+the upstream's weights, and the request that follows finds the flag up and the
+weights resident. Every key press moves the misfire deadline to ``misfire_s``
+from now; ``POST /tinytune/cancel`` (the box was cleared) ends it at once. A
+signal that ends without its request ends as a request would: release, then
+the flag clears.
+
+With ``linger_s`` the last answer keeps the flag up and the upstream resident
+for that long: an agent's next turn after a short tool call starts without a
+restore. Both are holds: the flag up with no request in flight.
 """
 import http.client
 import json
@@ -22,16 +28,54 @@ from tinytune.sched.gate import YieldGate
 from tinytune.sched.memory import wait_released
 
 SIGNAL_PATH = "/tinytune/signal"
+CANCEL_PATH = "/tinytune/cancel"
 
 
-class _Signal:
-    """A raised flag waiting for the request it announced."""
+class _Hold:
+    """The flag up with no request in flight, until a deadline.
 
-    def __init__(self, rid, misfire_s, on_misfire):
+    ``kind`` is ``signal`` (waiting for the request a key press announced) or
+    ``linger`` (an answer waiting for the agent's next turn). A request takes
+    the hold; otherwise ``on_expire`` runs at the deadline.
+    """
+
+    def __init__(self, rid, kind, seconds, on_expire):
         self.rid = rid
+        self.kind = kind
         self.acked = threading.Event()
-        self.timer = threading.Timer(misfire_s, on_misfire, args=(self,))
-        self.timer.daemon = True
+        self._cond = threading.Condition()
+        self._deadline = time.monotonic() + seconds
+        self._taken = False
+        self._on_expire = on_expire
+
+    def start(self):
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def extend(self, seconds):
+        with self._cond:
+            self._deadline = max(self._deadline, time.monotonic() + seconds)
+            self._cond.notify_all()
+
+    def expire_now(self):
+        with self._cond:
+            self._deadline = 0.0
+            self._cond.notify_all()
+
+    def take(self):
+        with self._cond:
+            self._taken = True
+            self._cond.notify_all()
+
+    def _watch(self):
+        with self._cond:
+            while not self._taken:
+                left = self._deadline - time.monotonic()
+                if left <= 0:
+                    break
+                self._cond.wait(left)
+            if self._taken:
+                return
+        self._on_expire(self)
 
 
 class YieldProxy:
@@ -50,7 +94,8 @@ class YieldProxy:
                  release_drop=0,
                  on_release=None,
                  release_keep_bytes=None,
-                 misfire_s=10.0,
+                 misfire_s=2.0,
+                 linger_s=0.0,
                  restore_model=""):
         assert release in ("done", "first")
         self.upstream_host, upstream_port = upstream.rsplit(":", 1)
@@ -72,8 +117,9 @@ class YieldProxy:
         # (the benchmark sets it per request).
         self.release_keep_bytes = release_keep_bytes
         self.misfire_s = misfire_s
+        self.linger_s = linger_s
         self.restore_model = restore_model
-        self._signal = None
+        self._hold = None
         self._lock = threading.Lock()
         self._inflight = 0
         # Releases still settling when the run ends; close() waits for them.
@@ -122,16 +168,19 @@ class YieldProxy:
     def _begin(self, rid):
         """Count a new generation request; the first one raises the flag."""
         with self._lock:
-            signal, self._signal = self._signal, None
+            hold, self._hold = self._hold, None
             first = False
-            if signal is None:
+            if hold is None:
                 self._inflight += 1
                 first = self._inflight == 1
-        if signal is not None:
-            # The signal's count becomes this request's.
-            signal.timer.cancel()
-            signal.acked.wait()
-            self._emit("signal_taken", rid=rid, signal=signal.rid)
+        if hold is not None:
+            # The hold's count becomes this request's.
+            hold.take()
+            hold.acked.wait()
+            self._emit("hold_taken",
+                       rid=rid,
+                       hold=hold.rid,
+                       hold_kind=hold.kind)
             return
         # Counted before waiting, so the request whose release is settling
         # sees this one and keeps the flag up (back-to-back agent turns).
@@ -151,35 +200,47 @@ class YieldProxy:
         self._emit("ack", rid=rid, wait_s=waited)
 
     def signal(self):
-        """A request is coming: hold the trainer, then restore the upstream.
-
-        Ignored while a request or another signal holds the flag.
-        """
+        """A key press: hold the trainer and restore the upstream, or move
+        the deadline of the hold already up. Ignored during a request."""
         with self._lock:
             self._rid += 1
             rid = self._rid
-            busy = self._inflight > 0
-            if not busy:
+            hold = self._hold
+            busy = hold is None and self._inflight > 0
+            fresh = hold is None and not busy
+            if fresh:
                 self._inflight += 1
-                signal = _Signal(rid, self.misfire_s, self._misfire)
-                self._signal = signal
+                hold = _Hold(rid, "signal", self.misfire_s, self._expire)
+                self._hold = hold
         if busy:
             self._emit("signal_ignored", rid=rid)
+            return
+        if not fresh:
+            hold.extend(self.misfire_s)
+            self._emit("signal_key", rid=rid, hold=hold.rid)
             return
         self._emit("signal", rid=rid)
         self._wait_releases()
         self._raise(rid)
-        signal.acked.set()
-        signal.timer.start()
+        hold.acked.set()
+        hold.start()
         self._restore_upstream(rid)
 
-    def _misfire(self, signal):
+    def cancel(self):
+        """The chat box was cleared: end the hold now."""
         with self._lock:
-            if self._signal is not signal:
+            hold = self._hold
+        if hold is not None:
+            self._emit("signal_cancel", hold=hold.rid)
+            hold.expire_now()
+
+    def _expire(self, hold):
+        with self._lock:
+            if self._hold is not hold:
                 return
-            self._signal = None
-        self._emit("signal_misfire", rid=signal.rid)
-        self._end(signal.rid, "misfire")
+            self._hold = None
+        self._emit("hold_expired", rid=hold.rid, hold_kind=hold.kind)
+        self._end(hold.rid, hold.kind, linger=False)
 
     def _post_upstream(self, path, body):
         conn = http.client.HTTPConnection(self.upstream_host,
@@ -213,11 +274,22 @@ class YieldProxy:
             }).encode())
         self._emit("llm_restore", rid=rid, s=time.time() - started, http=status)
 
-    def _end(self, rid, why):
-        """Finish one generation request; the last one clears the flag."""
+    def _end(self, rid, why, linger=True):
+        """Finish one generation request; the last one clears the flag, or
+        with ``linger_s`` leaves it up as a hold."""
+        hold = None
         with self._lock:
-            self._inflight -= 1
-            last = self._inflight == 0
+            if linger and self.linger_s > 0 and self._inflight == 1:
+                hold = _Hold(rid, "linger", self.linger_s, self._expire)
+                hold.acked.set()
+                self._hold = hold
+                last = False
+            else:
+                self._inflight -= 1
+                last = self._inflight == 0
+        if hold is not None:
+            self._emit("linger", rid=rid, s=self.linger_s)
+            hold.start()
         if last:
             # A release that fails still has to drop the flag; otherwise the
             # trainer stays paused and the next request waits for it.
@@ -293,8 +365,9 @@ class YieldProxy:
                 self._forward("GET")
 
             def _forward(self, method):
-                if method == "POST" and self.path == SIGNAL_PATH:
-                    self._signal()
+                if method == "POST" and self.path in (SIGNAL_PATH, CANCEL_PATH):
+                    self._signal(proxy.signal if self.path ==
+                                 SIGNAL_PATH else proxy.cancel)
                     return
                 with proxy._lock:
                     proxy._rid += 1
@@ -312,11 +385,11 @@ class YieldProxy:
                     if gen and not released:
                         proxy._end(rid, "done")
 
-            def _signal(self):
+            def _signal(self, action):
                 length = int(self.headers.get("Content-Length") or 0)
                 if length:
                     self.rfile.read(length)
-                threading.Thread(target=proxy.signal, daemon=True).start()
+                threading.Thread(target=action, daemon=True).start()
                 self.send_response(202)
                 self.send_header("Content-Length", "0")
                 self.send_header("Connection", "close")

@@ -323,10 +323,13 @@ class Runner:
         return statistics.median([step["s"] for step in steps[-10:]
                                  ]) if steps else 0.0
 
-    def request(self, port, arm, tag, context, question, meta):
+    def request(self, port, arm, tag, context, question, meta, messages=None):
+        """One streamed chat request; ``messages`` replaces the default
+        system + context + question conversation. Returns the record with
+        the answer's ``text``."""
         body = {
             "model": self.args.model,
-            "messages": [{
+            "messages": messages or [{
                 "role":
                     "system",
                 "content":
@@ -354,6 +357,7 @@ class Runner:
         response = conn.getresponse()
         first = None
         usage = None
+        text = []
         buf = b""
         while True:
             chunk = response.read1(65536)
@@ -372,6 +376,7 @@ class Runner:
                 usage = data.get("usage") or usage
                 for choice in data.get("choices") or []:
                     delta = choice.get("delta") or {}
+                    text.append(delta.get("content") or "")
                     if first is None and (delta.get("content") or
                                           delta.get("reasoning_content")):
                         first = time.time()
@@ -394,7 +399,7 @@ class Runner:
             **meta)
         self.event("request", tag=tag, **record)
         self.windows.append((t0, done))
-        return record
+        return dict(record, text="".join(text))
 
     def solo_phase(self, where):
         self.event("arm_begin", arm="solo", phase=where)
