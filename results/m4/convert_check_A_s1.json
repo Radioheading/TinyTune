@@ -1,0 +1,285 @@
+{
+ "run": "/home/brucelee/inkling_dm/out/tinytune/m4/A_s1",
+ "ref": "/home/brucelee/inkling_dm/out/tinytune/m4/A_s0",
+ "a_reconvert": {
+  "tensors": 120,
+  "tensors_equal": true,
+  "metadata_equal": true,
+  "dtype": [
+   "torch.float32"
+  ]
+ },
+ "b_delta_w": {
+  "run": {
+   "loaded_dtype": "torch.bfloat16",
+   "max_abs_diff": 0.0,
+   "max_rel_diff_vs_fp32": 0.003089679764466028,
+   "layers": 60,
+   "layers_loaded": 60
+  },
+  "ref": {
+   "loaded_dtype": "torch.bfloat16",
+   "max_abs_diff": 0.0,
+   "max_rel_diff_vs_fp32": 0.0033489895928565908,
+   "layers": 60,
+   "layers_loaded": 60
+  }
+ },
+ "c_same_as_ref": {
+  "layers": [
+   60,
+   60
+  ],
+  "rank_scale": [
+   [
+    "(16, 1.0)"
+   ],
+   [
+    "(16, 1.0)"
+   ]
+  ],
+  "names_equal": true
+ },
+ "d_norms": {
+  "single_transformer_blocks.0.attn.to_out": [
+   1.8673415184020996,
+   1.5907700061798096
+  ],
+  "single_transformer_blocks.0.attn.to_qkv_mlp_proj": [
+   2.7601044178009033,
+   2.9744813442230225
+  ],
+  "single_transformer_blocks.1.attn.to_out": [
+   1.9804916381835938,
+   1.7626761198043823
+  ],
+  "single_transformer_blocks.1.attn.to_qkv_mlp_proj": [
+   3.311535358428955,
+   3.115007162094116
+  ],
+  "single_transformer_blocks.10.attn.to_out": [
+   1.6876367330551147,
+   1.577274203300476
+  ],
+  "single_transformer_blocks.10.attn.to_qkv_mlp_proj": [
+   3.572687864303589,
+   3.9450442790985107
+  ],
+  "single_transformer_blocks.11.attn.to_out": [
+   1.917815923690796,
+   1.9133471250534058
+  ],
+  "single_transformer_blocks.11.attn.to_qkv_mlp_proj": [
+   3.7283458709716797,
+   4.095961570739746
+  ],
+  "single_transformer_blocks.12.attn.to_out": [
+   2.047189712524414,
+   2.1895511150360107
+  ],
+  "single_transformer_blocks.12.attn.to_qkv_mlp_proj": [
+   4.034308433532715,
+   4.590283393859863
+  ],
+  "single_transformer_blocks.13.attn.to_out": [
+   2.172119617462158,
+   2.459224224090576
+  ],
+  "single_transformer_blocks.13.attn.to_qkv_mlp_proj": [
+   4.02862024307251,
+   4.99306058883667
+  ],
+  "single_transformer_blocks.14.attn.to_out": [
+   2.4384827613830566,
+   3.0047271251678467
+  ],
+  "single_transformer_blocks.14.attn.to_qkv_mlp_proj": [
+   4.585902214050293,
+   5.461606025695801
+  ],
+  "single_transformer_blocks.15.attn.to_out": [
+   2.648576498031616,
+   3.272857904434204
+  ],
+  "single_transformer_blocks.15.attn.to_qkv_mlp_proj": [
+   5.49871826171875,
+   6.5123090744018555
+  ],
+  "single_transformer_blocks.16.attn.to_out": [
+   3.111879825592041,
+   3.8253705501556396
+  ],
+  "single_transformer_blocks.16.attn.to_qkv_mlp_proj": [
+   6.6577982902526855,
+   8.633070945739746
+  ],
+  "single_transformer_blocks.17.attn.to_out": [
+   3.315359115600586,
+   3.909393548965454
+  ],
+  "single_transformer_blocks.17.attn.to_qkv_mlp_proj": [
+   7.401761054992676,
+   9.155858993530273
+  ],
+  "single_transformer_blocks.18.attn.to_out": [
+   4.319814682006836,
+   5.394196033477783
+  ],
+  "single_transformer_blocks.18.attn.to_qkv_mlp_proj": [
+   9.719809532165527,
+   12.064186096191406
+  ],
+  "single_transformer_blocks.19.attn.to_out": [
+   4.098475933074951,
+   5.7404584884643555
+  ],
+  "single_transformer_blocks.19.attn.to_qkv_mlp_proj": [
+   8.045716285705566,
+   10.09723949432373
+  ],
+  "single_transformer_blocks.2.attn.to_out": [
+   1.7131383419036865,
+   1.7801787853240967
+  ],
+  "single_transformer_blocks.2.attn.to_qkv_mlp_proj": [
+   3.3854944705963135,
+   3.2148985862731934
+  ],
+  "single_transformer_blocks.3.attn.to_out": [
+   1.7223925590515137,
+   1.7397093772888184
+  ],
+  "single_transformer_blocks.3.attn.to_qkv_mlp_proj": [
+   3.3115904331207275,
+   3.3556039333343506
+  ],
+  "single_transformer_blocks.4.attn.to_out": [
+   1.710289716720581,
+   1.6472021341323853
+  ],
+  "single_transformer_blocks.4.attn.to_qkv_mlp_proj": [
+   3.4451372623443604,
+   3.645787477493286
+  ],
+  "single_transformer_blocks.5.attn.to_out": [
+   1.8464137315750122,
+   1.6475212574005127
+  ],
+  "single_transformer_blocks.5.attn.to_qkv_mlp_proj": [
+   4.089982032775879,
+   3.8495943546295166
+  ],
+  "single_transformer_blocks.6.attn.to_out": [
+   1.926017165184021,
+   1.8453627824783325
+  ],
+  "single_transformer_blocks.6.attn.to_qkv_mlp_proj": [
+   3.9285855293273926,
+   3.653531789779663
+  ],
+  "single_transformer_blocks.7.attn.to_out": [
+   1.89268958568573,
+   1.705984115600586
+  ],
+  "single_transformer_blocks.7.attn.to_qkv_mlp_proj": [
+   4.069741725921631,
+   3.7376229763031006
+  ],
+  "single_transformer_blocks.8.attn.to_out": [
+   1.865735411643982,
+   1.8661959171295166
+  ],
+  "single_transformer_blocks.8.attn.to_qkv_mlp_proj": [
+   3.9884774684906006,
+   3.9643819332122803
+  ],
+  "single_transformer_blocks.9.attn.to_out": [
+   1.989098310470581,
+   1.7848410606384277
+  ],
+  "single_transformer_blocks.9.attn.to_qkv_mlp_proj": [
+   3.8587403297424316,
+   3.9888017177581787
+  ],
+  "transformer_blocks.0.attn.to_k": [
+   1.5033917427062988,
+   1.3223540782928467
+  ],
+  "transformer_blocks.0.attn.to_out.0": [
+   0.8245301842689514,
+   0.826340913772583
+  ],
+  "transformer_blocks.0.attn.to_q": [
+   0.8382174968719482,
+   0.9432730078697205
+  ],
+  "transformer_blocks.0.attn.to_v": [
+   0.7219218611717224,
+   0.9232754111289978
+  ],
+  "transformer_blocks.1.attn.to_k": [
+   1.1857184171676636,
+   1.3385062217712402
+  ],
+  "transformer_blocks.1.attn.to_out.0": [
+   1.0687662363052368,
+   1.2819360494613647
+  ],
+  "transformer_blocks.1.attn.to_q": [
+   1.1573253870010376,
+   1.1065689325332642
+  ],
+  "transformer_blocks.1.attn.to_v": [
+   1.042319416999817,
+   1.3491477966308594
+  ],
+  "transformer_blocks.2.attn.to_k": [
+   1.2017263174057007,
+   1.4527031183242798
+  ],
+  "transformer_blocks.2.attn.to_out.0": [
+   1.1597094535827637,
+   1.0819460153579712
+  ],
+  "transformer_blocks.2.attn.to_q": [
+   1.298004388809204,
+   1.1087490320205688
+  ],
+  "transformer_blocks.2.attn.to_v": [
+   0.9763786792755127,
+   1.1418063640594482
+  ],
+  "transformer_blocks.3.attn.to_k": [
+   1.7056844234466553,
+   1.1497935056686401
+  ],
+  "transformer_blocks.3.attn.to_out.0": [
+   1.1235051155090332,
+   1.1082450151443481
+  ],
+  "transformer_blocks.3.attn.to_q": [
+   1.4066898822784424,
+   1.2545270919799805
+  ],
+  "transformer_blocks.3.attn.to_v": [
+   0.9590464234352112,
+   1.071993112564087
+  ],
+  "transformer_blocks.4.attn.to_k": [
+   1.0680248737335205,
+   1.279788613319397
+  ],
+  "transformer_blocks.4.attn.to_out.0": [
+   0.9665679335594177,
+   1.0364363193511963
+  ],
+  "transformer_blocks.4.attn.to_q": [
+   1.2386479377746582,
+   1.1159658432006836
+  ],
+  "transformer_blocks.4.attn.to_v": [
+   1.054226040840149,
+   0.9497896432876587
+  ]
+ }
+}
