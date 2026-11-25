@@ -13,8 +13,9 @@ custom-vjp code path, so they differ only in the GEMM:
 
 Both skip dW (the base is frozen); the LoRA branch is untouched.
 
-``set_fused_single_attention`` switches the single-stream attention to
-``FusedParallelSelfAttention`` (``tinytune.ops.fused.swiglu_concat``).
+``set_fused_single_attention`` switches the single-stream attention to a
+fused path (``tinytune.ops.fused``): ``"swiglu"`` fuses the ``to_out``
+input, ``"swiglu_norm_rope"`` also the q / k RMSNorm + RoPE.
 """
 import mlx.core as mx
 from mlx import nn
@@ -161,12 +162,7 @@ class FusedParallelSelfAttention(Flux2ParallelSelfAttention):
             return mx.transpose(t, (0, 2, 1, 3))
 
         query, key, value = (heads(t) for t in mx.split(qkv, 3, axis=-1))
-        qk_dtype = self.compute_precision.dtype_or(ModelConfig.precision)
-        query = self.norm_q(query.astype(mx.float32)).astype(qk_dtype)
-        key = self.norm_k(key.astype(mx.float32)).astype(qk_dtype)
-        if image_rotary_emb is not None:
-            cos, sin = image_rotary_emb
-            query, key = AttentionUtils.apply_rope_bshd(query, key, cos, sin)
+        query, key = self._norm_rope(query, key, image_rotary_emb)
         attn = mx.fast.scaled_dot_product_attention(query,
                                                     key,
                                                     value,
@@ -175,10 +171,44 @@ class FusedParallelSelfAttention(Flux2ParallelSelfAttention):
         hidden_states = self.to_out(fused.swiglu_concat(attn, mlp_hidden))
         return self.compute_precision.to_stream(hidden_states, dtype)
 
+    def _norm_rope(self, query, key, image_rotary_emb):
+        """Stock q / k RMSNorm (fp32, cast) and RoPE."""
+        qk_dtype = self.compute_precision.dtype_or(ModelConfig.precision)
+        query = self.norm_q(query.astype(mx.float32)).astype(qk_dtype)
+        key = self.norm_k(key.astype(mx.float32)).astype(qk_dtype)
+        if image_rotary_emb is not None:
+            cos, sin = image_rotary_emb
+            query, key = AttentionUtils.apply_rope_bshd(query, key, cos, sin)
+        return query, key
 
-def set_fused_single_attention(transformer, enabled):
-    """Switch the single-stream blocks' attention to / from the fused path."""
-    cls = FusedParallelSelfAttention if enabled else Flux2ParallelSelfAttention
+
+class FusedNormRopeParallelSelfAttention(FusedParallelSelfAttention):
+    """``FusedParallelSelfAttention`` with q / k RMSNorm + RoPE also fused.
+
+    ``tinytune.ops.fused.norm_rope`` rounds q / k to bf16 once, after RoPE;
+    stock rounds after the norm as well, so outputs differ at bf16 level.
+    """
+
+    def _norm_rope(self, query, key, image_rotary_emb):
+        assert image_rotary_emb is not None, "fused path needs RoPE tables"
+        cos, sin = image_rotary_emb
+        qk_dtype = self.compute_precision.dtype_or(ModelConfig.precision)
+        return tuple(
+            fused.norm_rope(
+                t, norm.weight, cos, sin, eps=norm.eps, out_dtype=qk_dtype)
+            for t, norm in ((query, self.norm_q), (key, self.norm_k)))
+
+
+FUSED_ATTENTION = {
+    None: Flux2ParallelSelfAttention,
+    "swiglu": FusedParallelSelfAttention,
+    "swiglu_norm_rope": FusedNormRopeParallelSelfAttention,
+}
+
+
+def set_fused_single_attention(transformer, mode):
+    """Set the single-stream attention path: ``FUSED_ATTENTION[mode]``."""
+    cls = FUSED_ATTENTION[mode]
     for block in transformer.single_transformer_blocks:
         assert isinstance(block.attn, Flux2ParallelSelfAttention)
         block.attn.__class__ = cls

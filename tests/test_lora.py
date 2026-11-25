@@ -99,10 +99,31 @@ def test_fused_single_attention_matches_stock():
         return np.array(y), np.array(dx)
 
     y_ref, dx_ref = run()
-    lora.set_fused_single_attention(_SingleBlocks(attn), True)
+    blocks = _SingleBlocks(attn)
+    lora.set_fused_single_attention(blocks, "swiglu")
     y, dx = run()
     np.testing.assert_allclose(y, y_ref, rtol=1e-4, atol=1e-5)
     np.testing.assert_allclose(dx, dx_ref, rtol=1e-4, atol=1e-5)
+    # Fused norm + RoPE drops stock's bf16 rounding of q / k after the norm,
+    # so agreement is at bf16 level: within 2^-5 of the largest value (a few
+    # bf16 ulps once the q / k differences pass through attention).
+    rope = _rope_tables(24, 16)
+    (y_ref,), (dx_ref,) = _stock_vjp(attn, blocks, x, cot, rope)
+    lora.set_fused_single_attention(blocks, "swiglu_norm_rope")
+    (y,), (dx,) = mx.vjp(lambda x: attn(x, rope), [x], [cot])
+    for got, ref in ((y, y_ref), (dx, dx_ref)):
+        err = np.abs(np.array(got) - np.array(ref)).max()
+        assert err <= 2.0**-5 * np.abs(np.array(ref)).max(), err
+
+
+def _rope_tables(seq, half_dim):
+    angles = mx.random.uniform(0, 6.28, (seq, half_dim))
+    return mx.cos(angles), mx.sin(angles)
+
+
+def _stock_vjp(attn, blocks, x, cot, rope):
+    lora.set_fused_single_attention(blocks, None)
+    return mx.vjp(lambda x: attn(x, rope), [x], [cot])
 
 
 class _SingleBlocks:

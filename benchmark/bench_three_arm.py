@@ -6,7 +6,8 @@ replacing the blocks' leaf-module trees:
      promoted to an fp32 GEMM),
   B: ``bf16c`` (``tinytune.lora.Bf16BaseLinear``: bf16 GEMM, custom vjp),
   C: ``int8`` (``tinytune.lora.Int8BaseLinear``: W8A8G8),
-  D / E: B / C with the single-stream ``to_out`` input fused
+  D / E: B / C with the single-stream ``to_out`` input fused,
+  F: C with that and the q / k RMSNorm + RoPE fused
      (``tinytune.lora.set_fused_single_attention``).
 Only the block linears change between arms; embedders, modulation and the
 final projection stay stock in every arm.
@@ -43,13 +44,14 @@ from mflux.models.flux2.training_adapter.flux2_training_adapter import Flux2Trai
 from tinytune import lora
 from tinytune.sched.memory import drop_weights, frozen_parameters
 
-# label -> (base linear kind or None for stock, fused single attention)
+# label -> (base linear kind or None for stock, fused single attention mode)
 ARMS = {
-    "A": (None, False),
-    "B": ("bf16c", False),
-    "C": ("int8", False),
-    "D": ("bf16c", True),
-    "E": ("int8", True),
+    "A": (None, None),
+    "B": ("bf16c", None),
+    "C": ("int8", None),
+    "D": ("bf16c", "swiglu"),
+    "E": ("int8", "swiglu"),
+    "F": ("int8", "swiglu_norm_rope"),
 }
 
 
@@ -154,10 +156,10 @@ def run(args):
 
     phases = []
     for label in args.pattern:
-        kind, fused_attention = ARMS[label]
+        kind, fused_mode = ARMS[label]
         for block, tree in zip(blocks, trees[kind]):
             block.update_modules(tree)
-        lora.set_fused_single_attention(transformer, fused_attention)
+        lora.set_fused_single_attention(transformer, fused_mode)
         transformer.update(tree_unflatten(lora0))
         opt = optimizers.AdamW(learning_rate=spec.optimizer.learning_rate)
         mx.reset_peak_memory()
