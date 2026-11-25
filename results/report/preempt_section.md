@@ -9,6 +9,7 @@
 
 - **第二结果(24 GB 预算，实测)**:g3(P2 + int8 训练 + Splash release 时保留 8.5 GiB)对 naive B(整步让出 + Splash 全释放),抢占 TTFT **冷 1.38–1.71×、热 2.30–3.34×**(请求到达点 95% → 10%),**0 / 1174 个内存采样超限**,两进程树 footprint 最大 21.72 GiB(上限 22.355 GiB)。g3 每格 6 次(n4 + n6),B 每格 6 次(n0 + n5)。
 - 消融(对同一个 B):只开 keep 3.5(f2)冷 1.17–1.21× / 热 1.22–1.34×;再加 P2(f1)1.18–1.47× / 1.40–2.02×;B + int8 + keep 8.5、不开 P2(g4)1.25–1.35× / 1.94–2.04×。
+- **新增一行:弹性内存(对 g3,实测,不改上面的头条)**:用户空闲时 trainer 进大内存档,同 kernel 下每步 1.30×(两对都是 1.298×);打字信号比请求早 2 s 时冷 TTFT 2.46 s,对 g3 3.50 s;不提前则是 4.47 s,比 g3 慢 0.97 s;0 / 2746 个预算采样超限(第 1.1 节)。
 - **48 GB(无预算，次表，实测)**:我们按 block 让出，对整步让出冷 0.97–1.46×、热 1.01–14.1×(95% → 10%);对裸同跑冷 1.71–1.79×、热 1.49–2.30×。**对 SIGSTOP 不占优**:我们是它的 0.70–0.95×。SIGSTOP 不释放内存，在 24 GB 预算下超限(94 / 325 采样，峰值 34.57 GiB,引自 #5 01:08),所以 24 GB 的对照只能是 B。
 - **试过、没有收益的共享方式(负结果)**:
   - decode 期间限速并行训练:decode 速率和训练速率(各按单独跑归一)相加 ≈ 1.05,只是在分同一块 GPU;
@@ -56,6 +57,19 @@
 3. **proxy 竞态**:终表 n0–n6 用的是 `804024e` 修复前的旧 proxy。DAd 逐项查 `proxy.jsonl`,7 项 × 23 个相邻请求对，下一请求都不落在上一请求的 release + settle 窗口内，最小间隔 0.182 s(#6 DAd 05:2x);M5 lead 用更严的判据(下一 `req_in` 晚于上一 `flag_down`)复核，同样 0 处重叠(#6 M5 lead 05:4x)。终表不重跑。
 4. B 两次相隔约 3 小时(段前 die 温度 37.6 / 33.3 °C),各自对合并 B 的倍数在 0.97–1.03 之间(引自 #6 K1d 04:0x)。
 5. 早期的 40% 单档数(b2_full 作 B 的 1.19× / 1.38×、f3 的 1.48× / 2.96× 等，#5 01:08、#6 K1b 23:53)是跨项比较，已被本表取代，不引用。
+
+### 1.1 新增一行:弹性内存(对 g3,不改第二结果头条)
+
+**做法**(设计引自 #6 M5 lead 11:5x / 12:4x,判法 PI6 17:3x 看数前写死):用户空闲时 Splash 全部 release(keep 0),trainer 换到大内存档(big:不开检查点、cache 不限);用户一开始打字,agent 面板就发信号,trainer 在下一个 block 边界丢掉正在算的这一步、缩回 g3 的档(small:g3 的分段步,Splash keep 8.5 GiB),ack 之后 Splash 才开始 restore(先缩后涨)。打字时间用来掩盖 restore。数据来自 `results/elastic_probe.json`(#6 K5f 13:1x / 13:4x;Splash `--max-memory 20G`,同一个 24 GB 预算,实测)。
+
+- **训练吞吐(P1,实测)**:用户空闲时,big 档仍用 g3 的 kernel(int8 `--fused`),两对 A B 各 0.831 → 0.640、0.832 → 0.641 s/步,**两对都是 1.298×(约 1.30×)**,两档频率比 0.99–1.01,等频也约 1.30×(估算)。每段去掉前 10 步后剩 50 步;判法要求每段 ≥ 60 步,这一条没有满足,照实写。big 档换成 F 的 kernel(`--big-kernels f`)时是 0.523 s/步,对 g3 small 档 0.831 s/步为 1.59×;这一项只有一对 A B、每段 60 步,而且**含 kernel 的变化(bf16 attention、proj 解包、LoRA 复用 h),不是纯内存档的效果**。
+- **TTFT(P2,冷,每格 3 次,实测)**:打字信号比请求早 2 s(L2)时,冷 TTFT **2.46 s [2.29–2.47]**,同一批 run 里的 g3 对照(keep 8.5、无信号)是 3.50 s [3.13–3.50],p50 更低、范围不重叠;早 3 s(L3)是 2.10 s [1.97–2.11]。**不提前(L0)是 4.47 s [4.47–4.49],比 g3 慢 0.97 s**,因为 keep 0 要整段 restore;早 1 s(L1)3.43 s,和 g3 基本持平。这里的 g3 对照是同一批 run 里的一格(请求都在步内 0.4 处到达),不是第 1 节主表的 n4 + n6。
+- **内存**:12 个正式 run(含 P3 回放)共 **0 / 2746 个预算采样超 22.355 GiB**,两进程之和最大 21.48 GiB。
+- **训练轨迹不变**:丢步、切档、让出前后的 loss 和不切换的对照逐位相同(168 个同 k 步,0 个 NaN;引自 #6 K5f 13:3x,图 `results/elastic_loss.png`)。
+- **误报的代价(只描述)**:打了字没发时,trainer 在误报期间停训,另丢掉信号到达时正在算的那一步。"停训 + 丢步"在清空输入框时约 2.7 s(2.69–2.72),2 s 无按键时约 3.9 s(3.86–3.90);每种 3 次(`07_K5_mis_1r` / `mis_2` / `mis_3`)。
+- **P3 agent 回合回放不引**:其中"每次答完都 release"策略踩到了 proxy 重立旗的 bug,跟进请求首字多算约 1.1 s(#1 K1f 13:5x);P1 / P2 / 误报探针没有走到这条路径。
+
+表(P1 每对、P2 每格、误报每种情况)见 `preempt_tables.md` 的"弹性内存"。
 
 ## 2. 48 GB 对 naive(次表，实测)
 
@@ -154,6 +168,7 @@ Splash 单跑(去掉 vision 的 language-only assembly)在不同 `--max-memory` 
 |---|---|---|---|
 | 1 | `results/preempt_final_24gb.json`(K1d `548860d`);DAd 独立版 `preempt_final_24gb_da.json` | `work/K1/e/runs/n{0..6}_*` | `benchmark/summarize_preempt.py --baseline n0 n5`,`--run n4+n6=` 两次 |
 | 2 | `results/preempt_naive_48gb.json`(DB,`2ff49d1`) | `work/DB/runs/full2a`、`full2b` | `benchmark/analyze_preempt.py` |
+| 1.1 | `results/elastic_probe.json`(K5f,`77018f6` / `f52aae3`) | `inkling/work/K5/f/runs/07_K5_*` | `benchmark/summarize_elastic.py` |
 | 3 | `results/preempt_share_negative.json`(DBd `ace2883`) | `work/DB/runs/ane{1_on,2_off}`、`p2mem_smoke`、`p2m_1{7,8}G`;`work/K1/dp/` | `benchmark/summarize_share_negative.py` |
 
-本节所有表:`python3 benchmark/preempt_table.py`(默认读上面三份 JSON;对 24 GB 和 48 GB 的每个倍数，从逐请求 TTFT 重算后 assert 与 JSON 里存的值一致)。
+本节所有表:`python3 benchmark/preempt_table.py`(默认读上面四份 JSON;对 24 GB 和 48 GB 的每个倍数，从逐请求 TTFT 重算后 assert 与 JSON 里存的值一致)。

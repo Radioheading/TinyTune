@@ -7,8 +7,8 @@
 | 节 | 文件 | 结论(原句，出处) | 判决状态 |
 |---|---|---|---|
 | 画质(训练) | `quality_section.md` | "合并差 **−1.0 pp [−2.25, +0.15]**,**过**。"(第 2 节);"dog 2 个种子上,LoRA 画质与 bf16 持平。"(第 3 节) | Gate 1′ 过(判据 #8 PI2 01:28 写死);M4 判据 1–3 满足、0 偏高越界(PI4 09:4x 结案) |
-| 推理 | `inference_section.md` | "M5 上的 int8 推理(O),1024² 下比 mflux bf16 快 1.50×、比 mflux 8-bit 快 1.67×;在 32 条 prompt 上，画质和 bf16 持平，对 bf16 图的保真不比 mflux 8-bit 差。"(第 2 节结论句) | O 判持平(判据 #18 H24 08:3x 写死);O′ 不做 |
-| 抢占 | `preempt_section.md` | "g3(P2 + int8 训练 + Splash release 时保留 8.5 GiB)对 naive B(整步让出 + Splash 全释放),抢占 TTFT **冷 1.38–1.71×、热 2.30–3.34×**(请求到达点 95% → 10%),**0 / 1174 个内存采样超限**"(结论第 1 条) | 定稿(PI4 09:3x),DA5 11:40 独立核对一致,PI5 11:4x 结案 |
+| 推理 | `inference_section.md` | "M5 上的 int8 推理(O),1024² 下比 mflux bf16 快 1.50×、比 mflux 8-bit 快 1.67×;在 32 条 prompt 上，画质和 bf16 持平，对 bf16 图的保真不比 mflux 8-bit 差。"(第 2 节结论句);改图(编辑模式 1024²):"A 84.95 s / O 59.36 s(中位),O 对 A **1.431×**"(第 1 节) | O 判持平(判据 #18 H24 08:3x 写死);O′ 不做 |
+| 抢占 | `preempt_section.md` | "g3(P2 + int8 训练 + Splash release 时保留 8.5 GiB)对 naive B(整步让出 + Splash 全释放),抢占 TTFT **冷 1.38–1.71×、热 2.30–3.34×**(请求到达点 95% → 10%),**0 / 1174 个内存采样超限**"(结论第 1 条);新增一行(对 g3,不改头条):"用户空闲时 trainer 进大内存档,同 kernel 下每步 1.30×(两对都是 1.298×);打字信号比请求早 2 s 时冷 TTFT 2.46 s,对 g3 3.50 s;不提前则是 4.47 s,比 g3 慢 0.97 s;0 / 2746 个预算采样超限"(结论第 3 条) | 定稿(PI4 09:3x),DA5 11:40 独立核对一致,PI5 11:4x 结案 |;弹性内存一行按 PI6 17:3x 写死的判法(#6),M5 lead 13:2x 判条件满足
 | 训练速度 | `speed_section.md` | "强基线 S 对我们的最终配置 F,500 步整段墙钟 **1.676×**"(结论第 1 条);"S / I = **1.161×**"(W8A8G8 GEMM)、"I / F = **1.444×**"(kernel 融合)(结论第 2 条);对照"mflux 默认数值路径"A′ / C′ 2.056×、A′ / B′ 1.785×,常驻 2.320× 只作脚注 | 头条口径用户定(#1 M5 lead 10:4x),PI6 17:4x 判定(M5 lead 12:4x 独立复算逐位一致);阶梯第 1 组作废(附录 A);DA7 核对待贴(#19) |
 
 ## 文件
@@ -19,15 +19,16 @@
 |---|---|---|---|
 | `quality_table.md` | FourTune 式主表:5 主体(另附 M4 dog 节) × {base, bf16, naive} 的 DINO / CLIP-I / CLIP-T 均值,Δ 和配对 t 95% CI;次要是 Gate 1′ 丢失率差和阈值敏感度 | dog / cat / dog6 3 种子,can 25,clock 23 | `python -m benchmark.quality_table` |
 | `quality_section.md` | 报告画质一节草稿(主表、Gate 1′ 判决、M4、推理画质结论、已知差异) | 见各节 | 手写,数来自本目录、`results/m4/` 和 `results/infer18/` |
-| `inference_section.md` | 报告推理一节:速度(1024² / 512²,O 对 A / Q)、#18 推理画质判决(O 持平)、单步误差:16% 是诊断脚本 timestep 约定造成的,正确约定下 0.0211 vs h200 0.0209、已知限制 | 速度每臂 2–3 张 × 2 段;画质 32 prompt × 种子 0 × 3 臂 | 手写,数来自 `results/infer18/` 和 #18 原帖 |
+| `inference_section.md` | 报告推理一节:速度(1024² / 512²,O 对 A / Q;改图 1024² O 对 A)、#18 推理画质判决(O 持平)、单步误差:16% 是诊断脚本 timestep 约定造成的,正确约定下 0.0211 vs h200 0.0209、已知限制 | 速度每臂 2–3 张 × 2 段;画质 32 prompt × 种子 0 × 3 臂 | 手写,数来自 `results/infer18/` 和 #18 原帖 |
 | `quality_delta.png` | 主表 Δ(naive − bf16)的森林图;含 M5 dog 行(C* − A、B′ − A,2 种子) | 同上 | `python3 -m benchmark.report_figures delta` |
 | `gate1p_paired.png` | Gate 1′ 逐 run 丢失数,按种子配对 | can 5–24,clock 3–22 | `report_figures paired` |
 | `montage.png` | 5 主体 × {base, bf16, naive} 示例图(选图规则看图前写死) | 训练种子 0,prompt 0 / 5 / 10 | `report_figures montage` |
-| `preempt_section.md` | 报告抢占一节(24 GB 主表 + 消融、48 GB 对 naive、负结果、方法) | 每格 3 次;g3 / B 每格 6 次 | 手写,表由 `python3 benchmark/preempt_table.py` 从 `results/preempt_*.json` 出 |
-| `preempt_tables.md` | 抢占一节全部表格的脚本输出(24 GB / 48 GB 倍数从逐请求 TTFT 重算并 assert 与 JSON 一致;负结果表) | 同上 | `python3 benchmark/preempt_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
+| `preempt_section.md` | 报告抢占一节(24 GB 主表 + 消融、弹性内存一行、48 GB 对 naive、负结果、方法) | 每格 3 次;g3 / B 每格 6 次 | 手写,表由 `python3 benchmark/preempt_table.py` 从 `results/preempt_*.json`、`results/elastic_probe.json` 出 |
+| `preempt_tables.md` | 抢占一节全部表格的脚本输出(24 GB / 48 GB 倍数从逐请求 TTFT 重算并 assert 与 JSON 一致;负结果表;弹性内存 P1 / P2 / 误报表和预算超限合计) | 同上 | `python3 benchmark/preempt_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
 | `speed_section.md` | 报告训练速度一节(头条强基线阶梯 S → I → F 500 步整段、mflux 默认数值路径的对照、默认常驻的脚注、旧 100 层附加行、分母选择、同进程分项、F 60 层一步拆分、负结果、方法、限制、作废组附录) | 整段每臂 2 段;分项每项 1 组 | 手写,表由 `python3 benchmark/speed_table.py` 从 `results/*.json` 出 |
 | `speed_tables.md` | 训练速度一节全部表格的脚本输出(各 JSON 里存的倍数从逐段 / 逐相数据重算并 assert 一致) | 同上 | `python3 benchmark/speed_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
 | `speed_bars.png` | 头条阶梯 S / I / F 500 步整段墙钟(柱 = 2 段均值,点 = 各段)和 S / I、S / F、I / F;s60 的 A′ 作淡色参考柱(另一组),A′ / C′ 和常驻的 2.320× 写在图注 | 每臂 2 段 | `python3 -m benchmark.report_figures speed --root results` |
+| `infer_tables.md` | 推理一节新加的两张表的脚本输出:改图速度(A / O 中位、两两范围、等频,和去掉与渲染重叠的 A 第 1 张后的倍数)、1024² VAE 解码占比;JSON 里存的倍数和占比逐个 assert | 改图每臂 4 张;VAE 每臂 3 张 | `python3 benchmark/infer_table.py --out …`;`reproduce_report.sh` 逐字节比对 |
 | `infer_montage.png` | #18 M5 1024² 并排图:A / Q / O × prompt 0 / 13 / 29 / 31,种子 0;选图在判决后按数据挑最低值 + 文字招牌(PI5 12:0x),只作描述 | 12 张 | `python3 -m benchmark.report_figures infer` |
 | `criteria_table.md` | 新旧判据对照,为什么改、什么时候改 | — | 手写 |
 | `runs.csv` | DB3 的逐 run 汇总,已逐行复核 | 119 run | DB3 |

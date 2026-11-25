@@ -14,6 +14,10 @@ Reads three files already on main and prints the markdown tables of
 * ``results/preempt_share_negative.json`` (#6 DBd 06:0x): ANE prefill under
   training, the decode-parallel slices (K1d summaries copied into the JSON),
   and Splash's minimum memory.
+* ``results/elastic_probe.json`` (#6 K5f 13:1x / 13:4x; one more row next to
+  g3, #19 PI7 19:0x): P1 big-tier / small-tier s/step per A B pair, P2 cold
+  TTFT per signal lead, the misfire path's training stop, and budget overruns
+  over every run. The P3 agent replay is not tabled (#1 K1f 13:5x).
 """
 
 from __future__ import annotations
@@ -52,6 +56,9 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--share",
                         type=Path,
                         default=Path("results/preempt_share_negative.json"))
+    parser.add_argument("--elastic",
+                        type=Path,
+                        default=Path("results/elastic_probe.json"))
     parser.add_argument("--out",
                         type=Path,
                         help="Write the tables here instead of stdout.")
@@ -79,6 +86,10 @@ def _fmt(r: dict) -> str:
 
 def _span(values: list[float]) -> str:
     return f"{min(values):.2f}–{max(values):.2f}"
+
+
+def _signed_span(values: list[float]) -> str:
+    return f"{min(values):+.2f} – {max(values):+.2f}"
 
 
 def table_24gb(path: Path) -> None:
@@ -228,6 +239,89 @@ def table_share(path: Path) -> None:
           f"context {plan['context_tokens']} tokens。")
 
 
+def table_elastic(path: Path) -> None:
+    """Elastic memory against g3: P1 throughput, P2 TTFT, misfire cost."""
+    runs = json.loads(path.read_text())
+    budget = [r["run_budget"] for r in runs.values()]
+    assert {b["limit_gib"] for b in budget} == {22.355}
+    samples = sum(b["samples"] for b in budget)
+    over = sum(b["over"] for b in budget)
+    print("\n### 弹性内存(`elastic_probe.json`,对 g3;24 GB 预算,"
+          "两进程树 footprint 之和每 0.25 s 一个采样)\n")
+    print(f"预算采样超 22.355 GiB:{over} / {samples}({len(runs)} 个 run,"
+          f"含不引用的 P3 回放),两进程之和最大 "
+          f"{max(b['max_gib'] for b in budget):.2f} GiB。")
+
+    print("\nP1 训练吞吐(每段去掉切档后前 10 步;small = g3 的分段步 + Splash keep "
+          "8.5 GiB,big = 不开检查点、cache 不限 + Splash keep 0)\n")
+    print("| run | big 档 kernel | 段(步数) | small s/步 | big s/步 | small / big | "
+          "busy MHz small / big | 等频(估算) |")
+    print("|---|---|---|---|---|---|---|---|")
+    kernels = {
+        "07_K5_p1_1_AB": "g3(int8 `--fused`)",
+        "07_K5_p1_2_BA": "g3(int8 `--fused`)",
+        "07_K5_p1f_AB": "F(`--big-kernels f`)",
+    }
+    for name, kernel in kernels.items():
+        segs = {g["tier"]: g for g in runs[name]["segments"]}
+        assert all(g["over"] == 0 for g in segs.values()), name
+        small, big = segs["small"], segs["big"]
+        assert small["steps"] == big["steps"], name
+        r = small["median_s"] / big["median_s"]
+        freq = big["busy_mhz"] / small["busy_mhz"]
+        order = "".join("A" if g["tier"] == "small" else "B"
+                        for g in runs[name]["segments"])
+        print(f"| {name} | {kernel} | {order}({small['steps']}) | "
+              f"{small['median_s']:.3f} | {big['median_s']:.3f} | {r:.3f}× | "
+              f"{small['busy_mhz']:.0f} / {big['busy_mhz']:.0f} | "
+              f"{r / freq:.3f}× |")
+
+    print("\nP2 冷 TTFT(每格 3 次;L = 打字信号比请求提前的秒数;"
+          "g3 = keep 8.5、无信号)\n")
+    print("| 格 | L s | 档 | TTFT p50 [范围] s | p50 − g3 s | "
+          "restore 结束相对请求 s | 丢掉的训练 s |")
+    print("|---|---|---|---|---|---|---|")
+    cells = {}
+    for name in ("07_K5_p2_1", "07_K5_p2_2", "07_K5_p2_3"):
+        for c in runs[name]["cells"]:
+            assert c["over"] == 0, (name, c["cell"])
+            cells.setdefault(c["cell"], []).append(c)
+    g3 = st.median(c["ttft_s"] for c in cells["g3"])
+    for cell in ("g3", "L0", "L1", "L2", "L3"):
+        group = cells[cell]
+        assert len(group) == 3, cell
+        ttft = [c["ttft_s"] for c in group]
+        dropped = [c["dropped_s"] for c in group if c["dropped_s"]]
+        print(f"| {cell} | {group[0]['lead_s']:.0f} | {group[0]['tier']} | "
+              f"{st.median(ttft):.2f} [{_span(ttft)}] | "
+              f"{st.median(ttft) - g3:+.2f} | "
+              f"{_signed_span([c['restore_end_rel_request_s'] for c in group])}"
+              " | "
+              f"{_span(dropped) if dropped else '0'} |")
+
+    print("\n误报(big 档 + keep 0;每 0.2 s 一键、8 键,之后清空输入框 / "
+          "2 s 无按键 / 发送;每种 3 次)\n")
+    print("| 情况 | 最后一键 → 旗标落下 s | trainer 停训 s | 丢步 s | "
+          "停训 + 丢步 s | TTFT s |")
+    print("|---|---|---|---|---|---|")
+    mis = {}
+    for name in ("07_K5_mis_1r", "07_K5_mis_2", "07_K5_mis_3"):
+        for c in runs[name]["cells"]:
+            assert c["over"] == 0, (name, c["cell"])
+            mis.setdefault(c["cell"], []).append(c)
+    labels = {"cancel": "清空输入框", "idle": "2 s 无按键", "send": "发送(不是误报)"}
+    for cell, label in labels.items():
+        group = mis[cell]
+        assert len(group) == 3, cell
+        cost = [c["paused_s"] + c["dropped_s"] for c in group]
+        ttft = [c["ttft_s"] for c in group if c["ttft_s"] is not None]
+        print(f"| {label} | "
+              f"{_span([c['flag_down_after_last_key_s'] for c in group])} | "
+              f"{_span([c['paused_s'] for c in group])} | "
+              f"{_span([c['dropped_s'] for c in group])} | {_span(cost)} | "
+              f"{_span(ttft) if ttft else '—'} |")
+
+
 def main() -> None:
     args = _parse_args()
     with contextlib.ExitStack() as stack:
@@ -238,6 +332,7 @@ def main() -> None:
         table_24gb(args.final)
         table_48gb(args.naive)
         table_share(args.share)
+        table_elastic(args.elastic)
 
 
 if __name__ == "__main__":

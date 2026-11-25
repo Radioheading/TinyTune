@@ -75,10 +75,14 @@ run speed_table "$py" benchmark/speed_table.py \
   --out "$out/report/speed_tables.md"
 run fig_speed "$py_fig" -m benchmark.report_figures speed --root results \
   --out "$out/report/speed_bars.png"
+# Inference-section additions (#19): image-edit speed and VAE decode share,
+# M5 timings in results/*.json, stored ratios and shares asserted.
+run infer_table "$py" benchmark/infer_table.py \
+  --out "$out/report/infer_tables.md"
 files=(gate1p/naive.json gate1p/sensitivity.json report/quality_table.md
   m4/quality_table.md m4/stats.json m4/loss.json report/gate1p_paired.png
   report/montage.png report/quality_delta.png report/preempt_tables.md
-  report/speed_tables.md report/speed_bars.png)
+  report/speed_tables.md report/speed_bars.png report/infer_tables.md)
 
 if [ -n "$gpu" ]; then
   export CUDA_VISIBLE_DEVICES=$gpu
