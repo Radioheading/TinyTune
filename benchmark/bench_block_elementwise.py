@@ -1,16 +1,27 @@
-"""Rank the stock elementwise groups of a klein single-stream block.
+"""Elementwise cost per klein training step, stock vs fused, by group.
 
 Times forward + backward (outputs and input gradients evaluated together)
-of each group of stock mflux ops at the single block's shapes and the
-dtypes seen in training (fp32 residual stream and base-linear outputs, bf16
-q / k after the norm), ranking which group to fuse first:
+of each elementwise group of the double- and single-stream blocks at
+klein-4B shapes and the dtypes seen in the int8 gc0 arm (fp32 residual
+stream and base-linear outputs, bf16 modulation), and multiplies by the
+group's count per step (5 double blocks, 20 single blocks) to rank what is
+left after the fusions of ``tinytune.lora.set_fusions``. Groups:
   ln_mod        LayerNorm (no affine) + ``(1 + scale) * n + shift``
-  qk_norm_rope  RMSNorm of q and k in fp32, cast, RoPE (fp32 inside)
-  swiglu_concat attention transpose + SwiGLU + concat
-  gated_resid   ``h + gate * attn_out``
-Runs the groups round-robin (order reversing every round).
+  qk_norm_rope  q / k RMSNorm in fp32 + RoPE, from the head-transposed view
+                of the projection (double: text and image, then the concat)
+  swiglu_concat attention transpose + SwiGLU + concat (single)
+  swiglu        SwiGLU of the feed-forward (double, image and text)
+  gated_resid   ``h + gate * y``
+  joint_concat  concat of the text and image v and the split of the
+                attention output (double; not fused)
+  linear_glue   per base linear with LoRA: x fp32 -> bf16 for the int8
+                GEMM, its bf16 output -> fp32, ``base + scale * lora``, and
+                in the backward the casts back and the dX sum (not fused;
+                the int8 quantize and GEMMs are not included)
+Runs the groups round-robin (order reversing every round). Per-step totals
+are estimates: single-op times summed, no overlap with other kernels.
 
-Example: python benchmark/bench_block_elementwise.py --tokens 1536 --out x.json
+Example: python benchmark/bench_block_elementwise.py --out elem.json
 """
 import argparse
 import json
@@ -24,72 +35,245 @@ from mflux.models.flux.model.flux_transformer.common.attention_utils import Atte
 from tinytune.ops import fused
 
 DIM, HEADS, HEAD_DIM, FF = 3072, 24, 128, 9216
+DOUBLE_BLOCKS, SINGLE_BLOCKS = 5, 20
+EPS_LN, EPS_RMS = 1e-6, 1e-5
+LORA_SCALE = 1.0
 
 
-def _groups(tokens):
-    m = tokens
-    h = mx.random.normal((1, m, DIM))
-    shift, scale, gate = (0.1 * mx.random.normal((1, 1, DIM)) for _ in range(3))
-    q, k = (mx.random.normal((1, HEADS, m, HEAD_DIM)) for _ in range(2))
+def _normal(shape, dtype=mx.float32):
+    return mx.random.normal(shape).astype(dtype)
+
+
+def _heads(t, m):
+    """Head-transposed view ``[1, H, m, D]`` of a ``[1, m, H * D]`` slice."""
+    return mx.transpose(mx.reshape(t, (1, m, HEADS, HEAD_DIM)), (0, 2, 1, 3))
+
+
+def _rope(m):
     angles = mx.random.uniform(0, 6.28, (m, HEAD_DIM // 2))
-    cos, sin = mx.cos(angles), mx.sin(angles)
-    attn = mx.random.normal((1, HEADS, m, HEAD_DIM))
-    mlp = 3 * mx.random.normal((1, m, 2 * FF))
-    y = mx.random.normal((1, m, DIM))
-    norm = nn.LayerNorm(DIM, eps=1e-6, affine=False)
-    norm_q, norm_k = nn.RMSNorm(HEAD_DIM), nn.RMSNorm(HEAD_DIM)
-    mx.eval(h, shift, scale, gate, q, k, cos, sin, attn, mlp, y)
+    return mx.cos(angles), mx.sin(angles)
 
-    def ln_mod(h):
-        return (1 + scale) * norm(h) + shift
 
-    def qk_norm_rope(q, k):
-        q = norm_q(q.astype(mx.float32)).astype(mx.bfloat16)
-        k = norm_k(k.astype(mx.float32)).astype(mx.bfloat16)
-        return AttentionUtils.apply_rope_bshd(q, k, cos, sin)
+def _mods():
+    return tuple(_normal((1, 1, DIM), mx.bfloat16) * 0.1 for _ in range(3))
 
-    def gated_resid(h, y):
-        return h + gate * y
 
-    cases = {
-        "ln_mod": (ln_mod, [h]),
-        "qk_norm_rope": (qk_norm_rope, [q, k]),
-        "swiglu_concat": (fused.swiglu_concat_reference, [attn, mlp]),
-        "gated_resid": (gated_resid, [h, y]),
+def _ln_mod(m):
+    h = _normal((1, m, DIM))
+    shift, scale, _ = _mods()
+    norm = nn.LayerNorm(DIM, eps=EPS_LN, affine=False)
+    return ((lambda h: (1 + scale) * norm(h) + shift),
+            (lambda h: fused.ln_modulate(h, shift, scale, eps=EPS_LN)), [h])
+
+
+def _gated(m):
+    h, y = _normal((1, m, DIM)), _normal((1, m, DIM))
+    gate = _mods()[2]
+    return ((lambda h, y: h + gate * y),
+            (lambda h, y: fused.gated_residual(h, gate, y)), [h, y])
+
+
+def _stock_norm_rope(q, k, weight, cos, sin, *, out_dtype):
+    """Stock: RMSNorm in fp32, cast to ``out_dtype``, RoPE (fp32 inside)."""
+    q, k = (mx.fast.rms_norm(t.astype(mx.float32), weight,
+                             EPS_RMS).astype(out_dtype) for t in (q, k))
+    return AttentionUtils.apply_rope_bshd(q, k, cos, sin)
+
+
+def _fused_norm_rope(q, k, weight, cos, sin, *, out_dtype):
+    return tuple(
+        fused.norm_rope(t, weight, cos, sin, eps=EPS_RMS, out_dtype=out_dtype)
+        for t in (q, k))
+
+
+def _qk_single(m):
+    """q / k of the single block: fp32 projection, bf16 out (stock dtype)."""
+    qkv = _normal((1, m, 3 * DIM))
+    weight = mx.ones((HEAD_DIM,))
+    cos, sin = _rope(m)
+
+    def make(norm_rope):
+
+        def fn(qkv):
+            q, k, _ = mx.split(qkv, 3, axis=-1)
+            return norm_rope(_heads(q, m),
+                             _heads(k, m),
+                             weight,
+                             cos,
+                             sin,
+                             out_dtype=mx.bfloat16)
+
+        return fn
+
+    return make(_stock_norm_rope), make(_fused_norm_rope), [qkv]
+
+
+def _qk_double(m_img, m_txt):
+    """Text and image q / k (fp32 throughout, as stock), joint concat."""
+    img, txt = _normal((1, m_img, 2 * DIM)), _normal((1, m_txt, 2 * DIM))
+    weight = mx.ones((HEAD_DIM,))
+    cos, sin = _rope(m_txt + m_img)
+
+    def make(norm_rope):
+
+        def fn(img, txt):
+            parts = []
+            for x, m, rows in ((txt, m_txt, slice(0, m_txt)),
+                               (img, m_img, slice(m_txt, None))):
+                q, k = (_heads(t, m) for t in mx.split(x, 2, axis=-1))
+                parts.append(
+                    norm_rope(q,
+                              k,
+                              weight,
+                              cos[rows],
+                              sin[rows],
+                              out_dtype=mx.float32))
+            return tuple(mx.concatenate([t, i], axis=2) for t, i in zip(*parts))
+
+        return fn
+
+    return make(_stock_norm_rope), make(_fused_norm_rope), [img, txt]
+
+
+def _swiglu_concat(m):
+    attn, mlp = _normal((1, HEADS, m, HEAD_DIM)), 3 * _normal((1, m, 2 * FF))
+    return fused.swiglu_concat_reference, fused.swiglu_concat, [attn, mlp]
+
+
+def _swiglu(m):
+    return fused.swiglu_reference, fused.swiglu, [3 * _normal((1, m, 2 * FF))]
+
+
+def _joint_concat(m_img, m_txt):
+    v_img = _heads(_normal((1, m_img, DIM)), m_img)
+    v_txt = _heads(_normal((1, m_txt, DIM)), m_txt)
+    out = _normal((1, m_txt + m_img, DIM))
+
+    def fn(v_img, v_txt, out):
+        return (mx.concatenate([v_txt, v_img],
+                               axis=2), out[:, :m_txt], out[:, m_txt:])
+
+    return fn, None, [v_img, v_txt, out]
+
+
+def _linear_glue(m, k, n):
+    """Elementwise work around one LoRA'd int8 base linear (no GEMMs)."""
+    x = _normal((m, k))
+    y = _normal((m, n), mx.bfloat16)
+    lora_out = _normal((m, n))
+
+    def fn(x, y, lora_out):
+        # x feeds the int8 GEMM (bf16) and the LoRA GEMM (fp32): the
+        # backward casts one gradient back and sums the two.
+        return x.astype(
+            mx.bfloat16), x, y.astype(mx.float32) + LORA_SCALE * lora_out
+
+    return fn, None, [x, y, lora_out]
+
+
+def groups(m_img, m_txt):
+    """name -> (count per step, stock fn, fused fn or None, inputs)."""
+    m = m_img + m_txt
+    d, s = DOUBLE_BLOCKS, SINGLE_BLOCKS
+    specs = {
+        "single.ln_mod": (s, _ln_mod(m)),
+        "single.qk_norm_rope": (s, _qk_single(m)),
+        "single.swiglu_concat": (s, _swiglu_concat(m)),
+        "single.gated_resid": (s, _gated(m)),
+        "single.linear_glue.qkv_mlp": (s, _linear_glue(m, DIM,
+                                                       3 * DIM + 2 * FF)),
+        "single.linear_glue.out": (s, _linear_glue(m, DIM + FF, DIM)),
+        "double.ln_mod.img": (2 * d, _ln_mod(m_img)),
+        "double.ln_mod.txt": (2 * d, _ln_mod(m_txt)),
+        "double.qk_norm_rope": (d, _qk_double(m_img, m_txt)),
+        "double.swiglu.img": (d, _swiglu(m_img)),
+        "double.swiglu.txt": (d, _swiglu(m_txt)),
+        "double.gated_resid.img": (2 * d, _gated(m_img)),
+        "double.gated_resid.txt": (2 * d, _gated(m_txt)),
+        "double.joint_concat": (d, _joint_concat(m_img, m_txt)),
     }
-    out = {}
-    for name, (fn, args) in cases.items():
-        outs = fn(*args)
-        outs = list(outs) if isinstance(outs, tuple) else [outs]
-        cots = [mx.random.normal(o.shape).astype(o.dtype) for o in outs]
-        mx.eval(cots)
-        out[name] = (lambda fn=fn, args=args, cots=cots: mx.vjp(fn, args, cots))
-    return out
+    for stream, tokens in (("img", m_img), ("txt", m_txt)):
+        # q, k, v, out (3072 -> 3072), ff in (3072 -> 18432), ff out.
+        specs[f"double.linear_glue.attn.{stream}"] = (4 * d,
+                                                      _linear_glue(
+                                                          tokens, DIM, DIM))
+        specs[f"double.linear_glue.ff_in.{stream}"] = (d,
+                                                       _linear_glue(
+                                                           tokens, DIM, 2 * FF))
+        specs[f"double.linear_glue.ff_out.{stream}"] = (d,
+                                                        _linear_glue(
+                                                            tokens, FF, DIM))
+    return {
+        name: (count, stock, fused_fn, args)
+        for name, (count, (stock, fused_fn, args)) in specs.items()
+    }
+
+
+def vjp_closure(fn, args):
+    """A no-argument call evaluating ``fn``'s outputs and input gradients."""
+    outs = fn(*args)
+    outs = list(outs) if isinstance(outs, tuple) else [outs]
+    cots = [mx.random.normal(o.shape).astype(o.dtype) for o in outs]
+    mx.eval(args, cots)
+    return lambda: mx.vjp(fn, args, cots)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", required=True)
-    parser.add_argument("--tokens", type=int, default=1536)
+    parser.add_argument("--img-tokens", type=int, default=1024)
+    parser.add_argument("--txt-tokens", type=int, default=512)
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--reps", type=int, default=20)
     args = parser.parse_args()
-    groups = _groups(args.tokens)
-    names = list(groups)
-    times = {name: [] for name in names}
+    specs = groups(args.img_tokens, args.txt_tokens)
+    calls = {}
+    for name, (_, stock, fused_fn, inputs) in specs.items():
+        calls[(name, "stock")] = vjp_closure(stock, inputs)
+        if fused_fn is not None:
+            calls[(name, "fused")] = vjp_closure(fused_fn, inputs)
+    keys = list(calls)
+    times = {key: [] for key in keys}
     for r in range(args.rounds):
-        for name in names if r % 2 == 0 else reversed(names):
-            times[name].append(time_ms(groups[name], args.reps))
-    ms = {name: statistics.median(t) for name, t in times.items()}
-    print(json.dumps({k: round(v, 3) for k, v in ms.items()}), flush=True)
+        for key in keys if r % 2 == 0 else reversed(keys):
+            times[key].append(time_ms(calls[key], args.reps))
+    rows = {}
+    for name, (count, _, fused_fn, _) in specs.items():
+        stock_ms = statistics.median(times[(name, "stock")])
+        now_ms = (statistics.median(times[(name, "fused")])
+                  if fused_fn is not None else stock_ms)
+        rows[name] = {
+            "count_per_step": count,
+            "stock_ms": stock_ms,
+            "fused_ms": now_ms if fused_fn is not None else None,
+            "stock_per_step_ms": count * stock_ms,
+            "now_per_step_ms": count * now_ms,
+        }
+    for name, row in sorted(rows.items(),
+                            key=lambda kv: -kv[1]["now_per_step_ms"]):
+        print(
+            f"{name:32s} x{row['count_per_step']:3d} stock "
+            f"{row['stock_per_step_ms']:7.1f} now "
+            f"{row['now_per_step_ms']:7.1f} ms/step",
+            flush=True)
+    totals = {
+        k: sum(r[k] for r in rows.values())
+        for k in ("stock_per_step_ms", "now_per_step_ms")
+    }
+    print(json.dumps({k: round(v, 1) for k, v in totals.items()}), flush=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(
             {
-                "status": "measured, stock ops, fwd + bwd per single block",
-                "tokens": args.tokens,
+                "status": ("measured single ops, fwd + bwd; per-step totals "
+                           "are estimates (count x median, no overlap)"),
+                "img_tokens": args.img_tokens,
+                "txt_tokens": args.txt_tokens,
                 "mlx": mx.__version__,
-                "fwd_bwd_ms": ms,
-                "rounds_ms": times
+                "groups": rows,
+                "totals_ms": totals,
+                "rounds_ms": {
+                    f"{n}/{v}": t for (n, v), t in times.items()
+                },
             },
             f,
             indent=1)
