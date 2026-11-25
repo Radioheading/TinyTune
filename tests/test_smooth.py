@@ -3,6 +3,9 @@
 Both compute in fp32; ``pow`` may differ by an ulp between numpy and torch,
 so s must agree to relative 1e-6 (the #2 acceptance), not bitwise.
 """
+import json
+import pathlib
+
 import numpy as np
 import torch
 from torch import nn
@@ -47,3 +50,17 @@ def test_scales_match_emulation():
         assert ours[NAMES[0]] is ours[NAMES[1]] is ours[NAMES[2]]
         assert ours[NAMES[3]].min() >= smooth.S_MIN
         assert ours[NAMES[3]].max() <= smooth.S_MAX
+
+
+def test_load_calibration_has_every_base_linear():
+    """QX's calibration covers the 100 base linears with [in_features]."""
+    root = pathlib.Path(__file__).parents[1] / "results/sq"
+    with open(root / "base_linears.json", encoding="utf-8") as f:
+        layers = json.load(f)["layers"]
+    calib = smooth.load_calibration(str(root / "calib_can.safetensors"))
+    assert sorted(calib) == sorted(l["name"] for l in layers)
+    for layer in layers:
+        amax = calib[layer["name"]]
+        assert amax.dtype == np.float32
+        assert amax.shape == (layer["in_features"],)
+        assert np.all(amax > 0)

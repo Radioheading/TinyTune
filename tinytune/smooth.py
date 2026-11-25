@@ -12,6 +12,7 @@ smoothing (``s = 1``).
 Names are the diffusers / emulation module names
 (``transformer_blocks.0.attn.to_q``), as stored in the h200 calibration file.
 """
+import mlx.core as mx
 import numpy as np
 
 S_MIN, S_MAX = 1e-2, 1e2
@@ -56,7 +57,5 @@ def smooth_scales(weights, amax_x, alpha):
 
 
 def load_calibration(path):
-    """{name: fp32 max|X_j|} from an h200 ``calib_*.pt`` (``amax_x`` entry)."""
-    import torch  # pylint: disable=import-outside-toplevel
-    calib = torch.load(path, map_location="cpu", weights_only=True)
-    return {n: t.float().numpy() for n, t in calib["amax_x"].items()}
+    """{name: fp32 max|X_j|} from an h200 ``calib_*.safetensors`` (#10)."""
+    return {n: np.array(a, dtype=np.float32) for n, a in mx.load(path).items()}

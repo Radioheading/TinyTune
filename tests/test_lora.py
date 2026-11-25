@@ -9,10 +9,15 @@ most half a bf16 ulp (2^-9 relative), so the forward may differ by up to
 bound on max error relative to max output allows the one-code flips
 documented in ``tinytune.quant``.
 """
+import json
+import pathlib
+
+from mflux.models.common.lora.layer.linear_lora_layer import LoRALinear
 from mflux.models.flux2.model.flux2_transformer.feed_forward import Flux2FeedForward
 import mlx.core as mx
 from mlx import nn
 import numpy as np
+import pytest
 
 from tinytune import lora
 from tinytune import quant
@@ -215,3 +220,125 @@ class _DoubleBlocks:
 
     def __init__(self, block):
         self.transformer_blocks = [block]
+
+
+def test_base_linear_table_matches_h200_order():
+    """Layer numbers and names equal QX's list from the h200 emulation."""
+    path = pathlib.Path(__file__).parents[1] / "results/sq/base_linears.json"
+    with open(path, encoding="utf-8") as f:
+        expected = [(l["index"], l["name"]) for l in json.load(f)["layers"]]
+    table = lora.base_linear_table(5, 20)
+    assert sorted(table.values()) == expected
+
+
+def test_step_seed_matches_sr_seed():
+    """``StepSeed`` wraps mod 2^32 exactly like ``quant.sr_seed``."""
+    seeds = lora.StepSeed(train_seed=1234)
+    for step in (0, 1, 499, 2**31 + 5):
+        seeds.set_step(step)
+        for layer in (0, 3, 99):
+            assert seeds.layer_seed(layer).item() == quant.sr_seed(
+                1234, step, layer)
+
+
+def _smooth_reference(lin, x, dy, s, seed):
+    """numpy forward / dX with SmoothQuant ``s`` and optional SR ``seed``."""
+    w = np.array(lin.weight.astype(mx.float32))
+    inv_s = (1 / s).astype(np.float32)
+    w_q, s_w = quant.quantize_rows(w * s[None])
+    xf = np.array(x.astype(mx.float32)).reshape(-1, w.shape[1]) * inv_s
+    dyf = np.array(dy.astype(mx.float32)).reshape(-1, w.shape[0])
+    rounding = "nearest" if seed is None else "stochastic"
+    y = quant.linear_forward(xf, w_q, s_w,
+                             np.array(lin.bias.astype(mx.float32)))
+    dx = quant.linear_backward_dx(dyf, w_q, s_w, rounding=rounding,
+                                  seed=seed) * inv_s
+    return w_q, y, dx
+
+
+def _mean_rel(got, ref):
+    """Mean error relative to mean |ref|, after rounding ref to bf16 as the
+    module rounds its outputs."""
+    ref = np.array(mx.array(ref).astype(mx.bfloat16).astype(mx.float32))
+    return np.abs(got.reshape(ref.shape) - ref).mean() / np.abs(ref).mean()
+
+
+@pytest.mark.parametrize("smooth", [False, True])
+@pytest.mark.parametrize("stochastic", [False, True])
+def test_int8_base_linear_smooth_sr(smooth, stochastic):
+    """SmoothQuant and SR dY against ``quant``; SR codes follow the seed.
+
+    The kernels and numpy agree code for code except at rint / floor
+    boundaries (fast math): dX matches the bf16-rounded reference (measured
+    bit for bit); the forward rounds the GEMM to bf16 and again after the
+    bias, so it may be one bf16 ulp off (2^-8). A wrong seed is ~1e-2 off.
+    """
+    lin, x, dy = _setup(2)
+    s = np.ones(512, np.float32)
+    if smooth:
+        s = np.exp(np.random.default_rng(0).uniform(-2, 2,
+                                                    512)).astype(np.float32)
+    seeds, layer = (lora.StepSeed(7), 41) if stochastic else (None, None)
+    if seeds is not None:
+        seeds.set_step(3)
+    module = lora.Int8BaseLinear(lin,
+                                 s=mx.array(s) if smooth else None,
+                                 seeds=seeds,
+                                 layer=layer)
+    seed = quant.sr_seed(7, 3, layer) if stochastic else None
+    w_q, y_ref, dx_ref = _smooth_reference(lin, x, dy, s, seed)
+    flips = np.array(module.w_q).astype(np.int32) - w_q
+    assert np.abs(flips).max() <= 1 and np.mean(flips != 0) < 1e-3
+    y, dx = _vjp(module, x, dy)
+    assert _mean_rel(y, y_ref) < 2.0**-8
+    err = _mean_rel(dx, dx_ref)
+    assert err < 2e-4, err
+    if stochastic:
+        _, _, dx_other = _smooth_reference(lin, x, dy, s, seed + 1)
+        assert _mean_rel(dx, dx_other) > 1e-2
+
+
+def test_convert_base_linears_smooth_sr_by_name():
+    """Each layer gets the s of its diffusers name and its layer number."""
+
+    def linears(*names):
+        holder = nn.Module()
+        for name in names:
+            setattr(holder, name, nn.Linear(128, 128, bias=False))
+        return holder
+
+    class Double(nn.Module):
+
+        def __init__(self):
+            super().__init__()
+            self.attn = linears("to_q", "to_k", "to_v", "to_out", "add_q_proj",
+                                "add_k_proj", "add_v_proj", "to_add_out")
+            self.attn.to_q = LoRALinear.from_linear(self.attn.to_q)
+            self.ff = linears("linear_in", "linear_out")
+            self.ff_context = linears("linear_in", "linear_out")
+
+    class Single(nn.Module):
+
+        def __init__(self):
+            super().__init__()
+            self.attn = linears("to_qkv_mlp_proj", "to_out")
+
+    model = nn.Module()
+    model.transformer_blocks = [Double(), Double()]
+    model.single_transformer_blocks = [Single()]
+    table = lora.base_linear_table(2, 1)
+    smooth = {
+        name: np.full(128, 1.0 + layer, np.float32)
+        for layer, name in table.values()
+    }
+    seeds = lora.StepSeed(0)
+    assert lora.convert_base_linears(model, "int8", smooth=smooth,
+                                     seeds=seeds) == 26
+    for (root, block, path), (layer, _) in table.items():
+        module = getattr(model, root)[block]
+        for part in path.split("."):
+            module = getattr(module, part)
+        if isinstance(module, LoRALinear):
+            module = module.linear
+        assert module._layer == layer  # pylint: disable=protected-access
+        np.testing.assert_allclose(np.array(module.inv_s), 1 / (1.0 + layer))

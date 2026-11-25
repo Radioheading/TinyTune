@@ -208,7 +208,9 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
 
     Scales are per row (``[rows]``) or, with ``group``, per row and group of
     ``group`` columns (``[rows, K / group]``). With a uint32 ``seed`` codes are
-    stochastically rounded (``tinytune.quant.sr_uniform``), else nearest.
+    stochastically rounded (``tinytune.quant.sr_uniform``), else nearest; pass
+    the seed as a uint32 ``mx.array`` of shape ``[1]`` when it changes per
+    step, so it is a graph input rather than a constant.
     """
     assert x.ndim == 2 and x.dtype == mx.bfloat16, (x.shape, x.dtype)
     rows, k = x.shape
@@ -220,7 +222,9 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
         col_scale = mx.zeros((4,), dtype=mx.float32)
     assert col_scale.dtype == mx.float32
     sr = seed is not None
-    seed = mx.array([int(seed) if sr else 0], dtype=mx.uint32)
+    if not isinstance(seed, mx.array):
+        seed = mx.array([int(seed) if sr else 0], dtype=mx.uint32)
+    assert seed.dtype == mx.uint32 and seed.shape == (1,), seed
     codes, scale = _QUANT(inputs=[x, col_scale, seed],
                           template=[("K", k), ("G", g), ("TPG", threads),
                                     ("COL_SCALE", int(has_col)),

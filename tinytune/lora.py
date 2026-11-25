@@ -11,7 +11,10 @@ custom-vjp code path, so they differ only in the GEMM:
 * ``"bf16c"``: ``Bf16BaseLinear``, the control arm: bf16 ``mx.matmul``
   with the same 2-D reshape, bf16 casts and dX-only vjp.
 
-Both skip dW (the base is frozen); the LoRA branch is untouched.
+Both skip dW (the base is frozen); the LoRA branch is untouched. The int8
+variant optionally takes SmoothQuant scales and stochastic dY rounding
+(#10), keyed by the diffusers names / layer numbers of
+``base_linear_table``; both are off by default.
 
 ``set_fused_single_attention`` switches the single-stream attention to a
 fused path (``tinytune.ops.fused``): ``"swiglu"`` fuses the ``to_out``
@@ -21,6 +24,8 @@ q / k RMSNorm + RoPE and their feed-forward SwiGLUs.
 ``set_fused_norm_mod`` fuses every block's LayerNorm + modulation and gated
 residual adds. ``set_fusions`` switches all of the above at once.
 """
+import functools
+
 import mlx.core as mx
 from mlx import nn
 from mlx.utils import tree_map_with_path
@@ -36,31 +41,114 @@ from mflux.models.flux2.model.flux2_transformer.single_transformer_block import 
 from mflux.models.flux2.model.flux2_transformer.transformer_block import (
     Flux2TransformerBlock)
 
+from tinytune import quant
 from tinytune.ops import fused
 from tinytune.ops import int8_gemm
 
 BLOCK_ROOTS = ("transformer_blocks", "single_transformer_blocks")
 
+# Base linears of one block as (mflux path, diffusers name), in the order of
+# ``emulation.smoothquant.base_linears`` (torch ``named_modules``); the
+# position over all blocks is the layer number of #10
+# (``results/sq/base_linears.json``). diffusers wraps the double block's
+# ``to_out`` in a ModuleList, hence ``to_out.0``.
+DOUBLE_LINEARS = (("attn.to_q", "attn.to_q"), ("attn.to_k", "attn.to_k"),
+                  ("attn.to_v", "attn.to_v"), ("attn.to_out", "attn.to_out.0"),
+                  ("attn.add_q_proj", "attn.add_q_proj"), ("attn.add_k_proj",
+                                                           "attn.add_k_proj"),
+                  ("attn.add_v_proj", "attn.add_v_proj"), ("attn.to_add_out",
+                                                           "attn.to_add_out"),
+                  ("ff.linear_in", "ff.linear_in"), ("ff.linear_out",
+                                                     "ff.linear_out"),
+                  ("ff_context.linear_in",
+                   "ff_context.linear_in"), ("ff_context.linear_out",
+                                             "ff_context.linear_out"))
+SINGLE_LINEARS = (("attn.to_qkv_mlp_proj", "attn.to_qkv_mlp_proj"),
+                  ("attn.to_out", "attn.to_out"))
+# Per-layer seed step of ``tinytune.quant.sr_seed``.
+_SR_LAYER_MUL = 0xC2B2AE3D
 
-def quantize_weight(w):
-    """Per-output-channel int8 codes and fp32 scales of a weight ``[N, K]``."""
-    return int8_gemm.quantize_rows(w.astype(mx.bfloat16))
+
+def base_linear_table(n_double, n_single):
+    """{(root, block, mflux path): (layer number, diffusers name)}."""
+    table = {}
+    for root, n, linears in ((BLOCK_ROOTS[0], n_double, DOUBLE_LINEARS),
+                             (BLOCK_ROOTS[1], n_single, SINGLE_LINEARS)):
+        for block in range(n):
+            for path, name in linears:
+                table[(root, block, path)] = (len(table),
+                                              f"{root}.{block}.{name}")
+    return table
 
 
-@mx.custom_function
-def _int8_linear(x, w_q, s_w):
-    codes, s_x = int8_gemm.quantize_rows(x)
-    return int8_gemm.gemm(codes, w_q, s_x, s_w)
+class StepSeed:
+    """Stochastic-rounding seeds of one training step, shared by all layers.
+
+    ``quant.sr_seed(train_seed, step, layer)`` is ``base + layer * C`` mod
+    2^32 with ``base = sr_seed(train_seed, step, 0)``. The trainer calls
+    ``set_step`` once per step; ``base`` is a graph input, so a new step
+    does not recompile anything.
+    """
+
+    def __init__(self, train_seed):
+        self.train_seed = train_seed
+        self.set_step(0)
+
+    def set_step(self, step):
+        """Point every layer's seed at ``step``."""
+        base = quant.sr_seed(self.train_seed, step, 0)
+        self.base = mx.array([int(base)], dtype=mx.uint32)
+
+    def layer_seed(self, layer):
+        """uint32 ``[1]`` seed of ``layer`` at the current step."""
+        offset = (layer * _SR_LAYER_MUL) % 2**32
+        return self.base + mx.array([offset], dtype=mx.uint32)
 
 
-@_int8_linear.vjp
-def _int8_linear_vjp(primals, cotangent, _):
-    x, w_q, s_w = primals
-    # dY @ (s_w * W_q) == (dY * s_w) @ W_q: fold the weight scale into dY.
-    g, s_g = int8_gemm.quantize_rows(cotangent.astype(mx.bfloat16), s_w)
-    ones = mx.ones((x.shape[1],), dtype=mx.float32)
-    dx = int8_gemm.gemm(g, w_q, s_g, ones, transpose_b=False)
-    return dx, mx.zeros_like(w_q), mx.zeros_like(s_w)
+def quantize_weight(w, s=None):
+    """Per-output-channel int8 codes and fp32 scales of ``W * s`` (``[N, K]``).
+
+    Without SmoothQuant the bf16 weight goes through the quantize kernel.
+    ``W * s`` is not a bf16 value, so it is quantized in fp32 with MLX ops,
+    following ``quant.quantize_rows`` as the h200 emulation does.
+    """
+    if s is None:
+        return int8_gemm.quantize_rows(w.astype(mx.bfloat16))
+    ws = w.astype(mx.float32) * s.astype(mx.float32)[None]
+    amax = mx.max(mx.abs(ws), axis=1)
+    coded = amax > quant.MIN_AMAX
+    safe = mx.where(coded, amax, 1.0)
+    inv = mx.where(coded, quant.QMAX / safe, 0.0)
+    codes = mx.clip(mx.round(ws * inv[:, None]), -quant.QMAX, quant.QMAX)
+    return codes.astype(mx.int8), mx.where(coded, safe / quant.QMAX, 0.0)
+
+
+@functools.lru_cache(maxsize=None)
+def _int8_linear(smooth, stochastic):
+    """W8A8G8 GEMM ``f(x, w_q, s_w, inv_s, seed)`` with a dX-only vjp.
+
+    With ``smooth`` x is quantized as ``x * inv_s`` (``inv_s = 1 / s``);
+    dX always gets ``inv_s`` in the GEMM epilogue (ones without
+    SmoothQuant). With ``stochastic`` dY is rounded with ``seed``.
+    """
+
+    @mx.custom_function
+    def apply(x, w_q, s_w, inv_s, seed):
+        del seed
+        codes, s_x = int8_gemm.quantize_rows(x, inv_s if smooth else None)
+        return int8_gemm.gemm(codes, w_q, s_x, s_w)
+
+    @apply.vjp
+    def apply_vjp(primals, cotangent, _):
+        _, w_q, s_w, inv_s, seed = primals
+        # dY @ (s_w * W_q) == (dY * s_w) @ W_q: fold the weight scale into dY.
+        g, s_g = int8_gemm.quantize_rows(cotangent.astype(mx.bfloat16),
+                                         s_w,
+                                         seed=seed if stochastic else None)
+        dx = int8_gemm.gemm(g, w_q, s_g, inv_s, transpose_b=False)
+        return (dx,) + tuple(mx.zeros_like(p) for p in primals[1:])
+
+    return apply
 
 
 @mx.custom_function
@@ -94,16 +182,31 @@ class _FrozenBaseLinear(nn.Module):
 
 
 class Int8BaseLinear(_FrozenBaseLinear):
-    """W8A8G8 frozen base linear; stores only the int8 weight."""
+    """W8A8G8 frozen base linear; stores only the int8 weight.
 
-    def __init__(self, linear):
+    ``s`` is an optional SmoothQuant vector over input channels
+    (``tinytune.smooth``); ``seeds`` (a ``StepSeed``) with this ``layer``
+    number switches dY to stochastic rounding.
+    """
+
+    def __init__(self, linear, *, s=None, seeds=None, layer=None):
         super().__init__(linear)
-        self.w_q, self.s_w = quantize_weight(linear.weight)
-        mx.eval(self.w_q, self.s_w)
+        assert seeds is None or layer is not None, "SR needs a layer number"
+        self.w_q, self.s_w = quantize_weight(linear.weight, s)
+        self.inv_s = (mx.ones(
+            (self.in_dims,), dtype=mx.float32) if s is None else 1 /
+                      s.astype(mx.float32))
+        self._smooth = s is not None
+        self._seeds, self._layer = seeds, layer
+        mx.eval(self.w_q, self.s_w, self.inv_s)
         self.freeze()
 
     def _matmul(self, x):
-        return _int8_linear(x, self.w_q, self.s_w)
+        seed = (mx.zeros((1,), dtype=mx.uint32)
+                if self._seeds is None else self._seeds.layer_seed(self._layer))
+        return _int8_linear(self._smooth, self._seeds
+                            is not None)(x, self.w_q, self.s_w, self.inv_s,
+                                         seed)
 
 
 class Bf16BaseLinear(_FrozenBaseLinear):
@@ -121,12 +224,26 @@ class Bf16BaseLinear(_FrozenBaseLinear):
 KINDS = {"int8": Int8BaseLinear, "bf16c": Bf16BaseLinear}
 
 
-def convert_base_linears(transformer, kind, select=lambda root, path: True):
-    """Replace selected block linears by ``KINDS[kind]``; returns the count."""
+def convert_base_linears(transformer,
+                         kind,
+                         select=lambda root, path: True,
+                         *,
+                         smooth=None,
+                         seeds=None):
+    """Replace selected block linears by ``KINDS[kind]``; returns the count.
+
+    int8 only: ``smooth`` maps diffusers names to SmoothQuant vectors (every
+    replaced layer needs one); ``seeds`` (a ``StepSeed``) turns on
+    stochastic dY rounding with each layer's number from
+    ``base_linear_table``.
+    """
     cls = KINDS[kind]
+    assert kind == "int8" or (smooth is None and seeds is None), kind
+    table = base_linear_table(len(transformer.transformer_blocks),
+                              len(transformer.single_transformer_blocks))
     count = 0
 
-    def replace(root, path, module):
+    def replace(root, block, path, module):
         nonlocal count
         if not isinstance(module, nn.Linear) or not select(root, path):
             return module
@@ -135,15 +252,22 @@ def convert_base_linears(transformer, kind, select=lambda root, path: True):
         assert n % tile["BN"] == 0 and k % tile["BK"] == 0, (
             f"{root}.{path} has shape {(n, k)}, not a tile multiple")
         count += 1
-        return cls(module)
+        if smooth is None and seeds is None:
+            return cls(module)
+        # An mflux LoRALinear keeps the base layer as ``.linear``.
+        base_path = path.removesuffix(".linear")
+        layer, name = table[(root, block, base_path)]
+        s = None if smooth is None else mx.array(smooth[name])
+        return cls(module, s=s, seeds=seeds, layer=layer)
 
     for root in BLOCK_ROOTS:
-        for block in getattr(transformer, root):
+        for i, block in enumerate(getattr(transformer, root)):
             leaves = block.leaf_modules()
             block.update_modules(
-                tree_map_with_path(lambda p, m, r=root: replace(r, p, m),
-                                   leaves,
-                                   is_leaf=lambda m: isinstance(m, nn.Module)))
+                tree_map_with_path(
+                    lambda p, m, r=root, i=i: replace(r, i, p, m),
+                    leaves,
+                    is_leaf=lambda m: isinstance(m, nn.Module)))
     mx.clear_cache()
     return count
 
