@@ -29,6 +29,10 @@ from pathlib import Path
 import coremltools as ct
 import numpy as np
 import torch
+from coremltools.converters.mil import Builder as mb
+from coremltools.converters.mil.frontend.torch import ops as torch_ops
+from coremltools.converters.mil.frontend.torch.torch_op_registry import (
+    register_torch_op,)
 from coremltools.models.compute_device import MLCPUComputeDevice
 from coremltools.models.compute_device import MLGPUComputeDevice
 from coremltools.models.compute_device import MLNeuralEngineComputeDevice
@@ -42,6 +46,27 @@ UNITS = {
     "CPU_AND_GPU": ct.ComputeUnit.CPU_AND_GPU,
     "ALL": ct.ComputeUnit.ALL,
 }
+
+
+def _scalar_cast(dtype, dtype_name, alias):
+    """``aten::Int`` / ``Bool``: coremltools 9 folds a constant
+    length-1 tensor with ``dtype(array)``, which numpy 2 rejects (the
+    mid-block attention's shapes hit it); fold it with ``.item()``."""
+
+    def cast(context, node):
+        x = torch_ops._get_inputs(context, node, expected=1)[0]  # pylint: disable=protected-access
+        if x.can_be_folded_to_const() and np.ndim(x.val) > 0:
+            value = dtype(np.asarray(x.val).item())
+            context.add(mb.const(val=value, name=node.name), node.name)
+        else:
+            torch_ops._cast(context, node, dtype, dtype_name)  # pylint: disable=protected-access
+
+    cast.__name__ = alias  # the registry also keys the function name
+    return cast
+
+
+for _args in ((int, "int32", "int"), (bool, "bool", "bool")):
+    register_torch_op(_scalar_cast(*_args), override=True)
 
 
 class _Decoder(torch.nn.Module):
