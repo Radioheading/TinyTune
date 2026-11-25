@@ -78,6 +78,17 @@ def test_quantize_rows_long_rows():
                      *quant.quantize_rows(xf * col[None], "stochastic", seed))
 
 
+def test_quantize_rows_partial_simdgroup():
+    """Row lengths whose float4 count is not a multiple of 32 (520: 130
+    float4) still reduce the amax over every thread (K3, #3)."""
+    for k in (520, 1000, 4):
+        x = np.random.default_rng(k).standard_normal((6, k)).astype(np.float32)
+        x[2, k - 1] = 50.0  # the largest value in the last float4
+        xf = np.array(mx.array(x).astype(mx.bfloat16).astype(mx.float32))
+        codes, scale = int8_gemm.quantize_rows(mx.array(x))
+        _check_codes(np.array(codes), np.array(scale), *quant.quantize_rows(xf))
+
+
 def test_quantize_rows_stochastic_unbiased():
     """Over 400 seeds the mean of code * scale is the input, per element."""
     xb, xf = _bf16((16, 512), 9)

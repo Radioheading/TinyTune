@@ -364,8 +364,9 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
     g = group or k
     assert g % 4 == 0 and k % g == 0, f"bad group {g} for row length {k}"
     # Up to 8 float4 per thread in registers; long rows (klein: 9216 to
-    # 27648) take 1024 threads.
-    threads = min(256, max(32, g // 4)) if g <= 8192 else 1024
+    # 27648) take 1024 threads. Whole simdgroups: the amax reduction reads
+    # one partial per simdgroup.
+    threads = min(256, -(-g // 128) * 32) if g <= 8192 else 1024
     per_thread = -(-g // (4 * threads))
     assert per_thread <= 8, f"row group {g} too long for one pass"
     has_col = col_scale is not None

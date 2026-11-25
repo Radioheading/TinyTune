@@ -74,7 +74,7 @@ def main():
         result[arm] = {
             "images": len(clip_t),
             "clip_t": statistics.mean(clip_t),
-            "clip_t_std": statistics.stdev(clip_t),
+            "clip_t_pstdev": statistics.pstdev(clip_t),
             "clip_i_vs_a": statistics.mean(clip_i),
             "clip_i_vs_a_min": min(clip_i),
             "psnr_vs_a_db": statistics.mean(psnr) if arm != "A" else None,
