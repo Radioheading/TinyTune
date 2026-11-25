@@ -15,7 +15,7 @@
 - Full `pytest tests/` on h200: 49 passed, 0 failed; 7 files cannot be collected (`mlx` x 6, `mflux` x 1; M5 only).
 
 ## Where things are
-- Module-level dump for K2d: `~/inkling_dm/out/tinytune/infer/block17_io/block{17,19}{,_weights}.safetensors` + `.json` (`benchmark/dump_single_block.py`); relay lines and sha256 on #18 09:43. Not relayed yet (after the 32-prompt run, M5 lead decides).
+- Module-level dump for K2d: `~/inkling_dm/out/tinytune/infer/block17_io/block{17,19}{,_weights}.safetensors` + `.json` (`benchmark/dump_single_block.py`); relay lines and sha256 on #18 09:43; relayed to M5 10:29 (observer, sha256 OK).
 - Scripts: `benchmark/{infer_rms,infer_layer_rms,infer_single_mlp,dump_single_block,m4_loss,m4_convert_check,compare_results}.py`, `benchmark/reproduce_report.sh`.
 - My worktree: `~/inkling_dm/tinytune_qx2`, branch `qx4` (pushed to main directly, nothing pending).
 
