@@ -13,7 +13,9 @@ instance; mflux itself is not changed. The generator watches the same
 `REQ_FLAG` as the trainer: the proxy raises it when a chat request arrives,
 the generator stops at its next yield point, writes the ack, and resumes
 where it stopped when the flag clears. A pause does not change the image
-(`benchmark/check_denoise_yield.py`: bit-identical with and without pauses).
+(`benchmark/check_denoise_yield.py`: bit-identical with and without pauses,
+in both `step` and `block`). `block` is not bit-identical to the compiled
+path: at 512^2, 8 steps, the pixels differ by 1.8 / 255 on average (max 95).
 
 | mode | yield point | predict | wait for ack |
 |---|---|---|---|
