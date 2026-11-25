@@ -74,6 +74,99 @@ _QUANT_SRC = r"""
   }
 """
 
+_QUANT_LORA_SRC = r"""
+  // One threadgroup of NSG simdgroups per 8 rows, walking the 8 x K tile in
+  // 8 x 8 blocks (block j by simdgroup j % NSG). Each lane loads the two
+  // elements of its simdgroup_matrix fragment, so one read of x feeds both
+  // the row amax / codes and the MMA with the 8 x R rows of a; with ONE_PASS
+  // the bf16 values stay in registers for the codes, else x is read again.
+  const uint sg = simdgroup_index_in_threadgroup;
+  const uint lane = thread_index_in_simdgroup;
+  const uint tid = sg * 32 + lane;
+  // Fragment layout of an 8 x 8 simdgroup matrix (as MLX steel/gemm/mma.h).
+  const uint fm = ((lane >> 2) & 4) + ((lane >> 1) & 3);
+  const uint fn = ((lane >> 2) & 2) * 2 + (lane & 1) * 2;
+  const uint row0 = threadgroup_position_in_grid.x * 8;
+  const ulong rbase = ulong(row0 + fm) * K;
+
+  simdgroup_float8x8 xm, am;
+  simdgroup_float8x8 acc[R / 8];
+  #pragma unroll
+  for (uint r = 0; r < R / 8; ++r) acc[r] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+  vec<bfloat, 2> vals[ONE_PASS ? NB : 1];
+  float amax = 0.0f;
+  #pragma unroll
+  for (uint i = 0; i < NB; ++i) {
+    const uint j = sg + i * NSG;
+    if (j < K / 8) {
+      const uint k = j * 8 + fn;
+      const float2 v = float2(*((device const vec<X_T, 2> *)(x + rbase + k)));
+      const vec<bfloat, 2> vb = vec<bfloat, 2>(v);
+      float2 q = float2(vb);
+      if (COL_SCALE) q *= float2(col_scale[k], col_scale[k + 1]);
+      amax = max(amax, max(fabs(q.x), fabs(q.y)));
+      if (ONE_PASS) vals[i] = vb;
+      xm.thread_elements()[0] = v.x;
+      xm.thread_elements()[1] = v.y;
+      #pragma unroll
+      for (uint r = 0; r < R / 8; ++r) {
+        const float2 w = float2(*((device const vec<A_T, 2> *)(a + ulong(j * 8 + fm) * R + r * 8 + fn)));
+        am.thread_elements()[0] = w.x;
+        am.thread_elements()[1] = w.y;
+        simdgroup_multiply_accumulate(acc[r], xm, am, acc[r]);
+      }
+    }
+  }
+
+  // Lanes that share a fragment row differ in lane bits 0 and 3.
+  amax = max(amax, simd_shuffle_xor(amax, 1));
+  amax = max(amax, simd_shuffle_xor(amax, 8));
+  threadgroup float red[NSG * 8];
+  threadgroup float hred[NSG * 8 * R];
+  threadgroup float row_amax[8];
+  if ((lane & 9) == 0) red[sg * 8 + fm] = amax;
+  #pragma unroll
+  for (uint r = 0; r < R / 8; ++r) simdgroup_store(acc[r], hred + sg * 8 * R + r * 8, R);
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (tid < 8 * R) {
+    float s = 0.0f;
+    for (uint g = 0; g < NSG; ++g) s += hred[g * 8 * R + tid];
+    h[ulong(row0) * R + tid] = H_T(s);
+  }
+  if (tid < 8) {
+    float m = 0.0f;
+    for (uint g = 0; g < NSG; ++g) m = max(m, red[g * 8 + tid]);
+    row_amax[tid] = m;
+    scale[row0 + tid] = m > 1e-30f ? m / 127.0f : 0.0f;
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  amax = row_amax[fm];
+  const float inv = amax > 1e-30f ? 127.0f / amax : 0.0f;
+
+  #pragma unroll
+  for (uint i = 0; i < NB; ++i) {
+    const uint j = sg + i * NSG;
+    if (j < K / 8) {
+      const uint k = j * 8 + fn;
+      float2 q;
+      if (ONE_PASS) {
+        q = float2(vals[i]);
+      } else {
+        q = float2(vec<bfloat, 2>(float2(*((device const vec<X_T, 2> *)(x + rbase + k)))));
+      }
+      if (COL_SCALE) q *= float2(col_scale[k], col_scale[k + 1]);
+      float2 c = rint(q * inv);
+      if (SR) {
+        // Stochastic rounding, hash of (row, column, seed): tinytune.quant.sr_uniform.
+        uint2 hs = (uint2(k) + uint2(0, 1)) * 0x9E3779B1u + ((row0 + fm) * 0x85EBCA77u + seed[0]);
+        hs ^= hs >> 15; hs *= 0x2C1B3C6Du; hs ^= hs >> 12; hs *= 0x297A2D39u; hs ^= hs >> 15;
+        c = floor(q * inv + float2(hs >> 8) * (1.0f / 16777216.0f));
+      }
+      *((device char2 *)(codes + rbase + k)) = char2(int2(clamp(c, -127.0f, 127.0f)));
+    }
+  }
+"""
+
 _GEMM_HEADER = r"""
 #include <MetalPerformancePrimitives/MetalPerformancePrimitives.h>
 using namespace mpp::tensor_ops;
@@ -247,6 +340,10 @@ def _make_gemm(is_int8, transpose_b, grouped, epilogue):
 
 
 _QUANT = _make_quant()
+_QUANT_LORA = mx.fast.metal_kernel(name="tt_quantize_rows_lora",
+                                   input_names=["x", "a", "col_scale", "seed"],
+                                   output_names=["codes", "scale", "h"],
+                                   source=_QUANT_LORA_SRC)
 
 
 def quantize_rows(x, col_scale=None, group=None, seed=None):
@@ -291,6 +388,49 @@ def quantize_rows(x, col_scale=None, group=None, seed=None):
                                          (rows, k // g)],
                           output_dtypes=[mx.int8, mx.float32])
     return codes, scale
+
+
+def quantize_rows_lora(x, a, col_scale=None, seed=None, max_regs=48):
+    """``quantize_rows(x, col_scale, seed=seed)`` and ``h = x @ a`` from one
+    read of ``x``.
+
+    ``h`` (``[rows, R]``, dtype of ``x``) is the product of the unrounded
+    ``x`` and ``a`` (``[K, R]``) summed in fp32, as ``mx.matmul(x, a)`` with
+    ``a`` in the dtype of ``x``; only the summation order differs. Rows whose
+    8-row tile holds at most ``max_regs`` bf16 pairs per thread are read once,
+    longer ones twice (the second read for the codes).
+    """
+    assert x.ndim == 2 and x.dtype in (mx.bfloat16, mx.float32), (x.shape,
+                                                                  x.dtype)
+    rows, k = x.shape
+    rank = a.shape[1]
+    assert a.shape == (k, rank) and rank % 8 == 0, (a.shape, k)
+    assert rows % 8 == 0 and k % 8 == 0, f"rows {rows}, K {k}: need 8 | both"
+    nsg = 32
+    per_thread = -(-k // (8 * nsg))
+    has_col = col_scale is not None
+    if not has_col:
+        col_scale = mx.zeros((2,), dtype=mx.float32)
+    assert col_scale.dtype == mx.float32
+    sr = seed is not None
+    if not isinstance(seed, mx.array):
+        seed = mx.array([int(seed) if sr else 0], dtype=mx.uint32)
+    assert seed.dtype == mx.uint32 and seed.shape == (1,), seed
+    codes, scale, h = _QUANT_LORA(inputs=[x, a, col_scale, seed],
+                                  template=[("X_T", x.dtype), ("A_T", a.dtype),
+                                            ("H_T", x.dtype), ("K", k),
+                                            ("R", rank), ("NSG", nsg),
+                                            ("NB", per_thread),
+                                            ("ONE_PASS",
+                                             int(per_thread <= max_regs)),
+                                            ("COL_SCALE", int(has_col)),
+                                            ("SR", int(sr))],
+                                  grid=(rows // 8 * nsg * 32, 1, 1),
+                                  threadgroup=(nsg * 32, 1, 1),
+                                  output_shapes=[(rows, k), (rows,),
+                                                 (rows, rank)],
+                                  output_dtypes=[mx.int8, mx.float32, x.dtype])
+    return codes, scale, h
 
 
 def gemm(a,

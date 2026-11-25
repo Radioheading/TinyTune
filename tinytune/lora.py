@@ -612,7 +612,13 @@ def set_fused_norm_mod(transformer, enabled):
 
 
 @functools.lru_cache(maxsize=None)
-def _lora_int8_linear(smooth, stochastic, scale, epilogue, keep_h=False):
+def _lora_int8_linear(smooth,
+                      stochastic,
+                      scale,
+                      epilogue,
+                      *,
+                      keep_h=False,
+                      in_quant=False):
     """``Int8BaseLinear`` + LoRA on 2-D ``x`` with the glue in the kernels.
 
     ``f(x, lora_a, lora_b, w_q, s_w, inv_s, seed)`` returns, in the dtype of
@@ -626,8 +632,12 @@ def _lora_int8_linear(smooth, stochastic, scale, epilogue, keep_h=False):
     With ``keep_h`` the forward also returns ``h = x @ A`` and the backward
     reads it for ``dB`` instead of recomputing it: the same matmul on the
     same inputs, so the gradients are bit-identical.
+    With ``in_quant`` the quantize kernels also compute ``h = x @ A`` and
+    ``d_h = dY @ B.T`` from the same read of the raw (unquantized) ``x`` /
+    dY, summed in fp32: only the summation order changes.
     """
     assert scale == 1.0 or not epilogue, "LoRA epilogue assumes scale 1"
+    assert scale == 1.0 or not in_quant, "LoRA in quantize assumes scale 1"
 
     def scaled(t):
         return t if scale == 1.0 else scale * t
@@ -649,8 +659,13 @@ def _lora_int8_linear(smooth, stochastic, scale, epilogue, keep_h=False):
     @mx.custom_function
     def apply(x, lora_a, lora_b, w_q, s_w, inv_s, seed):  # pylint: disable=too-many-positional-arguments
         del seed
-        codes, s_x = int8_gemm.quantize_rows(x, inv_s if smooth else None)
-        h = mx.matmul(x, lora_a.astype(x.dtype))
+        col = inv_s if smooth else None
+        if in_quant:
+            codes, s_x, h = int8_gemm.quantize_rows_lora(
+                x, lora_a.astype(x.dtype), col)
+        else:
+            codes, s_x = int8_gemm.quantize_rows(x, col)
+            h = mx.matmul(x, lora_a.astype(x.dtype))
         y = gemm_plus(codes,
                       w_q,
                       s_x,
@@ -668,12 +683,15 @@ def _lora_int8_linear(smooth, stochastic, scale, epilogue, keep_h=False):
         cotangent = cotangent[0] if keep_h else cotangent
         h = outputs[1] if keep_h else mx.matmul(x, a)
         d_lora = scaled(cotangent)
-        d_h = mx.matmul(d_lora, b.T)
+        seed = seed if stochastic else None
+        if in_quant:
+            g, s_g, d_h = int8_gemm.quantize_rows_lora(cotangent, b.T, s_w,
+                                                       seed)
+        else:
+            g, s_g = int8_gemm.quantize_rows(cotangent, s_w, seed=seed)
+            d_h = mx.matmul(d_lora, b.T)
         d_a = mx.matmul(x.T, d_h).astype(lora_a.dtype)
         d_b = mx.matmul(h.T, d_lora).astype(lora_b.dtype)
-        g, s_g = int8_gemm.quantize_rows(cotangent,
-                                         s_w,
-                                         seed=seed if stochastic else None)
         dx = gemm_plus(g,
                        w_q,
                        s_g,
@@ -695,16 +713,21 @@ class FusedLoRAInt8Linear(LoRALinear):
 
     lora_epilogue = False
     keep_lora_h = False
+    lora_in_quant = False
 
     def __call__(self, x):
         base = self.linear
         assert base.bias is None, "fused LoRA linear has no bias epilogue"
-        y = _lora_int8_linear(base.smooth, base.stochastic, self.scale,
+        y = _lora_int8_linear(base.smooth,
+                              base.stochastic,
+                              self.scale,
                               self.lora_epilogue,
-                              self.keep_lora_h)(x.reshape(-1, base.in_dims),
-                                                self.lora_A, self.lora_B,
-                                                base.w_q, base.s_w, base.inv_s,
-                                                base.seed())
+                              keep_h=self.keep_lora_h,
+                              in_quant=self.lora_in_quant)(x.reshape(
+                                  -1, base.in_dims), self.lora_A, self.lora_B,
+                                                           base.w_q, base.s_w,
+                                                           base.inv_s,
+                                                           base.seed())
         if self.keep_lora_h:
             y = y[0]
         return y.reshape(*x.shape[:-1], base.out_dims)
@@ -748,6 +771,20 @@ def set_keep_lora_h(transformer, enabled):
             for _, module in block.named_modules():
                 if isinstance(module, FusedLoRAInt8Linear):
                     module.keep_lora_h = enabled
+                    count += 1
+    assert count or not enabled, "no fused LoRA linears to switch"
+    return count
+
+
+def set_lora_in_quant(transformer, enabled):
+    """Compute ``x @ A`` and ``dY @ B.T`` of every fused LoRA linear in the
+    quantize kernels that read ``x`` / dY (needs ``set_fused_lora_linears``)."""
+    count = 0
+    for root in BLOCK_ROOTS:
+        for block in getattr(transformer, root):
+            for _, module in block.named_modules():
+                if isinstance(module, FusedLoRAInt8Linear):
+                    module.lora_in_quant = enabled
                     count += 1
     assert count or not enabled, "no fused LoRA linears to switch"
     return count

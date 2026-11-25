@@ -333,3 +333,53 @@ def test_lora_epilogue_against_float64():
                          lora=(d_h, a_t),
                          out_dtype=mx.float32)
     _check_lora_epilogue(got, base, d_h, a_t, mx.float32)
+
+
+def _check_lora_h(h, x, a):
+    """``h`` vs float64 ``x @ a``: within fp32 summation error, and no worse
+    than MLX's ``mx.matmul`` on the same inputs (the path it replaces)."""
+    x64 = np.array(x.astype(mx.float32)).astype(np.float64)
+    a64 = np.array(a.astype(mx.float32)).astype(np.float64)
+    ref, bound = x64 @ a64, np.abs(x64) @ np.abs(a64)
+    out_ulp = 0.0 if x.dtype == mx.float32 else 2.0**-8
+    err = np.abs(np.array(h.astype(mx.float32)) - ref)
+    tol = x.shape[1] * 2.0**-24 * bound + out_ulp * np.abs(ref)
+    assert np.all(err <= tol * (1 + 1e-6)), np.max(err - tol)
+    mlx_err = np.abs(np.array(mx.matmul(x, a).astype(mx.float32)) - ref)
+    assert err.max() <= mlx_err.max() and err.mean() <= mlx_err.mean(), (
+        err.max(), mlx_err.max(), err.mean(), mlx_err.mean())
+
+
+def test_quantize_rows_lora():
+    """Codes / scales bit-identical to ``quantize_rows`` (nearest and SR with
+    a column scale), ``h = x @ a`` from the raw input against float64, for
+    the one-pass (K <= 12288) and two-pass (27648) kernels."""
+    rng = np.random.default_rng(11)
+    for k, dtype in ((3072, mx.float32), (3072, mx.bfloat16),
+                     (12288, mx.float32), (27648, mx.float32), (520,
+                                                                mx.float32)):
+        x = rng.standard_normal((48, k)).astype(np.float32)
+        x[3] = 0.0
+        x[5, k - 1] = 40.0
+        x = mx.array(x).astype(dtype)
+        a = mx.array(rng.standard_normal(
+            (k, 16)).astype(np.float32) * 0.02).astype(dtype)
+        col = mx.array(rng.uniform(0.1, 2.0, k).astype(np.float32))
+        for cs, seed in ((None, None), (col, quant.sr_seed(1, 2, 3))):
+            codes, scale, h = int8_gemm.quantize_rows_lora(x, a, cs, seed)
+            if k % 128:
+                # quantize_rows needs K / 4 to be a multiple of 32 here.
+                xf = np.array(x.astype(mx.bfloat16).astype(mx.float32))
+                if cs is not None:
+                    xf = xf * np.array(cs)[None]
+                _check_codes(
+                    np.array(codes), np.array(scale),
+                    *quant.quantize_rows(xf,
+                                         "stochastic" if seed else "nearest",
+                                         seed))
+            else:
+                ref_codes, ref_scale = int8_gemm.quantize_rows(x, cs, seed=seed)
+                assert np.array_equal(np.array(codes), np.array(ref_codes))
+                assert np.array_equal(np.array(scale), np.array(ref_scale))
+            assert h.dtype == dtype
+            _check_lora_h(h, x, a)

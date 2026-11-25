@@ -335,6 +335,56 @@ def test_keep_lora_h_bit_identical(dtype, epilogue):
         np.testing.assert_array_equal(g, r)
 
 
+@pytest.mark.parametrize("smooth", [False, True])
+@pytest.mark.parametrize("stochastic", [False, True])
+@pytest.mark.parametrize("dtype", [mx.float32, mx.bfloat16])
+def test_lora_in_quant_matches_matmul_path(dtype, stochastic, smooth):
+    """``lora_in_quant`` takes ``h = x @ A`` and ``d_h = dY @ B.T`` from the
+    quantize kernels (raw x / dY, fp32 sums; test_int8_gemm checks them
+    against float64 and against MLX's matmul): the int8 codes are the same,
+    so output and dX differ from the matmul path only by the rank-16 sums,
+    within 2^-9 of the largest value, and the LoRA grads to fp32 level."""
+    mx.random.seed(12)
+    lin = nn.Linear(512, 256, bias=False)
+    lin.set_dtype(mx.bfloat16)
+    s = mx.exp(mx.random.uniform(-1, 1, (512,))) if smooth else None
+    seeds = lora.StepSeed(5) if stochastic else None
+    module = LoRALinear.from_linear(lin, r=16)
+    module.linear = lora.Int8BaseLinear(lin, s=s, seeds=seeds, layer=2)
+    module.lora_B = 0.1 * mx.random.normal(module.lora_B.shape)
+    module.__class__ = lora.FusedLoRAInt8Linear
+    module.keep_lora_h = True
+    x = mx.random.normal((2, 48, 512)).astype(dtype)
+    cot = mx.random.normal((2, 48, 256)).astype(dtype)
+
+    def run():
+
+        def f(x, a, b):
+            module.lora_A, module.lora_B = a, b
+            return module(x)
+
+        (y,), grads = mx.vjp(f, [x, module.lora_A, module.lora_B], [cot])
+        return [np.array(t.astype(mx.float32)) for t in [y] + list(grads)]
+
+    refs = run()
+    module.lora_in_quant = True
+    got = run()
+    for g, r in zip(got[:2], refs[:2]):
+        assert np.abs(g - r).max() <= 2.0**-9 * np.abs(r).max()
+    # LoRA grads against float64 (scale 1): no worse than the matmul path.
+    x64 = np.array(x.astype(mx.float32)).reshape(-1, 512).astype(np.float64)
+    c64 = np.array(cot.astype(mx.float32)).reshape(-1, 256).astype(np.float64)
+    a64 = np.array(module.lora_A.astype(dtype).astype(mx.float32)).astype(
+        np.float64)
+    b64 = np.array(module.lora_B.astype(dtype).astype(mx.float32)).astype(
+        np.float64)
+    exact = [x64.T @ (c64 @ b64.T), (x64 @ a64).T @ c64]
+    for g, r, e in zip(got[2:], refs[2:], exact):
+        assert np.abs(g - e).max() <= np.abs(r - e).max() * (1 + 1e-3) + (
+            2.0**-24 * np.abs(e).max()), (np.abs(g - e).max(),
+                                          np.abs(r - e).max())
+
+
 @pytest.mark.parametrize("bf16_attention", [False, True])
 def test_unpack_single_attention_bit_identical(bf16_attention):
     """Reading the projection in place gives the split path's values: same
