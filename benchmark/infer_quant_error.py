@@ -7,7 +7,12 @@ a different choice of int8 block linears:
   keep30      ``lora.KEEP_BF16`` (30 linears) left bf16,
   sq<a>:<c>   SmoothQuant with alpha ``a``; calibration ``c`` is ``can``
               (#10, DreamBooth training images) or ``infer`` (this run),
-  keep30+sq…  both.
+  keep30+sq…  both,
+  splice:<c>  only the single-stream ``to_qkv_mlp_proj`` int8, and only in
+              its output columns ``c`` (q, k, v, qk, mlp); bf16 elsewhere,
+  noise:<c>   bf16 ``to_qkv_mlp_proj`` plus Gaussian noise in columns ``c``
+              with, per token, the RMS of the int8 error there (is the
+              network this sensitive to any error of that size?).
 The reference is A (stock mflux bf16). For the steps in ``--steps`` the
 latents are A's own trajectory (not compiled, same scheduler as mflux), and
 each variant is run on the same latents: RMS(out - A) / RMS(A) of the
@@ -19,9 +24,12 @@ linear on A's trajectories (all steps, cond and uncond) of
 ``--calib-prompts`` with seed ``--calib-seed``, which differ from the
 evaluated prompt and seed.
 
+``--only`` keeps the variants matching any of its fnmatch patterns.
+
 Example: python benchmark/infer_quant_error.py --out quant_error.json
 """
 import argparse
+import fnmatch
 import json
 from pathlib import Path
 
@@ -38,6 +46,16 @@ from mlx.utils import tree_map_with_path
 from tinytune import lora
 from tinytune import smooth
 
+# Output columns of the single-stream ``to_qkv_mlp_proj`` (mflux splits q, k,
+# v of 3072 each, then the 18432 SwiGLU inputs).
+_INNER = 3072
+QKV_MLP_COLUMNS = {
+    "q": (0, _INNER),
+    "k": (_INNER, 2 * _INNER),
+    "v": (2 * _INNER, 3 * _INNER),
+    "qk": (0, 2 * _INNER),
+    "mlp": (3 * _INNER, None),
+}
 LINEAR_TYPES = [
     (lora.BLOCK_ROOTS[0], path) for path, _ in lora.DOUBLE_LINEARS
 ] + [(lora.BLOCK_ROOTS[1], path) for path, _ in lora.SINGLE_LINEARS]
@@ -56,6 +74,29 @@ class _AmaxRecorder(nn.Module):
                       axis=0)
         self.amax = amax if self.amax is None else mx.maximum(self.amax, amax)
         return self.linear(x)
+
+
+class _SpliceLinear(nn.Module):
+    """bf16 linear whose output columns ``[lo, hi)`` come from int8, or get
+    noise of the int8 error's per-token RMS there (``noise``)."""
+
+    def __init__(self, linear, columns, noise):
+        super().__init__()
+        self.linear = linear
+        self.int8 = lora.Int8BaseLinear(linear)
+        self.columns, self.noise = columns, noise
+
+    def __call__(self, x):
+        y = self.linear(x)
+        lo, hi = self.columns
+        hi = y.shape[-1] if hi is None else hi
+        part = self.int8(x)[..., lo:hi]
+        if self.noise:
+            err = (part - y[..., lo:hi]).astype(mx.float32)
+            rms = mx.sqrt(mx.mean(err * err, axis=-1, keepdims=True))
+            part = (y[..., lo:hi].astype(mx.float32) +
+                    rms * mx.random.normal(err.shape)).astype(y.dtype)
+        return mx.concatenate([y[..., :lo], part, y[..., hi:]], axis=-1)
 
 
 class Model:
@@ -92,6 +133,13 @@ class Model:
         lora.set_fused_double_blocks(self.transformer, ours)
         lora.set_fused_norm_mod(self.transformer, ours)
         lora.set_bf16_attention(self.transformer, ours)
+
+    def splice(self, columns, noise):
+        """Single-stream ``to_qkv_mlp_proj`` as ``_SpliceLinear``."""
+        for block in self.transformer.single_transformer_blocks:
+            block.attn.to_qkv_mlp_proj = _SpliceLinear(
+                block.attn.to_qkv_mlp_proj, columns, noise)
+        return len(self.transformer.single_transformer_blocks)
 
     def predict(self, text, latents, latent_ids, timestep):
         """(cond, cfg) noise predictions, not compiled."""
@@ -180,6 +228,9 @@ def variants(calibrations, alphas):
                 "smooth": (calib, alpha),
                 "keep": lora.KEEP_BF16
             }
+    for kind in ("splice", "noise"):
+        for cols in QKV_MLP_COLUMNS:
+            table[f"{kind}:{cols}"] = {kind: cols}
     return table
 
 
@@ -206,19 +257,25 @@ def main():
     parser.add_argument("--can-calib",
                         default="results/sq/calib_can.safetensors")
     parser.add_argument("--alphas", type=float, nargs="+", default=[0.5, 0.8])
+    parser.add_argument("--only", nargs="+", default=["*"])
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
+    mx.random.seed(args.seed)
     model = Model(args.size, args.steps, args.guidance)
     prompts = [
         line.strip()
         for line in args.calib_prompts.read_text(encoding="utf-8").splitlines()
         if line.strip() and line.strip() != args.prompt
     ][:args.calib_count]
-    amax_x = {
-        "infer": model.calibrate(prompts, args.calib_seed),
-        "can": smooth.load_calibration(args.can_calib),
+    table = {
+        name: kwargs
+        for name, kwargs in variants(["infer", "can"], args.alphas).items()
+        if any(fnmatch.fnmatchcase(name, p) for p in args.only)
     }
+    amax_x = {"can": smooth.load_calibration(args.can_calib)}
+    if any(name.endswith(":infer") for name in table):
+        amax_x["infer"] = model.calibrate(prompts, args.calib_seed)
     amax_w = lora.base_linear_weight_amax(model.transformer)
 
     model.set_stock(False)
@@ -228,14 +285,19 @@ def main():
     mx.eval(refs)
 
     results = {}
-    for name, kwargs in variants(list(amax_x), args.alphas).items():
+    for name, kwargs in table.items():
         model.set_stock(True)
         kwargs = dict(kwargs)
         if "smooth" in kwargs:
             calib, alpha = kwargs["smooth"]
             kwargs["smooth"] = smooth.smooth_scales_from_amax(
                 amax_w, amax_x[calib], alpha)
-        count = lora.convert_base_linears(model.transformer, "int8", **kwargs)
+        if "splice" in kwargs or "noise" in kwargs:
+            kind = "splice" if "splice" in kwargs else "noise"
+            count = model.splice(QKV_MLP_COLUMNS[kwargs[kind]], kind == "noise")
+        else:
+            count = lora.convert_base_linears(model.transformer, "int8",
+                                              **kwargs)
         row = {"int8_linears": count}
         for step, point, (ref_cond, ref_cfg) in zip(args.eval_steps, points,
                                                     refs):
