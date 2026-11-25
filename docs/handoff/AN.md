@@ -40,3 +40,10 @@
 ## 下一步(给 DBg,≤3)
 1. 请 lead / 用户确认 W8A8G8 动画用海报 Method 1 代替"报告图 2"可以;不行就按指定的图改 `scene_w8a8`。
 2. 抢占一幕里请求到达后,"step 2" 的字被红色等待段盖住只剩 "st";要的话把步号画在等待段上层。
+
+## ANh 11-25 14:55–16:0x(demo v4 场景,#1)
+- **交出**:`inkling/work/M5/demo/v4/scenes/` 下 s1_title、s1b_setting(新加)、s2_motivation(复古闹钟版,6 张图)、s3_w8a8g8(mathtext 公式 + 前向 / 反向)、s4_fusion(阶梯 + 内存列)、s5_block(放慢的时间线),都是浅色 QDA / HAN 配色,`timeline_v4.json` 里依次 3 / 5 / 5 / 8 / 5 / 8 s。出帧看过,拼图在 `v4/an/stills_v4/`。
+- **数和出处**:训练 1.16× / 1.44× / 1.68×,峰值 19.9 / 15.9 / 13.7 GB,来自 `results/ladder60.json`(`d765532`);首字 1.41 s → 0.10 s 来自 `results/preempt_naive_48gb.json`(warm,p50 of 3)。35 → 14 GB 按 lead 15:1x 的决定不上卡。#1 帖 7173246717、7173350689。
+- **坑**:Lato / JetBrains Mono 没有 "→",用 `scenes/marks.arrow` 画;`c.rect` / `c.line` 传 alpha<1 会直接替换像素,半透明要包在 `c.layer` 里画。
+- **队列**:我名下没有在跑的。`08_C_K1v4_x_ANh_stills.hold` 已撤(DBg 的槽包含这些帧);整片由 DBg 的 `08_C_K1v5_s2_F_z_DB_r_v4light2` 出。
+- **下一步**:K3g 核片或 DBg 指出问题再改场景;拼接和贴 #1 归 DBg。
