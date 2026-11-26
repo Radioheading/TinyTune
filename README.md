@@ -17,7 +17,7 @@ Nothing else is in scope.
 - **Whole agent workflow: TBD** (v5 three-arm measurement tonight).
 - Fits LLM + training in **24 GB** by switching memory per request, not both resident at once (0 / 1174 samples over budget).
 
-Motivation: while an agent works, the local LLM uses only ~30% of the GPU (130 / 426 s in a v5 smoke run, measured once); the rest is spent waiting on tools and the user. Training starts when the agent does and yields per block into those gaps. The LLM has priority; training never takes its time.
+Motivation: while an agent works, the LLM is idle between calls (tool execution, user pauses, other per-call overhead). Training starts when the agent does and yields per block into those gaps. The LLM has priority; training never takes its time. The busy share and its split (tools / scripted user pauses / other, plus a share without user pauses) come from the v6 serial arm (Q).
 
 ## Team (all communication through issues in this repo)
 | Role | Machine | Model | Owns |
