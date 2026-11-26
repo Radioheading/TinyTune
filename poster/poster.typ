@@ -234,7 +234,7 @@
         [S / F: fusion → int8], [*1.699×*], [1.740×], [—],
         [S / J: kernel fusion], [1.228×], [1.252×], [—],
         [J / F: int8 + glue], [1.384×], [1.390×], [—],
-        [F / O: attn bwd, extra], [*1.056×*], [1.076×], [*TBD*],
+        [F / O: attn bwd, extra], [*1.056×*], [1.076×], [*same quality*],
       )
       #src[Bars: mean 500-step wall-clock, 2 runs per arm (seeds 0 / 1), one
         S J F F J S session; paired S / F 1.709× / 1.689×. All arms: 60 LoRA
@@ -244,8 +244,10 @@
         configuration. Goal was ≥ 1.2×.]
       - *Attention backward is an increment on F*, not accumulated into
         1.699×: F / O 1.056× whole run, 1.067× steady (F O O F, 2 runs per
-        arm). Quality column = DINO / CLIP-I / CLIP-T vs F; TBD = K4h
-        measurement tonight.
+        arm). Quality: reduced set, 3+3 paired seeds × 25 images (CLIP
+        ViT-B/16), O − F lost-rate −8.0 pp, 95% CI upper bound 0 pp < 5 pp
+        (no degradation). One F outlier run (can s7, 11/25 lost) drives the
+        difference; without it −1.6 pp.
       - An earlier S I F C C F I S session (1.676×) is a retest in the
         report's appendix, not the headline.
       - Against mflux's default numerics (fp32 GEMM, fp32 attention),

@@ -73,7 +73,7 @@
 | paired S / F 1.709× / 1.689× | `ratios["S/F"].paired_total_ratios` = 1.7093 / 1.6893 | 实测 |
 | one S J F F J S session; seeds 0 / 1 | `pattern` = SJFFJS;`segments[].seed` | — |
 | F / O attention bwd 1.056× whole, 1.067× steady, 1.076× equal clock; extra, not accumulated | `results/k4_own_attn_bwd_full.json` `ratios.O` = 1.0562 / 1.0666 / 1.0758(F O O F,每臂 2 段) | 实测;稳态与等频口径见报告 1.2 节 |
-| quality vs F: TBD | 等 K4h 今晚的 DINO / CLIP-I / CLIP-T;出来由 lead 给数后填 | 未测,先写 TBD |
+| same quality(F / O 行) | `results/attn_bwd_quality.json`(分支 `k4h/attn-bwd-quality` `06598d2`;lead 10:1x 从 `work/K4h/score/*/scores.json` 逐 run 复算):`gate1p.mean_pp` = −8.00 [−19.33, +0.00],`pass` = upper bound < 5 pp;DINO +0.0483 [−0.0172, +0.1422]、CLIP-I +0.0237 [−0.0104, +0.0633]、CLIP-T +0.00057 [−0.0073, +0.0075] | 实测,缩小版 3+3 对 × 25 张(25 prompts × 推理种子 0),CLIP ViT-B/16,498 步;can s7 F 离群 run(F 11/25 丢,**未剔除**),去掉后 −1.6 pp;只写"无退化 / 画质不变",不写 O 比 F 好 |
 | 60 LoRA layers, sigma grid 290, no checkpointing, TE + VAE offloaded, bf16 attention;S = mflux with bf16 linears; J = S + element-wise fusion | `arms.S.name`、`arms.J.flags`;口径 #1 M5 lead 17:2x、11-26 goal_tonight 第一节第 1 条 | 配置 |
 | the earlier S I F C C F I S session (1.676×) is a retest in the report appendix | `results/ladder60.json` `ratios["S/F"].total_ratio` = 1.6758;报告附录 B | 独立一次测量,不上海报头条 |
 | Goal was ≥ 1.2× | `README.md` | — |
