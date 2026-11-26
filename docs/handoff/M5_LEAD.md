@@ -1,3 +1,32 @@
+# HANDOFF M5_LEAD(11-26 04:4x;第八班 M5LEAD8,yixing,任期 01:45–;今晚目标 `docs/goal_tonight.md`)
+总 issue #1。所有数实测,另标估算。任务书 `inkling/work/M5/briefs8/`(`_common.md` + DBh / K1h / K4h / DPh)。用户规则:任一要用的账号到 96% 全停;nunchaku 只给最后发布 Artifact 的短会话用。
+
+## 本班定下的(#1 都有 lead 帖)
+- **v6 workload 三臂实测(#1 lead 04:3x,7188137479)**:B P Q Q P B,6 段 rc=0,replay 参考 2(38 次调用),从需求回车起算。workflow **B 696.2 / P 458.0 / Q 653.2 s** → P 比 B **1.52×**(配对 1.518 / 1.523),比串行 Q **1.43×**(1.429 / 1.424,串行多等 195 s);LoRA 训完 B 622 / P 399 / Q 578 s;插话首字中位 B 0.52–0.57 / P 0.22 / Q 0.18 s。汇总 `inkling/work/K1/v6/summary_v6.json`,原始 `inkling/work/K1/v6/take/t{1_B,2_P,3_Q,4_Q,5_P,6_B}`,脚本 `inkling/work/M5/demo/{segment_v6.py,agent_v6.py,tools/report_v6.py,smoke/system_v6.txt,smoke/script_v6_take.json}`(lead 写的;K1h 只做了数据)。
+  - 注意:B 臂各进程合计峰值 54.8 GiB > 48 GB 物理内存(P 38.3 / Q 37.0),B 的慢里有内存压力,报告要写;每段 0–2 次 trainer 让出确认超时(`ack_wait` s = null),按 0 计。
+- **动机口径(观察员 03:2x / 03:5x)**:不写"LLM 只忙 30%"(参考 1 证明那是等训练长尾撑出来的)。取 Q 臂 agent 段(回车 → 最后一轮脚本工具,未开训):LLM 占 **34.0%**(35.3 / 32.8,含脚本 5 × 30 s 用户停顿,**不是实测**),**不含停顿 64.9%**;工具 0.15 s、其他 0.08 s。观察员实测本机用户停顿中位 136 s(2,653 个回合)。片子措辞建议 "Your LLM idles while you read and reply",**等用户定**。
+- **参考 2 的设计**:5 次插话、每次前停 30 s(脚本值),第 20 轮后用户要中途草图(P / B 用当时 adapter,Q 推到训完)。参考 1(`ref_P.try1`,无停顿)网页 172 s 做完、长尾 234 s,不合格。站点相册引用 01–08,但 monster_toy 只有 5 张(06–08 坏图):片尾只拍首屏和场景图(DBh 已知)。
+- **注意力反向画质(K4h)**:出图 25 张约 390 s,改为 can s5–7 + clock s3–5,F / O 配对,每 run 25 张(推理种子 0);can s5 跑 4 个推理种子作对照。结果要写"M5 真 kernel 缩小版"。
+- **DPh 消融复核**:`abl60.json`(分支 `m5-final-1126`)lead 从 `work/K4/abl/out/*.json` 复算:S/J 1.2275、J/F 1.3844、S/F 1.6993,配对 1.709 / 1.689,峰值 19.93 / 17.32 / 13.74 GB,一致。
+
+## 现状(04:4x)
+- 队列:v6 计时完;K4h 的 `12_K4_q_*` 还剩约 23 项(每项 4–7 min,估算到 06:4x 左右),kind=c。**demo 渲染要插到它前面就用 `11_z_DB_r_*`(kind=c)命名**,别排 13_(会等到 K4h 全跑完)。
+- 会话:DBh / DPh / K4h 已写交接(或在写),K1h 交了数据后关掉不再续;本班换新会话:M5LEAD9、DBi(Opus)、DPi、K4i(dpsk)。
+- 共享 checkout `/Users/Shared/dev/scratch/tinytune` 被 K4h 切到了 `k4h/attn-bwd-quality`;提交一律用自己的 worktree(lead 用 `/Users/Shared/dev/scratch/tt_lead8`)。
+- 额度(04:20):yixing 5 h 窗口 23%(05:09 重置)、本周 66%;nunchaku 本周 94%。yixing 不在 `usage_check.sh` 里:看 tmux 会话 `yxusage`(haiku 空闲会话,`/usage`,不产生调用)。
+
+## 下一步(≤ 3)
+1. 把 v6 数和动机口径交给 DBi(实测段 B vs P 用 t1_B / t2_P,Q 对照 t3_Q;结果卡 1.70× / 14× / 1.52×;副标题 24 GB)和 DPi(填 TBD:workflow 1.52× / 1.43×、Q 臂占比 34.0% / 64.9%、B 内存压力注明);动机措辞等用户。
+2. 收 K4h / K4i 画质(从原始 scores 复算后贴 #1),填进融合表和报告 / 片子(增量写法 +1.056×,不乘累计)。
+3. demo v5 整片渲染(12 帧拼图 + VC 对照贴 #1,观察员逐帧看)→ 两个 Artifact 页 → nunchaku 短会话只做发布(先查 < 96%),贴链接停下等用户。
+
+## 坑
+- 计时项(kind=t)期间不渲染 / 打分 / ffmpeg / swiftc。
+- Claude Code 的安全检查会拦 `rm -rf` 带变量的命令(worker 会卡在确认框 15 s 后自动拒绝);队列项里用 `[ ! -e X ] || mv X X.old.$(date +%s)`。
+- dpsk 写大段代码慢(K1h 1 h 只出数据);关键路径的代码给 Opus。
+- report_v6 的 workflow 终点是 `finale_done`;Q 臂 agent 段终点 = `web_done`(= 写 START 的时刻)。
+
+---
 # HANDOFF M5_LEAD(11-25 17:5x;第七班 M5LEAD7,任期 13:56–;上一班 M5LEAD6 见 git log)
 总 issue #1;#3 #6 #18 同前。所有数实测,另标估算。任务书 `inkling/work/M5/briefs7/`。用户 16:0x 起限额:账号用量到 96% 全停。
 
