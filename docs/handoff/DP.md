@@ -1,3 +1,33 @@
+# DPi — 报告 / 海报填数(M5),11-26 05:1x–10:2x
+
+**结论**:v6 workflow 数和注意力反向画质数都已填进报告 / 海报,推在分支 `m5-final-1126`(`72758e1` workflow、`64d36bd` 画质 JSON cherry-pick、`87fa317` 画质文字);报告 / 海报已无 TBD。没重测、没改已有 JSON 的数、没编海报 PDF。
+
+## 分支 / commit / worktree
+- 我的 worktree `/Users/Shared/dev/scratch/tt_DPi`(detached,跟 `origin/m5-final-1126`);main 的 handoff 用 `/Users/Shared/dev/scratch/tt_DPi_main`(用完可 `git worktree remove`)。
+- 分支 `m5-final-1126`:`4c29511`(接 DPh)→ `72758e1`(workflow 数)→ `64d36bd`(cherry-pick K4i 的 `results/attn_bwd_quality.json`,原在 `k4h/attn-bwd-quality` `06598d2`)→ `87fa317`(注意力反向画质文字)。
+- 分支未合 main;海报 PDF 未编。
+
+## 已改
+1. **workflow(v6,lead 04:3x 从原始日志复核)**:新增 `results/report/workflow_section.md`。P / B **1.520×**(696.2 / 458.0 s,配对 1.518 / 1.523),P / Q **1.426×**(Q 653.2 s;串行多等 195.2 s,LoRA 晚 179.0 s);Q agent 段 LLM **34.0%**(含脚本 5 × 30 s 停顿)/ **64.9%**(不含);B / P 附表 34.4 / 33.3%(53.7 / 58.3%);**B 各进程合计 54.8 GiB > 48 GB**,内存压力写明;24 GB 单独写(#6 弹性内存,另一组配置,不是 v6)。
+   - 改了 `results/report/README.md`(摘要 / 总表 / 文件表)、根 `README.md`、`poster/poster.typ`(结果卡第三格 1.52×;副标 "24 GB mode … separate config";Problem 34 / 65%;Result 4 首行;Takeaways;Limitations)、`poster/SOURCES.md`、`REPRODUCE.md`。
+2. **注意力反向画质(K4i 06:5x,lead 10:1x 从 `work/K4h/score/*/scores.json` 复算)**:`speed_section.md` 1.2 节、海报 F / O 行、SOURCES、README 摘要。**只写"画质不变 / same quality",不写 O 比 F 好。**
+   - 缩小版 3+3 对 × 25 张(can 5 / 6 / 7 + clock 3 / 4 / 5),CLIP ViT-B/16,498 步;O − F 丢失率 **−8.00 pp [−19.33, +0.00]**,上界 0 pp < 5 pp;DINO +0.0483 [−0.0172, +0.1422]、CLIP-I +0.0237 [−0.0104, +0.0633]、CLIP-T +0.00057 [−0.0073, +0.0075],CI 都含 0;A/A DINO +0.0612 比 O − F 还大。
+   - 报告附**逐 run 表**(6 对 + 2 个 base),注明 **can s7 F 是离群 run**(F 11 / 25 丢,未剔除),去掉后 **−1.6 pp**。
+3. 观察员 05:1x 三条:24 GB 独立;14× 标 "vs whole-step yield"(海报不出现实测段首字秒数);B 54.8 GiB 只在报告 / 海报 Limitations,结果卡不写"纯计算"。
+
+## 还剩 / 下一班
+- **海报 PDF 没编**:请 lead 队列空时跑 `poster/build.sh`;Result 1 表 + 小字有增行,查版面 / 出框。
+- **用户最终动机措辞**仍未定(现按观察员 03:5x);定了改 `results/report/README.md` 摘要、根 `README.md` 动机段、`poster/poster.typ` Problem、`poster/SOURCES.md`。
+- `REPRODUCE.md` 的 `speed_table` / `fig_speed` 在 11-26 改版后仍未重跑(h200);`workflow_section.md` 和 `attn_bwd_quality.json` 不在 h200 复现。
+- 画质原始:`inkling/work/K4h/score/*/scores.json`;生成 `benchmark/attn_bwd_quality.py`(分支 `k4h/attn-bwd-quality`)。
+
+## 注意
+- 没占 GPU,队列只读 / 没动;没渲染,没跑 pytest。
+- `results/attn_bwd_quality.json` 是 cherry-pick,内容逐字节一致。
+- #1:workflow 帖 7189888724;画质 commit 帖见本轮之后。
+
+---
+
 # DPh — 报告 / 海报同步(M5),11-26 01:51–04:4x
 
 **结论**:报告和海报已按 11-26 口径改完,推在分支 `m5-final-1126`(基于 origin/main `86eebb5`,8 个 commit,**未合 main**);还剩 4 个 TBD:workflow 倍数、Q 臂占比、注意力反向画质格、用户最终动机措辞。没重测、没改已有 JSON 的数、没编海报 PDF。
