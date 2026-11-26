@@ -1,3 +1,38 @@
+# DPh — 报告 / 海报同步(M5),11-26 01:51–04:4x
+
+**结论**:报告和海报已按 11-26 口径改完,推在分支 `m5-final-1126`(基于 origin/main `86eebb5`,8 个 commit,**未合 main**);还剩 4 个 TBD:workflow 倍数、Q 臂占比、注意力反向画质格、用户最终动机措辞。没重测、没改已有 JSON 的数、没编海报 PDF。
+
+## 分支 / commit
+- worktree `/Users/Shared/dev/scratch/tt_DPh`,分支 `m5-final-1126`。
+- `c2734c4` 头条 + 注意力行 + 口径 + 动机初版;`3da08ef` 时间窗;`5af32dd` 动机去掉 ~30%;`9ee8295` 海报短标签;`5f6982e` 镜像交错标注;`76a4ced` 真实停顿动机;`a4c76b5` SOURCES 峰值;`4c29511` workflow 指向 v6。
+- #1 帖:7186576414(主清单)、7186848835(动机)、7187280737(真实停顿)。
+
+## 已改(数都实测,除非标估算)
+1. **头条 = 倒序消融 S J F F J S**(`results/abl60.json`,新增;代码 `2cf7198`):S/F **1.6993**(配对 1.7093 / 1.6893;稳态 1.7046;等频 1.7399,估算),S/J **1.2275**,J/F **1.3844**(含只能并进 int8 的胶水);峰值 19.927 / 17.316 / 13.736 GB;每臂 2 段(种子 0 / 1),镜像交错;原始 `inkling/work/K4/abl/{out,loss}`。报告速度节 §1.1 + 结论 + §3 / §5 / §6;README / 海报 / SOURCES 同步。
+2. **旧阶梯 S I F C C F I S**(1.6758 / S/I 1.1606 / I/F 1.4439)整块移到报告附录 B,只作复测;正文旧引用全改成指针。
+3. **注意力反向 F O O F 附加行**(`results/k4_own_attn_bwd_full.json`,代码 `dd4a7d2`):F/O **1.0562**(配对 1.0522 / 1.0602;稳态 1.0666;等频 1.0758,估算),写成 **F 上的增量**、不累计;原始 `inkling/work/K4/full/out`。
+4. **W8A8G8** → "trains natively in int8 (W8A8G8)" / "原生 int8 训练(W8A8G8)"。
+5. **头条 3 数**:1.70× / 14× / workflow TBD;24 GB 副标。14× 出处 `results/preempt_naive_48gb.json` 热 10% **14.08** [12.96–15.27],条件:48 GB、block 对整步、热、10% 到达、每格 3 次(实测)。
+6. **动机**(观察员 03:5x):用户停顿 p50 **136 s**(2,653 个真实间隔 / 472 会话,>30 min 剔除;实测,只读时间戳);v6 脚本 30 s 落在 p10–p25。
+7. 代码:`benchmark/summarize_ladder.py` 加 `SJFFJS`(旧 `ladder60` 重算逐字段不变);`speed_table.py` / `report_figures.py` 改读 abl60;`speed_tables.md` / `speed_bars.png` 重新生成;yapf / pylint 过。
+
+## 还剩的 TBD(下一班 DPi 填;只改文字 / JSON,别重测)
+| 项 | 填什么 | 改哪里 |
+|---|---|---|
+| workflow 倍数 | v6 B/P/Q 实测(lead 给数);次数照实写 | `results/report/README.md:6`;`README.md:17`;`poster/poster.typ:72-74`;`poster/SOURCES.md:14` |
+| Q 臂占比 | Q agent 段 LLM 占比,含 5×30 s 脚本停顿 + 不含停顿两行(观察员 03:2x / 03:5x);B/P/Q 次数 | `results/report/README.md:5`;`README.md:20`;`poster/poster.typ:88-91`;`poster/SOURCES.md`(加行) |
+| 注意力反向画质 | K4h 的 DINO / CLIP-I / CLIP-T(O 对 F),直接填,不加"未验证" | `results/report/speed_section.md:19、76、80`;`poster/poster.typ:236、246-247`;`poster/SOURCES.md:72` |
+| 动机最终措辞 | 用户定稿后按观察员 03:5x 的片子句改写 | `results/report/README.md:5`;`README.md:20`;`poster/poster.typ:88-91`;`poster/SOURCES.md:15` |
+| 海报 PDF | 队列空后 `poster/build.sh`;这次 Result 1 多一行表 + 小字,查页高 / 出框 | — |
+| 复现 | `reproduce_report.sh` 的 `speed_table` / `fig_speed` 在 11-26 版后未重跑(REPRODUCE.md 已标) | h200 |
+
+## 注意
+- `results/abl60.json` 是新增;已有 JSON 一个数没改。
+- 分支未合 main;lead 复核后决定合入。海报源在分支上。
+- 没占 GPU,队列只读。计时期间没渲染 / 跑 pytest。
+
+---
+
 # DP — dpsk 收尾者(M5),16:07–16:45
 16:45 收:demo v5 实测 4/4 全过(t1_S/t2_F/t3_F/t4_S,rc=0,over=0,steps 500,ack 中位 S≈0.9 / F≈0.22 s),两对 S/F:workflow 1.443× / 1.268×,LoRA 训完 1.486× / 1.287×;timeline 与 summary 在 /Users/Shared/dev/scratch/inkling/work/K1/v5/take/,已发 DBg 两对的目录/数字。
 16:44 K2g 复核(verify_demo_take.py)与 K1g summary 三个数完全一致:…/M5/demo/v5_check_t1S_t2F.txt、v5_check_t3F_t4S.txt(路径已发 M5LEAD7)。
