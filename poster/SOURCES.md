@@ -96,8 +96,8 @@
 
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
-| 1024²: 1.50× / 1.67× | `inference_section.md` 第 1 节;`results/infer/t1024.json` | 实测,A Q O O Q A,每段 2 张 |
-| 512²: 1.48× / 1.82× | 同上;`results/infer/t512.json` | 实测，每段 3 张 |
+| 1024²: 1.50× / 1.67× | `inference_section.md` 第 1 节;`results/infer/t1024.json` | 实测,A Q O O Q A,每段 2 张;第一段 A 1069 MHz 偏慢(1.50× 用两段 A 均值),等频 1.51× 是估算 |
+| 512²: 1.48× / 1.82× | 同上;`results/infer/t512.json` | 实测，每段 3 张;A 1203 / O 1170 MHz(差 2.8%),等频 1.44× 是估算 |
 | 28 steps | `inference_section.md` 开头 | — |
 | 1024² image edit 1.43× | `results/edit_speed.json` `ratio_A_over_O.median_total` = 1.4311(A 84.95 / O 59.36 s 中位;A×O 两两范围 1.417–1.466(`range_pairs`,不是同种子配对,#19 PI7 19:01);等频 1.418× 估算,海报不列) | 实测,A O O A + O A A O,每臂 4 张。A 首段与一次 CPU 渲染重叠,去掉后 1.428×(#19 PI7 19:0x),海报取两位不变 |
 | reference image, 2304 tokens;A = mflux bf16 as shipped | `edit_speed.json` `setup.reference`、`setup.arms.A` | — |
