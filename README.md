@@ -17,7 +17,7 @@ Nothing else is in scope.
 - **Whole agent workflow: TBD** (v5 three-arm measurement tonight).
 - Fits LLM + training in **24 GB** by switching memory per request, not both resident at once (0 / 1174 samples over budget).
 
-Motivation: while an agent works, the LLM is idle between calls (tool execution, user pauses, other per-call overhead). Training starts when the agent does and yields per block into those gaps. The LLM has priority; training never takes its time. The busy share and its split (tools / scripted user pauses / other, plus a share without user pauses) come from the v6 serial arm (Q).
+Motivation: the LLM idles while you read and reply. In 2,653 real "agent turn ended -> user next message" gaps from 472 local sessions (gaps > 30 min dropped), the median pause is 136 s (p25-p75 55-322 s, p90 699 s; observer 03:5x, timestamps only). The v6 script uses fixed 30 s pauses, between the p10 and p25 of that distribution, so the measured busy share is conservative. Training starts when the agent does and yields per block into those gaps. The LLM has priority; training never takes its time. The Q-arm busy share is reported with and without the scripted pauses.
 
 ## Team (all communication through issues in this repo)
 | Role | Machine | Model | Owns |

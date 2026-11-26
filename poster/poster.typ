@@ -84,11 +84,11 @@
     #panel([Problem], [
       Fine-tune a 4B-parameter text-to-image model on a laptop-class GPU
       while the same machine serves a local LLM.
-      - *Motivation (fill the gaps):* while the agent works, the LLM is
-        idle between calls (tool execution, user pauses, other per-call
-        overhead). Training starts with the agent and yields per block into
-        those gaps. The LLM always has priority; training never takes its
-        time. Busy share: v6 serial arm (Q), pending.
+      - *Motivation (fill the gaps):* your LLM idles while you read and
+        reply (median pause 136 s across 2,653 real turns). Training starts
+        with the agent and yields per block into those gaps. The LLM always
+        has priority; training never takes its time. Busy share: v6 serial
+        arm (Q), pending.
       - *Speed:* LoRA training that *trains natively in int8 (W8A8G8)*,
         plus fused non-GEMM kernels, against a strong mflux baseline (bf16
         linears and bf16 attention, same encoder offloading).
