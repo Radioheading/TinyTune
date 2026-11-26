@@ -1,13 +1,75 @@
-# HANDOFF DB(11-26 02:1x;DBh,Opus 5.5,接 DBg;本班 01:5x–)
-## 本班(DBh)状态:demo v5 版式完成,等 K1h v6 take / K4h 画质;两个 Artifact 页生成器已通
-- **v5 源** `inkling/work/M5/demo/v5/`(v4 没动)。数据开关:`story.json`(角色、动机条)、`ladder.json`(含注意力反向 1.056 / 1.067,quality 格)、`card.json`(结果卡 3 个数)、`live.json`(B / P / Q take 目录、1x 窗口)。占位都在 json 里标了 `placeholder`。
-- **按小节剪**:`timeline_v5.json` 以 Higher Up 的小节为单位(130 BPM,1 小节 1.846 s,首个下拍 0.04 s,`music/beats.py` 实测);render.py 把每个切点放在离小节线最近的帧。34 小节 = 62.8 s。
-- **硬规则在代码里**:`lib.py` 字号 < 28 px 直接 assert;`render.py --stills T` 打印每帧字数(数字 / 单位 / 单字母不计)。
-- **真实网页截图**:`tools/shot`(Swift + WKWebView,`swiftc -O tools/shot.swift -o tools/shot`),`tools/shots.py TAKE...` 给每个 site_snapshot 截图到 `assets/shots/<take>/`。本机没有 Chromium / Playwright。
-- **配乐** `mux.sh FILM OUT`:核 sha256 前缀、从 0.04 s 起剪、淡入 1 s、最后一小节淡出、两遍 loudnorm -18 LUFS;62.8 s 假片实测 -17.9 LUFS。
-- **整片** `make_full.sh`(各场景并行 → join → mux → 12 帧 `out/v5_full/frames_12.png` + VC 对照 `vs_vc.png`),只在 queue_free.sh 为 free 时跑。
-- **v6 到了怎么接**:改 `live.json` 的三个 dir → `tools/shots.py` 截图 → `tools/live_plan.py` 给 live_window → `story.json` 的 gpu_share 换成 P 臂 take 和 v6 的 LLM / workflow 秒数 → `card.json` 第三个数 → 单帧查 → make_full.sh。
-- **Artifact 页**(只做本地 HTML,发布由 nunchaku 短会话做):`inkling/work/M5/artifacts/report/build.py --ref <分支>`(从 git ref 读 results/report/*.md,图从 poster/fig 内嵌,头条读 card.json);`artifacts/demo/build.py FILM.mp4`(mp4 内嵌,超 15 MB 自动两遍转码,封面取 1.5 s)。用 `inkling/work/D1/venv_clip/bin/python` 跑(有 markdown_it + PIL)。
+# HANDOFF DB(11-26 04:2x;DBh,Opus 5.5,接 DBg;本班 01:5x–04:4x)
+## 结论(先看这里)
+- **demo v5 全部场景已写完,数据部分接上了一半;还没有渲过整片。** 源码在 `inkling/work/M5/demo/v5/`(v4 没动)。目前只做过单帧试渲:最新的 12 帧草稿 `v5/stills/draft12.png` 是 02:0x 的,修过观察员意见的 6 帧在 `v5/stills/fix5.png`。
+- **两个 Artifact 页的生成器已通,只做本地 HTML、没有发布**。报告页 `inkling/work/M5/artifacts/report/report.html`(1.50 MB,02:0x 从 `m5-final-1126` @ 86eebb5 生成),要等 DPh 改完重建;demo 页只用 v4 片子试过(`artifacts/demo/demo_test_v4.html`,4.48 MB),v5 成片出来后重建。
+- **下一班第一件事**:v6 计时 6 段跑完(`queue/done/11_K1_v6_6_B`),且 `queue_free.sh` 显示 free 之后,按下面"接 v6 的步骤"做,然后 `make_full.sh`,把 12 帧和 VC 对照贴 #1。对照表草稿是 `v5/CHECKLIST.md`。
+
+## v5 管线(`inkling/work/M5/demo/v5/`)
+- 渲染用 `.venv/bin/python`(链接到 v4 的 venv)。
+  - 单帧:`render.py --stills T...`,输出到 `stills/`,同时打印每帧字数。
+  - 单场景:`render.py --scenes NAME`。
+  - 整片:`./make_full.sh`,流程是各场景并行渲 → `out/silent_v5.mp4` → `mux.sh` 混音 → `../out/tinytune_demo_v5.mp4` → 12 帧 `out/v5_full/frames_12.png` + VC 对照 `vs_vc.png`。**只在 queue_free.sh 为 free 时跑。**
+- **时间线按小节**:`timeline_v5.json` 以 Higher Up 的小节为单位(130 BPM,1 小节 = 1.846 s)。`music/beats.py` 测出首个下拍在 0.04 s;渐强 3.7 s,鼓点进入 14.8 s,回落 44.4 s,再起 59.1 s。场景依次是标题 2 / setting 3 / 动机 3 / W8A8G8 5 / 融合 4 / 抢占 5 / 实测 8 / 结果卡 3 / 署名 1,共 34 小节 = 62.8 s。render.py 把每个切点放在离小节线最近的帧。
+- **配乐** `mux.sh FILM OUT`:先核 sha256 前缀 a976c314;从 0.04 s 起剪,淡入 1 s,最后一小节淡出;两遍 loudnorm 到 -18 LUFS,结果写进 `*.loudness.txt`。在 62.8 s 假片上实测(1 次)为 -17.9 LUFS,LRA 8.5 LU;成片还没量。
+- **硬规则写在代码里**:任何字号 < 28 px 会 assert 失败;`--stills` 打印每帧字数(数字、单位、单字母符号不算)。02:0x–02:2x 单帧的字数:标题 14、setting 14、动机 20–21、W8A8G8 13–18、融合 19–21、抢占 15–21、实测(v5 占位数据)12–19、结果卡 16–20、署名 13。**超过"约 15"的帧还没删到位**,贴对照表时要如实写。
+- **网页截图** `tools/shot`(Swift + WKWebView,改过源码要 `swiftc -O tools/shot.swift -o tools/shot`;本机没有 Chromium / Playwright):
+  - `--reveal`:把 IntersectionObserver 换成"立即可见"的替身,并把过渡时长设为 0。离屏 WebKit 不跑 CSS 过渡,不这样做的话淡入的段落会是空白。只改截图环境,不改 agent 的文件。
+  - `--scan STEP`:视口保持 1280×800,按步长往下滚、每步截一张。不能把视口拉成整页高度,因为站点用了 `min-height: 100vh`。
+  - 有超时(等待时间 + 20 s,扫描再加 120 s),路径消失不会卡住。
+  - `tools/shots.py TAKE...` 给每个 site_snapshot 截一张,最终网站再扫一遍,输出到 `assets/shots/<take>/{NNN,final}.png` 和 `scan/f_NNN.png`(40 px 一张)。
+- 小工具:
+  - `tools/live_plan.py`:列两臂的插话,给出 live_window(从最后一个键减 1 s 开始,因为气泡发出后才显示)。
+  - `tools/gpu_share.py QTAKE...`:动机页的占比,见下面"占位"。
+
+## 接 v6 的步骤(计时项跑完、free 后再做)
+1. `live.json` 已经指向 `work/K1/v6/take/{t1_B,t2_P,t3_Q}`(B P Q Q P B 的第一组),`live_window` = [89.5, 95.5],`race_s` = 9.5。如果 lead 指定用别的组,改这三个 dir,再跑 `tools/live_plan.py`。
+2. `.venv/bin/python tools/shots.py <三个 take>`(批量截图,算重活,只在 free 时跑)。
+3. 看 P 臂最终网站的扫描帧 `assets/shots/t2_P/scan/`,决定 `live.json` 的 `final_scroll_max`(片尾滚到多深)和 `final_caption`。原因:网站相册引用了 `img/photos/06–08.jpg`,但文件不存在,是坏图;三张场景图里只有 gen_1 是 LoRA 画的,另外两张是训练照片(ref2 的 index.html 和 t2_P 一样,我只读了文件,03:2x #1 7186561730)。滚到相册之前停下;字幕可写 "hero and scene art by the LoRA"。
+4. 动机页:`tools/gpu_share.py <Q 的两段 take>` 输出 llm_s / span_s / runs / share_pct,填进 `story.json` 的 `gpu_share`;`timeline` 改成其中一段 Q 的 timeline.json,去掉 `placeholder`。
+5. `card.json` 第三格:等 lead 复核 v6 的 workflow 倍数(B / P 均值)后填,去掉 `placeholder`;同一个数也会进 demo 页和报告页的头条(两边都读这个文件)。
+6. 单帧检查 40.6–55.4 s(实测段),然后 `make_full.sh`。
+
+## 占位,等哪项数据
+| 占位 | 现在 | 等什么 |
+|---|---|---|
+| 动机页占比 | 31%,v5 冒烟 130 / 426 s,1 次 | Q 臂 2 段均值(按观察员 03:2x 的口径),画面注明 "30 s pauses, scripted" 和次数;措辞 lead / 观察员已同意,最终由用户看片决定 |
+| 结果卡第三个数 "?×" | 占位 | lead 复核后的 v6 workflow 倍数。已跑完的两段(各 1 次,实测,未复核):B 700 s,P 462 s,原始文件 `work/K1/v6/take/{t1_B,t2_P}/timeline.json` |
+| 融合表注意力反向那行的画质格 | "pending" | K4h 的 Gate 1′(O vs F),结论写进 `ladder.json` 的 `attn_bwd.quality` |
+| 实测段 | 已接 v6 第一组,截图还没做 | 截图(第 2 步)、lead 复核数 |
+| setting 页网站截图 | `stills/shot_test.png`(v5 的闹钟站) | 换成 `assets/shots/t2_P/final.png`,改 `story.json` 的 `site_shot` |
+
+已从 take 读到的 v6 数(各 1 次,实测,从需求回车起算,未经 lead 复核):
+- t1_B:workflow 700 s,网站做完 420 s,LoRA 训完 626 s,LLM 184.7 s,峰值 19.66 GB。
+- t2_P:workflow 462 s,网站做完 354 s,LoRA 训完 403 s,LLM 131.2 s,峰值 13.69 GB。
+- 第一句插话的首字:B 0.45 s,P 0.25 s。
+
+## 观察员意见完成情况
+- 02:2x 五条(#1 7185296605,我的回帖 7185318031):
+  1. 注意力反向那行改成增量胶囊 "+1.056× on top",旁边 "1.067× steady",不画累计条,也不乘累计数。已改。
+  2. 结果卡 24 GB 副标题提前到 0.7 s 淡入。已改。
+  3. 两边插话气泡改成发出后显示整句;v6 两臂的文字已核,逐字相同。已改。
+  4. W8A8G8 页 + 号和 y 附近的黑点是流动点的拖尾,现在在路径最后 10% 淡出。已改。
+  5. 动机页占比标次数。已改;数字等 Q 臂。
+- 03:2x 占比口径(7186407805):代码已按 Q 臂 agent 阶段改好,`gpu_share.py` 另外给出去掉用户停顿后的占比,报告用。数字未填。
+- 03:2x 整页截图(7186414020):`--reveal` / `--scan` 已做,try1 整站扫描 `v5/stills/scan_try1d_sheet.png`;片尾滚动的代码已接,回帖 7186516403。
+
+## 两个 Artifact 页(`inkling/work/M5/artifacts/`;只做本地 HTML,发布由 nunchaku 短会话做)
+- 两个生成器都用 `inkling/work/D1/venv_clip/bin/python` 跑(这个 venv 有 markdown_it 和 PIL)。
+- **报告页** `report/build.py --ref m5-final-1126`:
+  - 用 `git show` 从这个 ref 读 `results/report/{workload,speed,quality,preempt,inference}_section.md`,ref 上没有的节跳过。
+  - 图从 `poster/fig` 内嵌(没有再找 `results/report`),插在各节第二个 h2 之前;大图转成 1600 px 的 JPEG。
+  - 头条 3 个数读 `demo/v5/card.json`。模板是 `report/template.html`。
+  - DPh 定稿后重跑一次,检查 workload 节有没有生成。
+  - 本地预览:前面加 `<meta charset=utf-8>` 再用 `tools/shot` 截图。发布时外壳会自动加 charset。
+- **demo 页** `demo/build.py FILM.mp4`:
+  - mp4 以 base64 内嵌;如果加上页面会超过 15 MB,就自动两遍转码。
+  - 封面取片子 1.5 s 处;头条读 card.json;页面有配乐署名。
+  - v5 成片出来后:`build.py ../../demo/out/tinytune_demo_v5.mp4`。
+
+## 坑
+- 共用 checkout `/Users/Shared/dev/scratch/tinytune` 04:1x 停在 K4h 的分支 `k4h/attn-bwd-quality` 上。我建了 `/Users/Shared/dev/scratch/tt_DBh`(main 的 worktree)提交本文件,别在共用 checkout 上切分支。
+- 一条命令里如果有被安全检查拦下的 `rm`,整条都不会执行,同一条里的改文件也一样。改文件和删除要分开跑。
+- K1h 会给 take 目录改名(ref_P → ref_P.try1)。截图批量跑之前先确认目录还在。
 
 # HANDOFF DB(11-25 18:2x;DBg,Opus 5.5 medium,接 DBf;本班 13:59–)
 ## 本班结论(DBg)
