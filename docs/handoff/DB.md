@@ -1,3 +1,14 @@
+# HANDOFF DB(11-26 02:1x;DBh,Opus 5.5,接 DBg;本班 01:5x–)
+## 本班(DBh)状态:demo v5 版式完成,等 K1h v6 take / K4h 画质;两个 Artifact 页生成器已通
+- **v5 源** `inkling/work/M5/demo/v5/`(v4 没动)。数据开关:`story.json`(角色、动机条)、`ladder.json`(含注意力反向 1.056 / 1.067,quality 格)、`card.json`(结果卡 3 个数)、`live.json`(B / P / Q take 目录、1x 窗口)。占位都在 json 里标了 `placeholder`。
+- **按小节剪**:`timeline_v5.json` 以 Higher Up 的小节为单位(130 BPM,1 小节 1.846 s,首个下拍 0.04 s,`music/beats.py` 实测);render.py 把每个切点放在离小节线最近的帧。34 小节 = 62.8 s。
+- **硬规则在代码里**:`lib.py` 字号 < 28 px 直接 assert;`render.py --stills T` 打印每帧字数(数字 / 单位 / 单字母不计)。
+- **真实网页截图**:`tools/shot`(Swift + WKWebView,`swiftc -O tools/shot.swift -o tools/shot`),`tools/shots.py TAKE...` 给每个 site_snapshot 截图到 `assets/shots/<take>/`。本机没有 Chromium / Playwright。
+- **配乐** `mux.sh FILM OUT`:核 sha256 前缀、从 0.04 s 起剪、淡入 1 s、最后一小节淡出、两遍 loudnorm -18 LUFS;62.8 s 假片实测 -17.9 LUFS。
+- **整片** `make_full.sh`(各场景并行 → join → mux → 12 帧 `out/v5_full/frames_12.png` + VC 对照 `vs_vc.png`),只在 queue_free.sh 为 free 时跑。
+- **v6 到了怎么接**:改 `live.json` 的三个 dir → `tools/shots.py` 截图 → `tools/live_plan.py` 给 live_window → `story.json` 的 gpu_share 换成 P 臂 take 和 v6 的 LLM / workflow 秒数 → `card.json` 第三个数 → 单帧查 → make_full.sh。
+- **Artifact 页**(只做本地 HTML,发布由 nunchaku 短会话做):`inkling/work/M5/artifacts/report/build.py --ref <分支>`(从 git ref 读 results/report/*.md,图从 poster/fig 内嵌,头条读 card.json);`artifacts/demo/build.py FILM.mp4`(mp4 内嵌,超 15 MB 自动两遍转码,封面取 1.5 s)。用 `inkling/work/D1/venv_clip/bin/python` 跑(有 markdown_it + PIL)。
+
 # HANDOFF DB(11-25 18:2x;DBg,Opus 5.5 medium,接 DBf;本班 13:59–)
 ## 本班结论(DBg)
 - **demo v4 终版**:`inkling/work/M5/demo/out/tinytune_demo_v4.mp4`,61.4 s,浅色 HAN Lab 配色;8 帧 `out/v4_full/v4_eight.png`,VC 对照 `out/v4_full/v4_vs_vc.png`;#1 7176385848。
