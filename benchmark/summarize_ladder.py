@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize the S I F F I S ladder: what int8 and the fusions each add.
+"""Summarize a 500-step ladder: what int8 and the fusions each add.
 
 S = mflux's trainer with every free setting (encoders offloaded, no
 checkpointing, block linears as bf16 GEMMs, attention in bf16;
@@ -10,17 +10,24 @@ F = I with every fusion, our final configuration
 (``int8_baseline.py --drop-weights --fused --bf16-attention``), and
 optionally C = F's command on the s60 code (754ca6a, which records no arm),
 to tell a code regression of F from noise: F / C near 1 means none.
-Each --run is one 500-step segment, in --pattern order (S I F F I S, or
-S I F C C F I S with C). Segment records
+The reversed ablation SJFFJS adds J = S with the int8-free fusions
+(``mflux_baseline.py --drop-weights --bf16-linear --bf16-attention
+--fused-elementwise``), so S / J is the fusions and J / F the int8 GEMM.
+Each --run is one 500-step segment, in --pattern order (S I F F I S,
+S I F C C F I S with C, or S J F F J S). Segment records
 come from ``summarize_abba._load``; the ratios S / I (int8), I / F
-(fusions) and S / F (total) are whole-run wall clock (measured), paired by
-seed, step sum, steady state and the equal-frequency fold (an estimate).
-Every run's recorded arm, step count, seed and config is asserted, and the
-two factors must multiply to the total. ``--s60`` adds S against the s60
-headline's A' and F against its C' (other session: an estimate).
+(fusions), S / J (fusions), J / F (int8) and S / F (total) are whole-run
+wall clock (measured), paired by seed, step sum, steady state and the
+equal-frequency fold (an estimate). Every run's recorded arm, step count,
+seed and config is asserted, and the two factors must multiply to the
+total. ``--s60`` adds S against the s60 headline's A' and F against its
+C' (other session: an estimate).
 
 Example: python3 -m benchmark.summarize_ladder --run S0.json ... \
     --s60 results/s60_abccba.json --out results/ladder60.json
+    python3 -m benchmark.summarize_ladder --pattern SJFFJS --commit 2cf7198 \
+    --run S0.json J0.json F0.json F1.json J1.json S1.json \
+    --out results/abl60.json
 """
 
 from __future__ import annotations
@@ -36,7 +43,7 @@ from pathlib import Path
 
 from benchmark import summarize_abba
 
-PATTERNS = ("SIFFIS", "SIFCCFIS")
+PATTERNS = ("SIFFIS", "SIFCCFIS", "SJFFJS")
 ARMS = {
     "S": {
         "base_linears": "bf16c",
@@ -63,15 +70,44 @@ ARMS = {
         "grad_rounding": "nearest",
     },
 }
+# Reversed ablation: J = S + the fusions that do not need int8, F unchanged.
+REVERSED_ARMS = {
+    "S": {
+        "base_linears": "bf16c",
+        "bf16_attention": True,
+        "fused_elementwise": False,
+    },
+    "J": {
+        "base_linears": "bf16c",
+        "bf16_attention": True,
+        "fused_elementwise": True,
+    },
+    "F": ARMS["F"],
+}
 NAMES = {
     "S": "mflux bf16c 线性 + bf16 attention",
     "I": "S + int8 W8A8G8(不融合)",
     "F": "I + 全部融合(最终配置)",
+    "J": "S + kernel 融合(bf16 线性,不含 int8 和 LoRA 尾段)",
     "C": "F 的命令跑 s60 代码 754ca6a(s60 C′)",
 }
+REVERSED_NAMES = {
+    "S": "mflux bf16c 线性 + bf16 attention",
+    "J": "S + kernel 融合(bf16 线性,不含 int8 和 LoRA 尾段)",
+    "F": "J + int8 W8A8G8(最终配置)",
+}
 PAIRS = (("S", "I"), ("I", "F"), ("S", "F"))
+REVERSED_PAIRS = (("S", "J"), ("J", "F"), ("S", "F"))
 C_PAIR = ("F", "C")
 STEPS, WARMUP = 500, 40
+
+
+def _arms(pattern: str) -> dict:
+    return REVERSED_ARMS if pattern == "SJFFJS" else ARMS
+
+
+def _names(pattern: str) -> dict:
+    return REVERSED_NAMES if pattern == "SJFFJS" else NAMES
 
 
 def _parse_args() -> argparse.Namespace:
@@ -114,7 +150,8 @@ def _check_runs(pattern: str, paths: list[Path]) -> list[dict]:
     configs = [_comparable_config(run) for run in runs]
     records = []
     for label, path, run, config in zip(pattern, paths, runs, configs):
-        assert run.get("arm") == ARMS.get(label), (path, run.get("arm"))
+        assert run.get("arm") == _arms(pattern).get(label), (path,
+                                                             run.get("arm"))
         assert run["steps"] == STEPS and run["warmup_steps"] == WARMUP, path
         assert run["drop_weights"] is not None, f"{path}: encoders resident"
         assert config == configs[0], f"{path}: config differs from run 1"
@@ -133,9 +170,9 @@ def _arm(pattern: str, records: list[dict], label: str) -> dict:
     group = [r for l, r in zip(pattern, records) if l == label]
     return {
         "name":
-            NAMES[label],
+            _names(pattern)[label],
         "flags":
-            ARMS.get(label),
+            _arms(pattern).get(label),
         "segments":
             group,
         "mean_total_s":
@@ -228,12 +265,17 @@ def _print(pattern: str, records: list[dict], arms: dict, ratios: dict,
 def main() -> None:
     args = _parse_args()
     records = _check_runs(args.pattern, args.run)
-    labels = sorted(set(args.pattern), key="SIFC".index)
+    labels = sorted(set(args.pattern), key="SJIFC".index)
     arms = {label: _arm(args.pattern, records, label) for label in labels}
-    pairs = PAIRS + ((C_PAIR,) if "C" in arms else ())
+    if args.pattern == "SJFFJS":
+        pairs = REVERSED_PAIRS
+    else:
+        pairs = PAIRS + ((C_PAIR,) if "C" in arms else ())
     ratios = {f"{n}/{d}": _ratio(arms, n, d) for n, d in pairs}
+    first, second = pairs[0], pairs[1]
     for key in ("total_ratio", "sum_step_ratio", "steady_ratio"):
-        chained = ratios["S/I"][key] * ratios["I/F"][key]
+        chained = (ratios[f"{first[0]}/{first[1]}"][key] *
+                   ratios[f"{second[0]}/{second[1]}"][key])
         assert math.isclose(chained, ratios["S/F"][key], rel_tol=1e-12), key
     versus = _versus_s60(arms, args.s60) if args.s60 else None
     _print(args.pattern, records, arms, ratios, versus)

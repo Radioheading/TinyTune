@@ -7,9 +7,11 @@
 
 | 海报原文 | 出处 | 分母 / 次数 / 性质 |
 |---|---|---|
-| 1.676× faster 500-step LoRA training than a strong mflux bf16 baseline | `results/ladder60.json` `ratios["S/F"].total_ratio` = 1.6758(main `d765532`,M5 lead 复算逐位一致,#19 PI7 19:0x) | S / F,每臂 2 段(种子 0 / 1),一个 S I F C C F I S 会话,实测 |
-| int8 1.161×, then fusion 1.444× | 同上 `ratios["S/I"].total_ratio` = 1.1606、`ratios["I/F"].total_ratio` = 1.4439 | 实测 |
+| 1.70× faster 500-step LoRA training than a strong mflux bf16 baseline; quality on par | `results/abl60.json` `ratios["S/F"].total_ratio` = 1.6993(取两位;M5 lead 17:2x 复核,#1 11-26 goal_tonight 第一节第 1 条);quality 见 Result 2 | S / F,每臂 2 段(种子 0 / 1),一个 S J F F J S 会话,实测 |
+| kernel fusion 1.23×, then int8 1.38× on top | 同上 `ratios["S/J"].total_ratio` = 1.2275、`ratios["J/F"].total_ratio` = 1.3844 | 实测;J / F 含只能并进 int8 的胶水,不是纯 int8 |
 | 2 runs per arm | 同上 `arms.*.segments`(每臂 2 段) | — |
+| 14× faster LLM first token: warm, request at 10% of a step, vs whole-step yield, 48 GB, 3 runs per cell | `preempt_section.md` 第 2 节;`results/preempt_naive_48gb.json`(`ratios` 热 10% = 14.08 [12.96–15.27]) | 实测,p50,每格 3 / 3 次 |
+| TBD whole agent workflow | 等 v5 三臂实测(K1h 今晚);出来由 lead 给数后填 | 未测,先写 TBD |
 | non-inferior … (pre-registered, 80 runs) | `quality_section.md` 第 2 节 | Gate 1′,每臂 40 run 共 80,实测 |
 | int8 inference on par with bf16 (32 prompts) | `inference_section.md` 第 2 节;`results/infer18/stats.json` | 32 prompt × 种子 0,实测 |
 | 1.38–1.71× / 2.30–3.34× (cold / warm)(未改) | `preempt_section.md` 结论第 1 条、第 1 节主表 g3 行;`results/preempt_final_24gb.json` | g3 对 B(n0+n5),每格 6 / 6 次，实测 |
@@ -33,7 +35,7 @@
 
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
-| speed from 2 runs per arm, no CI | `results/ladder60.json`(每臂 2 段) | — |
+| speed from 2 runs per arm, no CI | `results/abl60.json`(每臂 2 段) | — |
 | A first S I F F I S session (1.605×) was discarded: CPU rendering overlapped it | `results/ladder60_g1_noisy.json` `pattern` = SIFFIS,`ratios["S/F"].total_ratio` = 1.6048;作废原因 #19 PI7 19:0x(渲染吃 CPU) | 实测,作废 |
 | Gate 1 (15 clusters) failed on DINO / CLIP-I, driven by one run | `quality_section.md` 第 2 节"为什么换判据"(DINO −0.35 δ [−1.42, +0.39],CLIP-I −0.09 δ [−1.15, +0.74];can 种子 2) | 实测;海报只写结论不写数 |
 | Gate 1′ fixed before the new seeds | `quality_section.md` 第 2 节(PI2 01:28,未看 can 5–9 任何画质数) | — |
@@ -45,7 +47,7 @@
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
 | 100 GEMMs;weight per output channel;activation per token;forward / backward 公式;LoRA sees bf16 x, dY | `tinytune/quant.py` 模块 docstring;`results/sq/base_linears.json`(100 项) | 格式定义 |
-| Memory: peak 19.9 GB (S) → 15.9 GB (+ int8) → 13.7 GB (+ fusion); swap never grows | `results/ladder60.json` `arms.{S,I,F}.max_peak_metal_gb` = 19.927 / 15.923 / 13.736;`segments[].swap_delta_mb` 6 段都 ≤ 0(0、−151、0、−17、0、−25) | 实测,每臂 2 段 |
+| Memory: peak 19.9 GB (S) → 17.3 GB (+ kernel fusion) → 13.7 GB (+ int8); swap never grows | `results/abl60.json` `arms.{S,J,F}.max_peak_metal_gb` = 19.927 / 17.316 / 13.736;`segments[].swap_delta_mb` 6 段都 ≤ 0(−67、−34、0、−8、−67、−17) | 实测,每臂 2 段 |
 | SwiGLU and q/k norm + RoPE within 1 bf16 ulp of an fp32 reference;LayerNorm + modulation, gated residual | `speed_section.md` 第 3 节"数值";`results/fused_ops.json` tests 字段 | 单测 |
 | linear glue / proj unpack / LoRA reuses h: bit-identical | `speed_section.md` 第 3 节"数值"(#3 K2b 21:1x;`keep_lora_h.json` `first_loss_equal`) | — |
 | Attention stays MLX SDPA in bf16, as in the baseline S | `results/ladder60.json` `arms.S.flags.bf16_attention` = true(I、F 同) | 配置 |
@@ -54,20 +56,23 @@
 | footprint ≤ 22.355 GiB, sampled every 0.25 s, one sample over rejects | `preempt_section.md` 第 4 节"内存上限" | — |
 | 示意图条长:B 6.38 s (n0, 3 runs), g3 3.63 s (6 runs) | `preempt_section.md` 第 1 节 TTFT 绝对值表,10% 冷 p50,n0+n5 / n4+n6 | 实测;条内分段未测，海报已注明 |
 
-## Result 1 训练速度(强基线 S / I / F,`results/ladder60.json`,#19 PI7 19:0x)
+## Result 1 训练速度(倒序消融 S / J / F,`results/abl60.json`,#1 M5 lead 17:2x)
 
 | 海报原文 | 出处 | 备注 |
 |---|---|---|
-| 三根柱 S 438.8 s、I 378.0 s、F 261.8 s(Typst 画,不用 `speed_bars.png`) | `results/ladder60.json` `arms.{S,I,F}.mean_total_s` = 438.76 / 378.04 / 261.82 | 500 步整段均值,每臂 2 段,实测 |
-| 1.161× vs S、1.444× vs I | `ratios["S/I"]`、`ratios["I/F"]` `.total_ratio` | 实测 |
-| S / F 1.676×, equal clock 1.748× | `ratios["S/F"]` `.total_ratio` = 1.6758、`.equal_frequency_ratio` = 1.7484 | 等频是按 MHz 缩放的估算 |
-| S / I 1.161×, 1.113× | `ratios["S/I"]` = 1.1606、1.1130 | 同上 |
-| I / F 1.444×, 1.571× | `ratios["I/F"]` = 1.4439、1.5709 | 同上 |
-| paired S / F 1.692× / 1.660× | `ratios["S/F"].paired_total_ratios` = 1.6920 / 1.6595 | 实测 |
-| one S I F C C F I S session (C: code-regression check, F / C 0.995×); seeds 0 / 1 | `pattern` = SIFCCFIS;F / C = `ratios["F/C"].total_ratio` 0.9952;`segments[].seed` | — |
-| 60 LoRA layers, sigma grid 290, no checkpointing, TE + VAE offloaded, bf16 attention;S = mflux with bf16 linears | `arms.S.name`、`flags`;口径 #19 PI7 19:0x 第 1 条 | 配置 |
+| 三根柱 S 438.7 s、J 357.4 s、F 258.2 s(Typst 画,不用 `speed_bars.png`) | `results/abl60.json` `arms.{S,J,F}.mean_total_s` = 438.72 / 357.41 / 258.18 | 500 步整段均值,每臂 2 段,实测 |
+| 1.228× vs S、1.384× vs J | `ratios["S/J"]` = 1.2275、`ratios["J/F"]` = 1.3844 | 实测;J / F 含只能并进 int8 的胶水 |
+| S / F 1.699×, equal clock 1.740× | `ratios["S/F"]` `.total_ratio` = 1.6993、`.equal_frequency_ratio` = 1.7399 | 等频是按 MHz 缩放的估算 |
+| S / J 1.228×, 1.252× | `ratios["S/J"]` = 1.2275、1.2516 | 同上 |
+| J / F 1.384×, 1.390× | `ratios["J/F"]` = 1.3844、1.3902 | 同上 |
+| paired S / F 1.709× / 1.689× | `ratios["S/F"].paired_total_ratios` = 1.7093 / 1.6893 | 实测 |
+| one S J F F J S session; seeds 0 / 1 | `pattern` = SJFFJS;`segments[].seed` | — |
+| F / O attention bwd 1.056× whole, 1.067× steady, 1.076× equal clock; extra, not accumulated | `results/k4_own_attn_bwd_full.json` `ratios.O` = 1.0562 / 1.0666 / 1.0758(F O O F,每臂 2 段) | 实测;稳态与等频口径见报告 1.2 节 |
+| quality vs F: TBD | 等 K4h 今晚的 DINO / CLIP-I / CLIP-T;出来由 lead 给数后填 | 未测,先写 TBD |
+| 60 LoRA layers, sigma grid 290, no checkpointing, TE + VAE offloaded, bf16 attention;S = mflux with bf16 linears; J = S + element-wise fusion | `arms.S.name`、`arms.J.flags`;口径 #1 M5 lead 17:2x、11-26 goal_tonight 第一节第 1 条 | 配置 |
+| the earlier S I F C C F I S session (1.676×) is a retest in the report appendix | `results/ladder60.json` `ratios["S/F"].total_ratio` = 1.6758;报告附录 B | 独立一次测量,不上海报头条 |
 | Goal was ≥ 1.2× | `README.md` | — |
-| vs mflux's default numerics (fp32 GEMM, fp32 attention), F's configuration (C′, separate session) 2.056× | `results/s60_abccba.json` `ratios.C.total_ratio` = 2.0555(A′ / C′;C′ 与 F 同配置,`results/ladder60.json` `versus_s60.C_over_F.total_ratio` = 0.996);定位按 #19 PI7 19:0x("对照行") | 跨会话,实测。2.320× 不上海报 |
+| vs mflux's default numerics (fp32 GEMM, fp32 attention), F's configuration (C′, separate session) 2.056× | `results/s60_abccba.json` `ratios.C.total_ratio` = 2.0555(A′ / C′;C′ 与 F 同配置,`results/abl60.json` 的 F 时间 258.18 s 对 s60 C′ 260.89 s = 0.990);定位按 #19 PI7 19:0x("对照行") | 跨会话,实测。2.320× 不上海报 |
 
 ## Result 2 训练画质(h200 仿真)
 
@@ -120,8 +125,8 @@
 
 | 海报原文 | 出处 |
 |---|---|
-| 1.68× faster than a strong mflux bf16 baseline | S / F 1.676× 取两位 |
-| int8 1.16×, fusion 1.44× on top | S / I 1.161×、I / F 1.444× 取两位 |
+| 1.70× faster than a strong mflux bf16 baseline | S / F 1.699× 取两位 |
+| kernel fusion 1.23×, then int8 1.38× on top | S / J 1.228×、J / F 1.384× 取两位 |
 | peak memory 19.9 → 13.7 GB | 同 Method 1 |
 | non-inferior / on par | 同 Result 2 / 3 |
 | 1.38–3.34× (cold to warm) | 同标题条(冷下界到热上界) |
@@ -135,7 +140,7 @@
 | forward-only int8 +0.0020 = W8A8G8 +0.0020, 3 seeds | #10 QX 00:59 表(can 种子 0–2,500 步均值配对 loss 差) | 实测，各 1 次 |
 | SmoothQuant α = 0.5: +0.0020 → +0.0016;target ≤ +0.0007 | #10 QX 00:59、PI 01:01。相关 JSON `results/sq/sq_layers_can.json` 是逐层相对误差(α = 0 / 0.5 / 0.7 / 0.85),不含 loss 差,海报不引其数 | 实测，各 1 次 |
 | group-wise g ≤ 256 slower than bf16: 0.41–0.80× (forward GEMM incl. quantization) | `speed_section.md` 第 4 节(256 0.65–0.80×、128 0.41–0.52×);`results/int8_group_cost.json` | 实测,kernel 级。#10 PI 00:18 的 0.39–0.87× 是另一种切法(含 dX),海报按速度节 |
-| 7-GEMM flash-attention backward: parity with MLX (1.00–1.01×), not used | `speed_section.md` 第 4 节(N = 1536 1.014×、N = 8704 1.003×);`results/flash_attn_bwd.json`;"7-GEMM" 指 K1 版(#19 PI7 19:0x) | 实测 |
+| 7-GEMM flash-attention backward (K1): parity with MLX (1.00–1.01×), not used | `speed_section.md` 第 4 节(N = 1536 1.014×、N = 8704 1.003×);`results/flash_attn_bwd.json`;"7-GEMM" 指 K1 版(#19 PI7 19:0x);海报正文的 fused S·dP 反向是另一个 kernel(`k4_own_attn_bwd_full.json`) | 实测 |
 | Both resident at once does not fit (LLM ≥ 17.67 GiB, 15.1 left) → switch per request | `preempt_section.md` 第 3.3 节;措辞按 #20 PI7 20:06 | 实测,数未改 |
 | normalized rates sum ≈ 1.05 | `preempt_section.md` 第 3.1 节(d1 三档 1.045–1.055) | 实测，每臂 4 次 |
 | ANE: cold TTFT 9% slower | `preempt_section.md` 第 3.2 节(1.093) | 实测，各 3 次 |

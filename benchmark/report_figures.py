@@ -275,16 +275,16 @@ def plot_infer(root, scores, out, dpi=110):
 
 
 SPEED_ARMS = (('S', 'S: mflux, bf16 linears\n+ bf16 attention'),
-              ('I', 'I: S + int8\nW8A8G8'), ('F', 'F: I + fusions\n(final)'))
+              ('J', 'J: S + kernel\nfusion'), ('F', 'F: J + int8\n(final)'))
 
 
 def plot_speed(root, out, dpi=110):
-    """Bars of mean 500-step wall clock (ladder60); dots are the segments.
+    """Bars of mean 500-step wall clock (abl60); dots are the segments.
 
     s60's A' (mflux default numerics, another session) is a pale reference
     bar; its multiple is not drawn against S.
     """
-    with open(os.path.join(root, 'ladder60.json'), encoding='utf-8') as f:
+    with open(os.path.join(root, 'abl60.json'), encoding='utf-8') as f:
         data = json.load(f)['arms']
     with open(os.path.join(root, 's60_abccba.json'), encoding='utf-8') as f:
         s60 = json.load(f)
@@ -313,7 +313,7 @@ def plot_speed(root, out, dpi=110):
         if arm != 'S':
             text += f'\nS / {arm} {base / mean:.3f}x'
         if arm == 'F':
-            text += f"\nI / F {data['I']['mean_total_s'] / mean:.3f}x"
+            text += f"\nJ / F {data['J']['mean_total_s'] / mean:.3f}x"
         ax.text(i,
                 max(seg['total_s'] for seg in data[arm]['segments']) + 8,
                 text,
@@ -331,17 +331,17 @@ def plot_speed(root, out, dpi=110):
     ax.set_title(
         'M5 Max, DreamBooth dog 512^2, 60 LoRA layers (r16), no checkpointing;\n'
         'all arms offload the text encoder + VAE after encoding the prompts.\n'
-        'S I F: one S I F C C F I S group (measured, 2 segments per arm)',
+        'S J F: one S J F F J S group (measured, 2 segments per arm)',
         fontsize=8,
         color=INK)
     fig.text(0.01,
-             0.01, f"A' is another group (pale, not paired with S I F): "
-             f"A' / C' = {s60['ratios']['C']['total_ratio']:.3f}x.\n"
-             f"Footnote: encoders resident (mflux default) A / C* = "
-             f"{resident:.3f}x",
+             0.01, f'A\' is another group (pale, not paired with S J F): '
+             f'A\' / C\' = {s60["ratios"]["C"]["total_ratio"]:.3f}x.\n'
+             f'Footnote: encoders resident (mflux default) A / C* = '
+             f'{resident:.3f}x',
              fontsize=7,
              color=MUTED)
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
     fig.savefig(out, dpi=dpi)
 
 

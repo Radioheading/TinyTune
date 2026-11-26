@@ -4,13 +4,16 @@
 Reads M5 measurements already on main (#19 task book, PI6 14:4x) and prints
 the markdown tables of ``results/report/speed_section.md``. No new timing:
 
-* 500-step wall clock: the headline ladder ``ladder60`` (strong baseline S,
-  + int8 I, + fusions F; S / I x I / F = S / F asserted; ``ladder60_g1_noisy``
-  is the discarded first group, an appendix), ``s60_abccba`` as the comparison
-  on mflux's default numerics (fp32 GEMM, fp32 attention), ``f60_acca``
-  mflux's resident default as a footnote, ``final_abccba`` / ``strict_acca`` /
-  ``gate2_abba_recheck`` for the old 100-layer config: each arm's means and
-  every stored ratio are recomputed from the segments and asserted equal.
+* 500-step wall clock: the headline reversed ablation ``abl60`` (strong
+  baseline S, + fusions J, + int8 F; S / J x J / F = S / F asserted), the
+  attention-backward arm O against F (``k4_own_attn_bwd_full``), the earlier
+  ladder ``ladder60`` as a retest (S / I x I / F = S / F asserted;
+  ``ladder60_g1_noisy`` is the discarded first group), ``s60_abccba`` as the
+  comparison on mflux's default numerics (fp32 GEMM, fp32 attention),
+  ``f60_acca`` mflux's resident default as a footnote, ``final_abccba`` /
+  ``strict_acca`` / ``gate2_abba_recheck`` for the old 100-layer config: each
+  arm's means and every stored ratio are recomputed from the segments and
+  asserted equal.
 * Denominator choice (``mflux_baseline_512``): mflux's own options, steady
   state, powermode 2.
 * Same-process steady-state ablations (``m5_three_arm_512``, ``fused_ops``,
@@ -32,7 +35,23 @@ import json
 import statistics as st
 from pathlib import Path
 
-# Headline ladder (#19 PI6 16:5x, PI7 19:0x; numbers judged PI6 17:4x).
+# Headline reversed ablation (#1 M5 lead 17:2x; goal_tonight 11-26).
+REVERSED = {
+    "S": "S = mflux + bf16 线性 + bf16 attention",
+    "J": "J = S + kernel 融合(不含 int8)",
+    "F": "F = J + int8 W8A8G8(最终配置)",
+}
+REVERSED_ROWS = (
+    ("**S / F(头条)**", "S", "F"),
+    ("S / J(kernel 融合)", "S", "J"),
+    ("J / F(int8 W8A8G8)", "J", "F"),
+)
+
+# Attention backward (K4, fused S dP), an extra row above F.
+ATTN = {"F": "F", "O": "F + 自写注意力反向"}
+
+# Earlier ladder, now a retest in the appendix (#19 PI6 16:5x, PI7 19:0x;
+# numbers judged PI6 17:4x).
 LADDER = {
     "S": "S = mflux + bf16 线性 + bf16 attention",
     "I": "I = S + int8 W8A8G8",
@@ -197,10 +216,49 @@ def _ladder_ratios(data: dict, rows: tuple) -> dict:
     return got
 
 
+def table_ablation_reversed(root: Path) -> None:
+    """Headline reversed ablation S -> J -> F at 60 layers."""
+    data = _load(root, "abl60")
+    print(f"### 头条:倒序消融(`abl60.json`,{' '.join(data['pattern'])},"
+          "每段 1 个进程、500 步;三臂都在编码完 prompt 后 offload 文本编码器 + VAE,"
+          f"不开检查点;代码 `{data['commit']}`)\n")
+    _segment_table(data, REVERSED)
+    print()
+    _ratio_header()
+    got = {
+        (b, a): _ratio_row(n, data, b, a, data["ratios"][f"{b}/{a}"])
+        for n, b, a in REVERSED_ROWS
+    }
+    sj, jf, sf = got[("S", "J")], got[("J", "F")], got[("S", "F")]
+    for key in ("total_ratio", "equal_frequency_ratio", "sum_step_ratio",
+                "steady_ratio"):
+        _close(sj[key] * jf[key], sf[key], f"S/J x J/F {key}")
+    for a, b, c in zip(sj["paired_total_ratios"], jf["paired_total_ratios"],
+                       sf["paired_total_ratios"]):
+        _close(a * b, c, "S/J x J/F paired")
+    arms = data["arms"]
+    print("\n峰值 metal GB(各臂两段最大):" + ",".join(
+        f"{k} {arms[k]['max_peak_metal_gb']:.2f}" for k in REVERSED) + "。")
+
+
+def table_attention_bwd(root: Path) -> None:
+    """F against F with our fused attention backward (K4), 60 layers."""
+    data = _load(root, "k4_own_attn_bwd_full")
+    print(f"\n### 附加行:注意力反向(`k4_own_attn_bwd_full.json`,"
+          f"{' '.join(data['pattern'])},每段 1 个进程、500 步;代码 "
+          f"`{data['commit']}`;这一行不进 1.699× 头条)\n")
+    _segment_table(data, ATTN)
+    print()
+    _ratio_header()
+    _ratio_row("F / O(注意力反向)", data, "F", "O", data["ratios"]["O"])
+    print("\nO 的 LoRA 与 F 的 loss 差:见 `k4_own_attn_bwd_loss.json`;"
+          "端到端画质(DINO / CLIP-I / CLIP-T)待 K4h 测。")
+
+
 def table_ladder(root: Path) -> None:
-    """Headline ladder S -> I -> F at 60 layers, and the discarded group 1."""
+    """Earlier ladder S -> I -> F at 60 layers, now a retest appendix."""
     data = _load(root, "ladder60")
-    print(f"### 头条:强基线阶梯(`ladder60.json`,{' '.join(data['pattern'])},"
+    print(f"\n### 附录 B:复测阶梯(`ladder60.json`,{' '.join(data['pattern'])},"
           "每段 1 个进程、500 步;四臂都在编码完 prompt 后 offload 文本编码器 + VAE,"
           f"不开检查点;代码 `{data['commit']}`)\n")
     _segment_table(data, LADDER)
@@ -233,7 +291,7 @@ def table_ladder(root: Path) -> None:
           f"{_x(vs['C_over_F']['total_ratio'])}。")
 
     noisy = _load(root, "ladder60_g1_noisy")
-    print(f"\n### 附录:作废的第 1 组(`ladder60_g1_noisy.json`,"
+    print(f"\n### 附录 A:作废的第 1 组(`ladder60_g1_noisy.json`,"
           f"{' '.join(noisy['pattern'])},同一代码 `{noisy['commit']}`;"
           "作废原因见正文)\n")
     _ratio_header()
@@ -578,7 +636,8 @@ def main() -> None:
             stack.enter_context(
                 contextlib.redirect_stdout(
                     stack.enter_context(args.out.open("w"))))
-        table_ladder(args.results)
+        table_ablation_reversed(args.results)
+        table_attention_bwd(args.results)
         table_headline(args.results)
         table_old(args.results)
         table_denominator(args.results)
@@ -586,6 +645,7 @@ def main() -> None:
         table_split60(args.results)
         table_split(args.results)
         table_negative(args.results)
+        table_ladder(args.results)
 
 
 if __name__ == "__main__":

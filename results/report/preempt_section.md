@@ -22,7 +22,7 @@
 - **B(naive 原版)**:Splash v172 原版;trainer bf16,整步结束才让出，让出时 Splash 全部释放 / 恢复(`release_all`)。
 - **f2**:B + Splash release 时保留 3.5 GiB(只改 Splash)。
 - **f1**:f2 + P2(trainer 每个 block 后检查让出，让出时丢掉底座权重、恢复时读回)。
-- **g4**:B + int8 训练(W8A8G8 `--fused`)+ keep 8.5 GiB,不开 P2。
+- **g4**:B + 原生 int8 训练(W8A8G8 `--fused`)+ keep 8.5 GiB,不开 P2。
 - **g3**:P2 + int8 训练 + keep 8.5 GiB。int8 训练把 trainer 峰值降下来，才腾得出 8.5 GiB 给 keep(PI3 05:0x)。
 - **P3** 指 Splash 侧的切换改动(只在 Splash 副本上改):每个请求到达时训练让出,Splash 从 release 状态恢复权重;release 时可以保留前 keep GiB 不释放(恢复时少读这部分),恢复时并行预读下一段(stage-ahead)。表里 f2 / f1 / g4 / g3 四行都用 P3,B 用原版 Splash 的全释放 / 全恢复(#6 PI2 01:31、K1b 22:36、23:44)。
 - f2 / f1 / g4 / g3 的 Splash 都是改过的副本 splash-tt-k1 `f249231`(+ stage-ahead);trainer 和 harness 都是 tt_K1 `e631cd2`。

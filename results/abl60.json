@@ -1,0 +1,294 @@
+{
+ "generated_at": "2026-11-26T02:57:11-05:00",
+ "commit": "2cf7198",
+ "platform": "macOS-26.6-arm64-arm-64bit",
+ "pattern": "SJFFJS",
+ "runs": [
+  "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_1_S_s0.json",
+  "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_2_J_s0.json",
+  "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_3_F_s0.json",
+  "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_4_F_s1.json",
+  "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_5_J_s1.json",
+  "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_6_S_s1.json"
+ ],
+ "arms": {
+  "S": {
+   "name": "mflux bf16c 线性 + bf16 attention",
+   "flags": {
+    "base_linears": "bf16c",
+    "bf16_attention": true,
+    "fused_elementwise": false
+   },
+   "segments": [
+    {
+     "tag": "abl_1_S_s0",
+     "source": "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_1_S_s0.json",
+     "seed": 0,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 441.22619312501047,
+     "sum_step_s": 435.54163774999324,
+     "steady_median_s": 0.8759635210153647,
+     "steady_mean_s": 0.8748457451978617,
+     "first20_mean_s": 0.8128447583469096,
+     "peak_metal_gb": 19.927442036,
+     "peak_rss_gb": 8.26179584,
+     "swap_delta_mb": -67.108864,
+     "mhz": 1203.0,
+     "watts": 33.0,
+     "die_c_max": 78.0,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "16:44:29.245",
+      "16:51:11.674"
+     ],
+     "loss_first5": [
+      0.51935,
+      0.582984,
+      0.695994,
+      0.849634,
+      1.043756
+     ],
+     "loss_last100_mean": 0.61473211
+    },
+    {
+     "tag": "abl_6_S_s1",
+     "source": "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_6_S_s1.json",
+     "seed": 1,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 436.2234185420675,
+     "sum_step_s": 430.715725459042,
+     "steady_median_s": 0.8562246664660051,
+     "steady_mean_s": 0.8648266124999677,
+     "first20_mean_s": 0.8021223124989774,
+     "peak_metal_gb": 19.927442036,
+     "peak_rss_gb": 8.262877184,
+     "swap_delta_mb": -16.777216,
+     "mhz": 1238.0,
+     "watts": 34.6,
+     "die_c_max": 73.4,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "17:17:33.147",
+      "17:24:10.967"
+     ],
+     "loss_first5": [
+      0.664141,
+      0.659969,
+      0.592731,
+      0.892686,
+      0.808034
+     ],
+     "loss_last100_mean": 0.66550806
+    }
+   ],
+   "mean_total_s": 438.724805833539,
+   "mean_sum_step_s": 433.1286816045176,
+   "mean_steady_median_s": 0.8660940937406849,
+   "mean_mhz": 1220.5,
+   "max_peak_metal_gb": 19.927442036
+  },
+  "J": {
+   "name": "S + kernel 融合(bf16 线性,不含 int8 和 LoRA 尾段)",
+   "flags": {
+    "base_linears": "bf16c",
+    "bf16_attention": true,
+    "fused_elementwise": true
+   },
+   "segments": [
+    {
+     "tag": "abl_2_J_s0",
+     "source": "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_2_J_s0.json",
+     "seed": 0,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 361.61530341696925,
+     "sum_step_s": 356.09818454203196,
+     "steady_median_s": 0.7084557705093175,
+     "steady_mean_s": 0.7170589630433823,
+     "first20_mean_s": 0.6340453583514318,
+     "peak_metal_gb": 17.315835214,
+     "peak_rss_gb": 8.267579392,
+     "swap_delta_mb": -33.554432,
+     "mhz": 1178.0,
+     "watts": 37.2,
+     "die_c_max": 75.5,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "16:52:52.101",
+      "16:58:21.948"
+     ],
+     "loss_first5": [
+      0.519469,
+      0.583157,
+      0.696039,
+      0.849508,
+      1.043812
+     ],
+     "loss_last100_mean": 0.6152644
+    },
+    {
+     "tag": "abl_5_J_s1",
+     "source": "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_5_J_s1.json",
+     "seed": 1,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 353.2025521249743,
+     "sum_step_s": 347.68036045797635,
+     "steady_median_s": 0.6984634170075879,
+     "steady_mean_s": 0.6987127330607188,
+     "first20_mean_s": 0.6337964625039604,
+     "peak_metal_gb": 17.315835214,
+     "peak_rss_gb": 8.268070912,
+     "swap_delta_mb": -67.108864,
+     "mhz": 1216.0,
+     "watts": 39.8,
+     "die_c_max": 71.7,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "17:10:32.103",
+      "17:15:53.511"
+     ],
+     "loss_first5": [
+      0.664137,
+      0.660802,
+      0.592749,
+      0.892434,
+      0.807733
+     ],
+     "loss_last100_mean": 0.66157767
+    }
+   ],
+   "mean_total_s": 357.4089277709718,
+   "mean_sum_step_s": 351.88927250000415,
+   "mean_steady_median_s": 0.7034595937584527,
+   "mean_mhz": 1197.0,
+   "max_peak_metal_gb": 17.315835214
+  },
+  "F": {
+   "name": "J + int8 W8A8G8(最终配置)",
+   "flags": {
+    "base_linears": "int8",
+    "fused": true,
+    "bf16_attention": true,
+    "lora_epilogue": false,
+    "unpack_proj": true,
+    "keep_lora_h": true,
+    "smooth_calib": null,
+    "grad_rounding": "nearest"
+   },
+   "segments": [
+    {
+     "tag": "abl_3_F_s0",
+     "source": "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_3_F_s0.json",
+     "seed": 0,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 258.1264130839845,
+     "sum_step_s": 252.22481054090895,
+     "steady_median_s": 0.5080745214945637,
+     "steady_mean_s": 0.5077695817934632,
+     "first20_mean_s": 0.44688549579586834,
+     "peak_metal_gb": 13.736098824,
+     "peak_rss_gb": 6.603440128,
+     "swap_delta_mb": 0.0,
+     "mhz": 1192.0,
+     "watts": 33.3,
+     "die_c_max": 71.3,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "16:59:47.211",
+      "17:03:40.785"
+     ],
+     "loss_first5": [
+      0.520086,
+      0.58357,
+      0.696764,
+      0.851864,
+      1.048188
+     ],
+     "loss_last100_mean": 0.61935519
+    },
+    {
+     "tag": "abl_4_F_s1",
+     "source": "/Users/Shared/dev/scratch/inkling/work/K4/abl/out/abl_4_F_s1.json",
+     "seed": 1,
+     "steps": 500,
+     "warmup_steps": 40,
+     "steady_n": 460,
+     "total_s": 258.2277218750678,
+     "sum_step_s": 252.28618370799813,
+     "steady_median_s": 0.5081158539978787,
+     "steady_mean_s": 0.50801278288051,
+     "first20_mean_s": 0.44477301664883273,
+     "peak_metal_gb": 13.736098824,
+     "peak_rss_gb": 6.603259904,
+     "swap_delta_mb": -8.388608,
+     "mhz": 1192.0,
+     "watts": 33.3,
+     "die_c_max": 71.2,
+     "powermode": "powermode            2",
+     "timed_window": [
+      "17:05:05.965",
+      "17:08:59.651"
+     ],
+     "loss_first5": [
+      0.665237,
+      0.661213,
+      0.593197,
+      0.895089,
+      0.809489
+     ],
+     "loss_last100_mean": 0.65723922
+    }
+   ],
+   "mean_total_s": 258.17706747952616,
+   "mean_sum_step_s": 252.25549712445354,
+   "mean_steady_median_s": 0.5080951877462212,
+   "mean_mhz": 1192.0,
+   "max_peak_metal_gb": 13.736098824
+  }
+ },
+ "ratios": {
+  "S/J": {
+   "total_ratio": 1.2275149604395852,
+   "paired_total_ratios": [
+    1.2201535415005487,
+    1.2350517172585938
+   ],
+   "sum_step_ratio": 1.2308663987604582,
+   "steady_ratio": 1.231192383223188,
+   "frequency_ratio": 0.9807455960671856,
+   "equal_frequency_ratio": 1.2516140427873965
+  },
+  "J/F": {
+   "total_ratio": 1.384355827030667,
+   "paired_total_ratios": [
+    1.4009232883087923,
+    1.367794865556131
+   ],
+   "sum_step_ratio": 1.3949716716238496,
+   "steady_ratio": 1.3845035550893867,
+   "frequency_ratio": 0.9958228905597326,
+   "equal_frequency_ratio": 1.390162688721232
+  },
+  "S/F": {
+   "total_ratio": 1.6993174882518587,
+   "paired_total_ratios": [
+    1.709341511600567,
+    1.689297397562587
+   ],
+   "sum_step_ratio": 1.7170237578245042,
+   "steady_ratio": 1.7045902315714783,
+   "frequency_ratio": 0.9766489143793528,
+   "equal_frequency_ratio": 1.7399471429625784
+  }
+ },
+ "versus_s60": null
+}

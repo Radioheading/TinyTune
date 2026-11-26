@@ -47,8 +47,10 @@
     #text(size: 68pt, weight: "bold")[TinyTune: Low-Bit LoRA Fine-Tuning of a Diffusion Model]
     #v(-0.75em)
     #text(size: 68pt, weight: "bold")[on an Apple M5 Max, Sharing the GPU with a Local LLM]
-    #v(-0.45em)
-    #text(size: 30pt, fill: muted)[[Authors] · MIT 6.5940 TinyML final project · poster draft]
+    #v(-0.55em)
+    #text(size: 30pt, weight: "bold")[fits LLM + training in 24 GB]
+    #v(-0.35em)
+    #text(size: 26pt, fill: muted)[[Authors] · MIT 6.5940 TinyML final project · poster draft]
   ],
   text(size: 24pt, fill: muted, align(right)[
     Measured unless marked #est \
@@ -63,13 +65,13 @@
   columns: (1fr, 1.25fr, 1.35fr),
   rows: 2.2in,
   column-gutter: 0.35in,
-  stat([1.676×], [faster 500-step LoRA training than a strong mflux bf16
-    baseline: int8 1.161×, then fusion 1.444× (2 runs per arm)]),
-  stat([Quality on par], [int8 LoRA training non-inferior to bf16 (pre-registered,
-    80 runs); int8 inference on par with bf16 (32 prompts)]),
-  stat([1.38–1.71× / 2.30–3.34×], [faster LLM first token (cold / warm) vs naive
-    switching; fits LLM + training in 24 GB, switching memory per request
-    (0 / 1174 samples over)]),
+  stat([1.70×], [faster 500-step LoRA training than a strong mflux bf16
+    baseline; quality on par (2 runs per arm; kernel fusion 1.23×, then
+    int8 1.38× on top)]),
+  stat([14×], [faster LLM first token while training: warm request at 10% of
+    a step, vs whole-step yield, 48 GB (3 runs per cell)]),
+  stat([TBD], [faster whole agent workflow (v5 three-arm measurement
+    pending)]),
 )
 #v(0.18in)
 
@@ -83,9 +85,14 @@
     #panel([Problem], [
       Fine-tune a 4B-parameter text-to-image model on a laptop-class GPU
       while the same machine serves a local LLM.
-      - *Speed:* LoRA training with int8 GEMMs (W8A8G8) plus lossless
-        non-GEMM kernels, against a strong mflux baseline (bf16 linears and
-        bf16 attention, same encoder offloading).
+      - *Motivation (fill the gaps):* while the agent works, the LLM uses
+        only ~30% of the GPU (130 / 426 s, v5 smoke, n = 1); the rest is
+        waiting on tools and the user. Training starts with the agent and
+        yields per block into those gaps. The LLM always has priority;
+        training never takes its time.
+      - *Speed:* LoRA training that *trains natively in int8 (W8A8G8)*,
+        plus fused non-GEMM kernels, against a strong mflux baseline (bf16
+        linears and bf16 attention, same encoder offloading).
       - *Quality:* DreamBooth 512² quality within noise of bf16
         (int8 train + int8 inference vs bf16 train + bf16 inference).
       - *Sharing:* when a user asks the LLM something mid-training, how fast
@@ -124,8 +131,9 @@
         not met, stopped.
       - *Group-wise K scales:* g ≤ 256 slower than bf16 on M5 (0.41–0.80×,
         forward GEMM incl. quantization).
-      - *7-GEMM flash-attention backward:* parity with MLX (1.00–1.01×),
-        not used.
+      - *7-GEMM flash-attention backward (K1):* parity with MLX
+        (1.00–1.01×), not used; the fused S·dP backward above is a
+        different kernel.
       - *Both resident at once does not fit* (LLM ≥ 17.67 GiB, 15.1 left)
         → switch per request.
       - *Training during decode:* normalized rates sum ≈ 1.05.
@@ -137,7 +145,7 @@
 
   // ============ column 2: method
   [
-    #panel([Method 1 · W8A8G8 on base GEMMs only], [
+    #panel([Method 1 · Trains natively in int8 (W8A8G8)], [
       Only the frozen base linears inside the transformer blocks (100 GEMMs)
       run in int8; embedders, modulation, final norm / projection and the
       LoRA branch stay bf16.
@@ -151,8 +159,8 @@
         [*LoRA*], [sees unquantized bf16 $x$ and $d Y$],
       )
       Symmetric, round-to-nearest-even. Base weights are frozen: no weight
-      gradient. *Memory:* peak 19.9 GB (S) → 15.9 GB (+ int8) → 13.7 GB
-      (+ fusion); swap never grows.
+      gradient. *Memory:* peak 19.9 GB (S) → 17.3 GB (+ kernel fusion) →
+      13.7 GB (+ int8); swap never grows.
     ])
     #v(0.18in)
     #panel([Method 2 · Fused non-GEMM kernels], [
@@ -162,7 +170,11 @@
       - *Linear glue* folded into the int8 kernels; single-stream projection
         unpacked in place; LoRA backward reuses its hidden state —
         bit-identical to the unfused path.
-      - Attention stays MLX SDPA in bf16, as in the baseline S.
+      - *Fused attention backward:* one kernel computes S = QKᵀ and
+        dP = dO Vᵀ on a shared tile; dV / dK / dQ by matmul. An increment
+        on F: *1.056×* whole run (steady 1.067×; F O O F, 2 runs per arm),
+        not accumulated into 1.70×.
+      - Otherwise attention stays MLX SDPA in bf16, as in the baseline S.
     ])
     #v(0.18in)
     #panel([Method 3 · Block-granular preemption for the LLM], [
@@ -205,30 +217,37 @@
         columns: (3.0in, 1fr), align: (left + horizon, left + horizon),
         text(size: 20pt, weight: "bold", label),
         stack(dir: ltr, spacing: 0.15in,
-          box(width: secs / 438.8 * 68%, height: 0.55in, fill: c, radius: 4pt,
+          box(width: secs / 438.7 * 68%, height: 0.55in, fill: c, radius: 4pt,
             align(right + horizon, pad(right: 8pt,
               text(size: 18pt, fill: white, weight: "bold")[#secs s]))),
           align(horizon, text(size: 20pt, note))))
-      #bar([S · mflux bf16], 438.8, muted, [baseline])
+      #bar([S · mflux bf16], 438.7, muted, [baseline])
       #v(0.08in)
-      #bar([I · + int8 W8A8G8], 378.0, accent2, [*1.161×* vs S])
+      #bar([J · + kernel fusion], 357.4, accent2, [*1.228×* vs S])
       #v(0.08in)
-      #bar([F · + fusion (ours)], 261.8, accent, [*1.444×* vs I])
+      #bar([F · + int8 (ours)], 258.2, accent, [*1.384×* vs J])
       #v(0.1in)
       #table(
-        columns: (1fr, auto, auto),
-        align: (left, center, center),
-        [], [*measured*], [*equal clock* #est],
-        [S / F: int8 + fusion], [*1.676×*], [1.748×],
-        [S / I: int8 W8A8G8], [1.161×], [1.113×],
-        [I / F: fusion], [1.444×], [1.571×],
+        columns: (1fr, auto, auto, auto),
+        align: (left, center, center, center),
+        [], [*measured*], [*equal clock* #est], [*quality*],
+        [S / F: kernel fusion → int8], [*1.699×*], [1.740×], [—],
+        [S / J: kernel fusion], [1.228×], [1.252×], [—],
+        [J / F: int8 + int8-only glue], [1.384×], [1.390×], [—],
+        [F / O: attention bwd, extra], [*1.056×*], [1.076×], [*TBD*],
       )
       #src[Bars: mean 500-step wall-clock, 2 runs per arm (seeds 0 / 1), one
-        S I F C C F I S session (C: code-regression check, F / C 0.995×);
-        paired S / F 1.692× / 1.660×. All arms: 60 LoRA
+        S J F F J S session; paired S / F 1.709× / 1.689×. All arms: 60 LoRA
         layers, sigma grid 290, no gradient checkpointing, text encoder and
         VAE offloaded after prompt encoding, bf16 attention. S = mflux with
-        bf16 linears; F is our final configuration. Goal was ≥ 1.2×.]
+        bf16 linears; J = S + element-wise fusion; F = J + int8, our final
+        configuration. Goal was ≥ 1.2×.]
+      - *Attention backward is an increment on F*, not accumulated into
+        1.699×: F / O 1.056× whole run, 1.067× steady (F O O F, 2 runs per
+        arm). Quality column = DINO / CLIP-I / CLIP-T vs F; TBD = K4h
+        measurement tonight.
+      - An earlier S I F C C F I S session (1.676×) is a retest in the
+        report's appendix, not the headline.
       - Against mflux's default numerics (fp32 GEMM, fp32 attention),
         F's configuration (C′, separate session) is 2.056× faster.
     ])
@@ -323,9 +342,10 @@
     ])
     #v(0.18in)
     #panel([Takeaways], [
-      + On an M5 Max, int8 base GEMMs and fused kernels train a DreamBooth
-        LoRA *1.68×* faster end to end than a strong mflux bf16 baseline
-        (int8 1.16×, fusion 1.44× on top); peak memory 19.9 → 13.7 GB.
+      + On an M5 Max, fused kernels and int8 base GEMMs train a DreamBooth
+        LoRA *1.70×* faster end to end than a strong mflux bf16 baseline
+        (kernel fusion 1.23×, then int8 1.38× on top); peak memory
+        19.9 → 17.3 → 13.7 GB.
       + Quality is *non-inferior* to bf16 under the pre-registered per-run
         test; int8 inference is *on par* with bf16 on 32 prompts.
       + int8 also makes room for the LLM: switching memory per request

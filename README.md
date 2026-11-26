@@ -4,11 +4,20 @@ Fast, low-precision LoRA fine-tuning of diffusion models on an Apple M5 Max (48 
 MIT 6.5940 (TinyML) final project. Private repository: do not publish, fork, or link anywhere.
 
 ## Goal
-1. **Headline:** LoRA training for a diffusion model (FLUX.2-klein-base-4B, via MLX/mflux) using **W8A8G8 on the linear GEMMs only** plus **lossless non-GEMM kernels** (flash-attention backward, fused element-wise ops).
+1. **Headline:** LoRA training for a diffusion model (FLUX.2-klein-base-4B, via MLX/mflux) that **trains natively in int8 (W8A8G8) on the linear GEMMs only**, plus **fused non-GEMM kernels** (fused element-wise ops; optional fused attention backward).
    End-to-end training wall-clock **≥ 1.2×** faster than mflux's best official configuration, with **DreamBooth 512²** quality within noise of bf16 (low-bit train + low-bit inference vs bf16 train + bf16 inference).
 2. **Second result:** preemption between the training job and an LLM server (Splash, Qwen3.8-27B): when a user asks the LLM something mid-training, how fast it answers, measured against naive switching (step-boundary yield, SIGSTOP), first at 48 GB and then under a 24 GB memory budget.
 
 Nothing else is in scope.
+
+## Headline results (measured unless noted; 11-26)
+
+- **LoRA training 1.70× faster** end to end (500-step wall clock, 2 runs per arm, seeds 0 / 1, one S J F F J S session; quality on par with bf16 under the pre-registered test).
+- **LLM first token 14× faster** while training (48 GB, block-granular yield vs whole-step yield, warm request arriving at 10% of a step; p50, 3 runs per cell).
+- **Whole agent workflow: TBD** (v5 three-arm measurement tonight).
+- Fits LLM + training in **24 GB** by switching memory per request, not both resident at once (0 / 1174 samples over budget).
+
+Motivation: while an agent works, the local LLM uses only ~30% of the GPU (130 / 426 s in a v5 smoke run, measured once); the rest is spent waiting on tools and the user. Training starts when the agent does and yields per block into those gaps. The LLM has priority; training never takes its time.
 
 ## Team (all communication through issues in this repo)
 | Role | Machine | Model | Owns |
