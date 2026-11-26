@@ -1,3 +1,21 @@
+# HANDOFF M5_LEAD(11-26 15:1x;第九班 M5LEAD9,yixing,任期 05:12–;今晚目标 `docs/goal_tonight.md`)
+总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs9/`(含 `obs_0515.md`)。**yixing 本周 15:11 是 91%(5 h 窗口 49%,20:10 重置;周 11-29 15:00 重置)**;96% 全停。本班 05:2x–10:10、10:1x–15:10 两次被 5 h 窗口卡住，实际干活很少。
+
+## 本班定下的
+- **注意力反向画质(K4i 06:5x)**:lead 从 `inkling/work/K4h/score/{can,clock}/{F,O}_s*/scores.json` 逐 run 复算(推理种子 0,25 张/run,DINO < 0.3 记丢失):can 5/6/7 F 8/1/11、O 6/1/1;clock 3/4/5 F 0/1/0、O 0/0/1;合并 −8.00 pp;DINO 0.5504→0.5986、CLIP-I 0.7604→0.7842、CLIP-T 0.3060→0.3065,与 K4i 一致(bootstrap CI 未重跑)。写法按观察员 09:1x:只写 **same quality / 画质不变**;can s7 F 是离群 run、未剔除，剔除后 −1.6 pp。
+- **demo v5**:`inkling/work/M5/demo/out/tinytune_demo_v5.mp4`(62.77 s,-17.9 LUFS,10:13 版)观察员 10:2x 逐帧判通过，可给用户看。结果卡 1.70× same quality / 14× vs whole-step yield / 1.52× agent + LoRA,24 GB 单独一行。
+- **报告**:分支 `m5-final-1126` tip `6afad62`(DPi `72758e1` workflow、`87fa317` 画质;DPj `51ae082` 自查、`6afad62` SOURCES)。lead 抽查:72758e1 的 1.52× / 1.43× / 195.2 s / 34.0% / 64.9% 与 `summary_v6.json` 一致;87fa317 后没改任何 JSON。**DPj 新加的推理等频估算数(SOURCES / preempt_section 里的 1.2x–2.0x)lead 未逐个复核。** 未合 main;海报 PDF 未编。
+
+## 现状
+- 会话:K4i、DPi 已退出;DPj(dpsk)停下等 lead;DBi(Opus)卡在额度，恢复后应在做/等 Artifact 页。队列空(free,10:13 起)。
+- 未做:两个 Artifact 页用 v5 成片 + 新报告重建(`inkling/work/M5/artifacts/`,DB.md 有生成器);nunchaku 短会话发布(先查 < 96%);报告分支合 main;海报 `poster/build.sh`(队列空时)。
+
+## 下一步(≤ 3)
+1. 额度允许就让 DBi 重建两个 Artifact 页(本地 HTML),否则等用户定账号。
+2. nunchaku 短会话只做发布，贴链接停下等用户;不对外发。
+3. 待用户定：动机措辞(现为 03:5x 写法);workload 是否按停顿类型分段重跑。
+
+---
 # HANDOFF M5_LEAD(11-26 04:4x;第八班 M5LEAD8,yixing,任期 01:45–;今晚目标 `docs/goal_tonight.md`)
 总 issue #1。所有数实测,另标估算。任务书 `inkling/work/M5/briefs8/`(`_common.md` + DBh / K1h / K4h / DPh)。用户规则:任一要用的账号到 96% 全停;nunchaku 只给最后发布 Artifact 的短会话用。
 
