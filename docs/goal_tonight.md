@@ -5,7 +5,7 @@
 ## 账号与分工
 - 先读 `docs/handoff/M5_LEAD.md`、`docs/handoff/PI.md`、`docs/demo_brief.md`。
 - M5(`ssh mbp`,`tmux -L inkling`):一个 Opus 主管 + 一个 Opus 设计/剪辑,用 **yixing 账号**启动(`CLAUDE_CONFIG_DIR=$HOME/.claude-yixing claude`),从已 trust 的 `/Users/Shared/dev/scratch/inkling` 启动。录制、排队、核数等力工交给 `~/bin/claude-dpsk`。h200 只在需要时起人。
-- 最终发布 Artifact 由一个 **nunchaku 账号**(M5 默认配置)的短会话完成,只做发布;nunchaku ≥ 96% 就停下等用户。
+- 最终发布 Artifact 由一个 **nunchaku 账号**(`CLAUDE_CONFIG_DIR=~/.claude-xingyang`)的短会话完成,只做发布;nunchaku ≥ 96% 就停下等用户。
 - 进度贴 #1;会话每 ~3 h 轮换。
 
 ## 一、数据定稿
@@ -27,6 +27,7 @@
 - **网页要好看**:完整的角色主题站(首屏、角色画廊、场景插图,配色跟着角色,带动效)。agent 工作量对齐本机真实会话的平均值(约 38 次大模型调用,开 thinking);LoRA 照常 500 步。
 - **结尾加生图**:用训好的 LoRA 生成角色图,放进网页首屏。
 - **结果卡只留 3 个数**:LoRA 训练 1.70×(画质不变)、训练时大模型首字快 14×、整个 workflow 快多少(用 v5 实测)。"fits LLM + training in 24 GB" 作为一行副标题。
+- **配乐**:用 QDA 视频同一个音源 "Higher Up"(Shane Ivers,silvermansound.com,CC BY 4.0,130 BPM,A 小调,195 s),已放在 M5 `/Users/Shared/dev/scratch/inkling/work/M5/demo/music/higher-up.mp3`(sha256 a976c314…)。剪一段对齐场景切换(按 130 BPM 的小节卡点),开头淡入、结尾淡出,音量压在 -18 LUFS 左右不盖画面;片尾或页面上署名 "Music: Higher Up by Shane Ivers – silvermansound.com"。
 - **验收**:导出 12 帧拼图逐帧检查(无出框、无错位、字看得清),再和 VC-Attention 参考对比;渲染前先确认队列里不是计时项。
 
 ## 三、报告
