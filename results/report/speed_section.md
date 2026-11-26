@@ -1,6 +1,6 @@
 # 训练速度
 
-本节回答一个问题:**在 M5 Max 上训 FLUX.2-klein-base-4B 的 DreamBooth LoRA(512²,500 步),我们的原生 int8 训练(W8A8G8)+ 融合训练器(F)比"开满免费设置"的 mflux 强基线(S)快多少,其中 kernel 融合和 int8 各占多少**。目标(README):整段墙钟 ≥ 1.2×。
+本节回答一个问题:**在 M5 Max 上训 FLUX.2-klein-base-4B 的 DreamBooth LoRA(512²,500 步),我们的原生 int8 训练(natively in int8,W8A8G8)+ 融合训练器(F)比"开满免费设置"的 mflux 强基线(S)快多少,其中 kernel 融合和 int8 各占多少**。目标(README):整段墙钟 ≥ 1.2×。
 
 - **头条口径(用户定,11-26 `goal_tonight.md` 第一节第 1 条;数由 M5 lead 17:2x 复核,#1)**:分母 S = mflux 的训练器,60 层 LoRA 配置 + `--sigma-grid-steps 290`,不开检查点,编码完 prompt 后 offload 文本编码器和 VAE,block 线性层走 bf16 GEMM,attention 用 bf16。也就是说,用户说的"免费设置"(不碰我们的 kernel 就能打开的)在 S 上全部打开;其中 bf16 线性和 bf16 attention 改变数值。消融倒过来:**S → J(+ 不依赖 int8 的 kernel 融合)→ F(+ int8 W8A8G8)**。S J F F J S 在同一组里测。
 - **J 的定义**(60 层,`2cf7198` 起):`mflux_baseline.py --drop-weights --bf16-linear --bf16-attention --fused-elementwise`,即 S 只加逐元素融合,仍是 bf16 线性,不含 int8 和只能并进 int8 的线性胶水 / 尾段。所以 S / J 是纯 kernel 融合,J / F 是 int8 GEMM 连同只能跟着 int8 走的胶水(单流 proj 原地解包、LoRA 反向复用 h),不是纯 int8。

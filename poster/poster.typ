@@ -66,11 +66,11 @@
   rows: 2.2in,
   column-gutter: 0.35in,
   stat([1.70×], [faster 500-step LoRA training than a strong mflux bf16
-    baseline; quality on par (2 runs per arm)]),
+    baseline (2 runs per arm); quality on par (pre-registered test)]),
   stat([14×], [faster LLM first token while training, vs whole-step yield:
-    warm request at 10% of a step, 48 GB (3 runs per cell)]),
+    warm request at 10% of a step, 48 GB (3 runs per cell, same session)]),
   stat([1.52×], [faster whole agent workflow than the strong mflux baseline
-    running in parallel (M5, 48 GB; 1.43× vs serial; 2 runs per arm)]),
+    running in parallel (M5, 48 GB; 1.43× vs serial; 2 runs per arm, interleaved)]),
 )
 #v(0.18in)
 
@@ -237,7 +237,8 @@
         [F / O: attn bwd, extra], [*1.056×*], [1.076×], [*same quality*],
       )
       #src[Bars: mean 500-step wall-clock, 2 runs per arm (seeds 0 / 1), one
-        S J F F J S session; paired S / F 1.709× / 1.689×. All arms: 60 LoRA
+        S J F F J S session; paired S / F 1.709× / 1.689×; S 1220.5 / F 1192.0
+        MHz (2.4% apart); equal-clock 1.740× is an estimate. All arms: 60 LoRA
         layers, sigma grid 290, no gradient checkpointing, text encoder and
         VAE offloaded after prompt encoding, bf16 attention. S = mflux with
         bf16 linears; J = S + element-wise fusion; F = J + int8, our final
@@ -314,18 +315,19 @@
         (two sessions, 3 + 3); B row shows its first session (3 per cell).
         B's TTFT falls with later arrival; ours does not.]
       - *Memory:* 0 / 1174 samples over budget; peak 21.72 GiB of 22.355.
-      - *Ablation* (cold / warm, vs B): keep 3.5 GiB only 1.17–1.21× /
-        1.22–1.34×; + block yield 1.18–1.47× / 1.40–2.02×; int8 + keep 8.5,
-        no block yield 1.25–1.35× / 1.94–2.04×.
+      - *Ablation* (cold / warm, vs B, 3 runs per cell): keep 3.5 GiB only
+        1.17–1.21× / 1.22–1.34×; + block yield 1.18–1.47× / 1.40–2.02×;
+        int8 + keep 8.5, no block yield 1.25–1.35× / 1.94–2.04×.
       - *Elastic memory* (on top of g3, separate session): while the user
         is idle the trainer takes a larger memory tier, 1.30× faster per
-        step with the same kernels. A typing signal 2 s before the request:
-        cold TTFT 2.46 s vs 3.50 s for g3 (without it 4.47 s, slower);
-        0 / 2746 samples over budget.
-      - *48 GB, no budget:* block yield vs whole-step yield 0.97–1.46× cold,
-        1.01–14.1× warm; vs no yielding 1.71–1.79× / 1.49–2.30×.
+        step with the same kernels (2 pairs, 50 steps each). A typing signal
+        2 s before the request: cold TTFT 2.46 s vs 3.50 s for g3 (3 runs
+        each; without it 4.47 s, slower); 0 / 2746 samples over budget.
+      - *48 GB, no budget* (3 runs per cell): block yield vs whole-step yield
+        0.97–1.46× cold, 1.01–14.1× warm; vs no yielding 1.71–1.79× / 1.49–2.30×.
       #src[GPU clock is not locked: g3 runs ≈ 26% higher than B; ratios are
-        not frequency-corrected (real deployment).]
+        not frequency-corrected (real deployment). 48 GB, at 10% cold / hot:
+        ours 986 / 1023 vs whole-step 1051 / 1114 MHz; not corrected.]
     ])
 
   ],
