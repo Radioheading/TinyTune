@@ -69,6 +69,7 @@ benchmark/reproduce_report.sh OUT_DIR [GPU]   # 例:benchmark/reproduce_report.s
 - **上游**:`scores.json` 是 DreamBooth 打分(`dreambooth_score.py`)的产物;Gate 1 的训练和出图(`gate1.sh`)、M5 的训练和 relay 都不在本表范围内。本表从 `scores.json` / loss 文件 / 模型权重往下算。M4 的 `scores.json` 是 DB4 打的,H24 抽 A_s0 / C_s0 独立重打过，结果相同(#16 09:1x)。
 - `report/infer_montage.png`(#18 并排图)不在脚本里:只作描述，按 PI5 13:2x(#7)不加。生成命令见 `README.md`。
 - `speed_section.md` 是手写的，表里的数取自 `speed_tables.md`(排版、行名和保留位数有调整，数相同);正文里标"引自 #x"的数不在 JSON 里。速度 JSON 是 M5 上的汇总，从 M5 原始逐段文件重算不在 h200 上做。
+- `workflow_section.md` 是手写的，数来自 M5 的 `inkling/work/K1/v6/summary_v6.json`(`tools/report_v6.py`,lead 04:3x 复核);v6 的 take 原始目录在 M5,不在 h200 上复现。
 - `preempt_section.md` 是手写的，表里的数取自 `preempt_tables.md`(排版和行名有调整，数相同);正文里标"引自 #x"的数不在 JSON 里，由 DA5 11:40 对过原帖(#6)。抢占的 JSON 本身是 M5 上的汇总，从 M5 原始目录重算不在 h200 上做。
 - 不在 PI4 列的范围内、也没跑的:`gate1p/e6b.json`、M5 侧速度数的原始逐段文件(#1;`results/` 里的汇总 JSON 已由 `speed_table` 复算)。
 

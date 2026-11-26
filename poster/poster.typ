@@ -48,7 +48,7 @@
     #v(-0.75em)
     #text(size: 68pt, weight: "bold")[on an Apple M5 Max, Sharing the GPU with a Local LLM]
     #v(-0.55em)
-    #text(size: 30pt, weight: "bold")[fits LLM + training in 24 GB]
+    #text(size: 30pt, weight: "bold")[24 GB mode: LLM + training fit (separate config)]
     #v(-0.35em)
     #text(size: 26pt, fill: muted)[[Authors] · MIT 6.5940 TinyML final project · poster draft]
   ],
@@ -67,10 +67,10 @@
   column-gutter: 0.35in,
   stat([1.70×], [faster 500-step LoRA training than a strong mflux bf16
     baseline; quality on par (2 runs per arm)]),
-  stat([14×], [faster LLM first token while training: warm request at 10% of
-    a step, vs whole-step yield, 48 GB (3 runs per cell)]),
-  stat([TBD], [faster whole agent workflow (v6 B / P / Q measurement
-    pending)]),
+  stat([14×], [faster LLM first token while training, vs whole-step yield:
+    warm request at 10% of a step, 48 GB (3 runs per cell)]),
+  stat([1.52×], [faster whole agent workflow than the strong mflux baseline
+    running in parallel (M5, 48 GB; 1.43× vs serial; 2 runs per arm)]),
 )
 #v(0.18in)
 
@@ -87,8 +87,9 @@
       - *Motivation (fill the gaps):* your LLM idles while you read and
         reply (median pause 136 s across 2,653 real turns). Training starts
         with the agent and yields per block into those gaps. The LLM always
-        has priority; training never takes its time. Busy share: v6 serial
-        arm (Q), pending.
+        has priority; training never takes its time. Busy share in the v6
+        serial arm (Q): *34%* including scripted 30 s pauses, *65%* without
+        (2 runs; the pauses are shorter than real user pauses).
       - *Speed:* LoRA training that *trains natively in int8 (W8A8G8)*,
         plus fused non-GEMM kernels, against a strong mflux baseline (bf16
         linears and bf16 attention, same encoder offloading).
@@ -293,7 +294,8 @@
       ], image("fig/infer_montage.png", width: 100%))
     ])
     #v(0.18in)
-    #panel([Result 4 · Fits LLM + training in 24 GB (M5)], [
+    #panel([Result 4 · 24 GB mode: LLM + training fit (M5)], [
+      Separate elastic-memory configuration, not the 48 GB workflow runs.
       Memory is switched per request, not both resident at once.
       TTFT speed-up of ours (g3) over naive B (whole-step yield + full
       LLM release), p50; request arrives at x% of a training step.
@@ -345,10 +347,12 @@
         LoRA *1.70×* faster end to end than a strong mflux bf16 baseline
         (kernel fusion 1.23×, then int8 1.38× on top); peak memory
         19.9 → 17.3 → 13.7 GB.
+      + The whole agent workflow is *1.52×* faster than the strong mflux
+        baseline running in parallel (*1.43×* vs serial), on 48 GB.
       + Quality is *non-inferior* to bf16 under the pre-registered per-run
         test; int8 inference is *on par* with bf16 on 32 prompts.
-      + int8 also makes room for the LLM: switching memory per request
-        with block-granular yield fits LLM + training in 24 GB (0 / 1174
+      + In a separate *24 GB elastic-memory mode*, switching memory per
+        request with block-granular yield fits LLM + training (0 / 1174
         samples over), and the LLM's first token arrives *1.38–3.34×*
         sooner (cold to warm).
     ])
@@ -356,6 +360,9 @@
     #panel([Limitations], [
       - One machine; speed from 2 runs per arm, no CI. A first
         S I F F I S session (1.605×) was discarded: CPU rendering overlapped it.
+      - Workflow: 2 runs per arm on 48 GB, no memory cap, one replayed
+        38-call conversation. The baseline's summed process peak was
+        54.8 GiB > 48 GB (memory pressure), so part of the gap is not compute.
       - The original criterion (Gate 1, 15 clusters) *failed* on DINO /
         CLIP-I, driven by one run; Gate 1′ was fixed before the new seeds.
       - M5-trained LoRAs: dog × 2 seeds only.

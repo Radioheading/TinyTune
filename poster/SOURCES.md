@@ -10,14 +10,18 @@
 | 1.70× faster 500-step LoRA training than a strong mflux bf16 baseline; quality on par | `results/abl60.json` `ratios["S/F"].total_ratio` = 1.6993(取两位;M5 lead 17:2x 复核,#1 11-26 goal_tonight 第一节第 1 条);quality 见 Result 2 | S / F,每臂 2 段(种子 0 / 1),一个 S J F F J S 会话,实测 |
 | kernel fusion 1.23×, then int8 1.38× on top | 同上 `ratios["S/J"].total_ratio` = 1.2275、`ratios["J/F"].total_ratio` = 1.3844 | 实测;J / F 含只能并进 int8 的胶水,不是纯 int8 |
 | 2 runs per arm | 同上 `arms.*.segments`(每臂 2 段) | — |
-| 14× faster LLM first token: warm, request at 10% of a step, vs whole-step yield, 48 GB, 3 runs per cell | `preempt_section.md` 第 2 节;`results/preempt_naive_48gb.json`(`ratios` 热 10% = 14.08 [12.96–15.27]) | 实测,p50,每格 3 / 3 次 |
-| TBD whole agent workflow | 等 v6 三臂实测(B P Q Q P B;Q 2 次),出来由 lead 给数后填 | 未测,先写 TBD |
-| median pause 136 s across 2,653 real turns | #1 观察员 03:5x(本机 472 个 Claude Code 会话,"agent 回合结束 → 用户下一条消息"间隔,只读时间戳;剔除 >30 min 的离开;p25 / p50 / p75 = 55 / 136 / 322 s,p90 699 s) | 实测;不是 LLM 占比,是用户停顿分布 |
+| 14× faster LLM first token: warm, request at 10% of a step, vs whole-step yield, 48 GB, 3 runs per cell | `preempt_section.md` 第 2 节;`results/preempt_naive_48gb.json`(`ratios` 热 10% = 14.08 [12.96–15.27]) | 实测,p50,每格 3 / 3 次。**不是 v6 实测段的首字**(那段 B 0.57 / 0.52 s vs P 0.22 / 0.22 s,约 2.5×),两者不并排出现 |
+| 1.52× faster whole agent workflow than the strong mflux baseline running in parallel (M5, 48 GB; 1.43× vs serial; 2 runs per arm) | `inkling/work/K1/v6/summary_v6.json` `means`:B 696.198 s / P 458.011 s = 1.5200(配对 t1_B/t2_P 1.5175、t6_B/t5_P 1.5226);P / Q = 653.220 / 458.011 = 1.4262(配对 1.4289 / 1.4235);#1 M5 lead 04:3x 复核 | 实测,每臂 2 段,B P Q Q P B,11-26 03:30–04:32,powermode 2,48 GB、不限内存;B 1196 / P 1159 / Q 1169 MHz,未等频折算 |
+| 1.43× vs the serial arm; serial waits 195 s | 同上:`means.Q.workflow_s − means.P.workflow_s` = 195.209 s;LoRA 训完 Q 578.470 / P 399.434 s,晚 179.036 s | 实测 |
+| Busy share 34% incl. scripted pauses / 65% without | 同上 `means.Q.agent_llm_share` = 0.340(逐段 0.3528 / 0.3276)、`agent_llm_share_no_pause` = 0.649(0.6618 / 0.6362);split:LLM 107.335 s、工具 0.15 s、脚本停顿 150 s、脚本打字 57.7 s、其他 0.08 s | 实测拆分;30 s 停顿 / 5 cps 打字是脚本值,不是实测用户行为 |
+| P / B arms: 33.3% / 34.4% (without pauses 58.3% / 53.7%) | 同上 `means.{P,B}.agent_llm_share` = 0.333 / 0.344,`_no_pause` = 0.583 / 0.537 | 实测,附表 |
+| baseline summed peak 54.8 GiB > 48 GB (P 38.3 / Q 37.0 GiB) | 同上 `takes[].max_total_gib`:B 54.829 / 54.655,P 38.231 / 38.370,Q 37.056 / 36.911;#1 K1h 04:3x 把 B 分解为 Splash 18.40 + mflux 训练器 19.83 + 生图 16.60 | 实测;报告照写,片子不提 |
+| median pause 136 s across 2,653 real turns | #1 观察员 03:5x(本机 472 个 Claude Code 会话,"agent 回合结束 → 用户下一条消息"间隔,只读时间戳;剔除 >30 min 的离开;p25 / p50 / p75 = 55 / 136 / 322 s,p90 699 s) | 实测;不是 LLM 占比,是用户停顿分布;v6 脚本 30 s 落在 p10–p25,所以 34% 偏保守 |
 | non-inferior … (pre-registered, 80 runs) | `quality_section.md` 第 2 节 | Gate 1′,每臂 40 run 共 80,实测 |
 | int8 inference on par with bf16 (32 prompts) | `inference_section.md` 第 2 节;`results/infer18/stats.json` | 32 prompt × 种子 0,实测 |
 | 1.38–1.71× / 2.30–3.34× (cold / warm)(未改) | `preempt_section.md` 结论第 1 条、第 1 节主表 g3 行;`results/preempt_final_24gb.json` | g3 对 B(n0+n5),每格 6 / 6 次，实测 |
 | 0 / 1174 samples over | `preempt_section.md` 第 1 节 n4+n6 行 | 实测 |
-| fits LLM + training in 24 GB, switching memory per request(顶部第三格、Result 4 标题、Takeaway 3) | 措辞按 #20 PI7 20:06(用户定);依据同上 0 / 1174(预算 22.355 GiB,n4+n6)。"per request / not both resident at once" 与 `preempt_section.md` 3.3(同时常驻放不下)一致 | 不含新数 |
+| 24 GB mode: LLM + training fit (separate config)(顶部副标题、Result 4 标题、Takeaway 4) | 措辞按观察员 05:1x("把 24 GB 那行写成独立能力")、#20 PI7 20:06;依据同上 0 / 1174(预算 22.355 GiB,n4+n6)。"per request / not both resident at once" 与 `preempt_section.md` 3.3(同时常驻放不下)一致 | 不含新数。**与 v6 的 1.52× 分开写**:v6 是 48 GB、不限内存,不是 24 GB |
 
 ## Setup / Metrics
 
@@ -129,9 +133,10 @@
 | 1.70× faster than a strong mflux bf16 baseline | S / F 1.699× 取两位 |
 | kernel fusion 1.23×, then int8 1.38× on top | S / J 1.228×、J / F 1.384× 取两位 |
 | peak memory 19.9 → 17.3 → 13.7 GB | 同 Method 1 |
+| whole agent workflow 1.52× faster (1.43× vs serial), 48 GB | 同标题条(v6 B / P / Q,每臂 2 段) |
 | non-inferior / on par | 同 Result 2 / 3 |
 | 1.38–3.34× (cold to warm) | 同标题条(冷下界到热上界) |
-| fits LLM + training in 24 GB (0 / 1174 samples over) | 同标题条 |
+| 24 GB mode: LLM + training fit (0 / 1174 samples over), separate config | 同标题条 |
 
 ## Negative results(SR、SmoothQuant 两条不在 `results/report/` 各节里,出处是 issue 帖;PI7 19:0x 定:照引帖,有 JSON 的一并写,不补新 JSON)
 
