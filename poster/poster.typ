@@ -66,8 +66,7 @@
   rows: 2.2in,
   column-gutter: 0.35in,
   stat([1.70×], [faster 500-step LoRA training than a strong mflux bf16
-    baseline; quality on par (2 runs per arm; kernel fusion 1.23×, then
-    int8 1.38× on top)]),
+    baseline; quality on par (2 runs per arm)]),
   stat([14×], [faster LLM first token while training: warm request at 10% of
     a step, vs whole-step yield, 48 GB (3 runs per cell)]),
   stat([TBD], [faster whole agent workflow (v5 three-arm measurement
@@ -231,10 +230,10 @@
         columns: (1fr, auto, auto, auto),
         align: (left, center, center, center),
         [], [*measured*], [*equal clock* #est], [*quality*],
-        [S / F: kernel fusion → int8], [*1.699×*], [1.740×], [—],
+        [S / F: fusion → int8], [*1.699×*], [1.740×], [—],
         [S / J: kernel fusion], [1.228×], [1.252×], [—],
-        [J / F: int8 + int8-only glue], [1.384×], [1.390×], [—],
-        [F / O: attention bwd, extra], [*1.056×*], [1.076×], [*TBD*],
+        [J / F: int8 + glue], [1.384×], [1.390×], [—],
+        [F / O: attn bwd, extra], [*1.056×*], [1.076×], [*TBD*],
       )
       #src[Bars: mean 500-step wall-clock, 2 runs per arm (seeds 0 / 1), one
         S J F F J S session; paired S / F 1.709× / 1.689×. All arms: 60 LoRA
