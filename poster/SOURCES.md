@@ -11,7 +11,7 @@
 | kernel fusion 1.23×, then int8 1.38× on top | 同上 `ratios["S/J"].total_ratio` = 1.2275、`ratios["J/F"].total_ratio` = 1.3844 | 实测;J / F 含只能并进 int8 的胶水,不是纯 int8 |
 | 2 runs per arm | 同上 `arms.*.segments`(每臂 2 段) | — |
 | 14× faster LLM first token: warm, request at 10% of a step, vs whole-step yield, 48 GB, 3 runs per cell | `preempt_section.md` 第 2 节;`results/preempt_naive_48gb.json`(`ratios` 热 10% = 14.08 [12.96–15.27]) | 实测,p50,每格 3 / 3 次 |
-| TBD whole agent workflow | 等 v5 三臂实测(K1h 今晚);出来由 lead 给数后填 | 未测,先写 TBD |
+| TBD whole agent workflow | 等 v6 三臂实测(B P Q Q P B;Q 2 次),出来由 lead 给数后填 | 未测,先写 TBD |
 | median pause 136 s across 2,653 real turns | #1 观察员 03:5x(本机 472 个 Claude Code 会话,"agent 回合结束 → 用户下一条消息"间隔,只读时间戳;剔除 >30 min 的离开;p25 / p50 / p75 = 55 / 136 / 322 s,p90 699 s) | 实测;不是 LLM 占比,是用户停顿分布 |
 | non-inferior … (pre-registered, 80 runs) | `quality_section.md` 第 2 节 | Gate 1′,每臂 40 run 共 80,实测 |
 | int8 inference on par with bf16 (32 prompts) | `inference_section.md` 第 2 节;`results/infer18/stats.json` | 32 prompt × 种子 0,实测 |

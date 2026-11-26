@@ -69,7 +69,7 @@
     baseline; quality on par (2 runs per arm)]),
   stat([14×], [faster LLM first token while training: warm request at 10% of
     a step, vs whole-step yield, 48 GB (3 runs per cell)]),
-  stat([TBD], [faster whole agent workflow (v5 three-arm measurement
+  stat([TBD], [faster whole agent workflow (v6 B / P / Q measurement
     pending)]),
 )
 #v(0.18in)
