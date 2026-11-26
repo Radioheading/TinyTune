@@ -128,7 +128,7 @@
 |---|---|
 | 1.70× faster than a strong mflux bf16 baseline | S / F 1.699× 取两位 |
 | kernel fusion 1.23×, then int8 1.38× on top | S / J 1.228×、J / F 1.384× 取两位 |
-| peak memory 19.9 → 13.7 GB | 同 Method 1 |
+| peak memory 19.9 → 17.3 → 13.7 GB | 同 Method 1 |
 | non-inferior / on par | 同 Result 2 / 3 |
 | 1.38–3.34× (cold to warm) | 同标题条(冷下界到热上界) |
 | fits LLM + training in 24 GB (0 / 1174 samples over) | 同标题条 |
