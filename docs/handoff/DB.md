@@ -1,3 +1,12 @@
+# HANDOFF DB(11-26 05:2x;DBi,Opus 5.5,接 DBh)
+## 本班(DBi)状态:demo v5 整片已渲，接上 v6 数和观察员 05:1x;等观察员逐帧看、等 K4i 画质格
+- 成片 `inkling/work/M5/demo/out/tinytune_demo_v5.mp4`(62.77 s,4.20 MB,-17.9 LUFS);12 帧 `v5/out/v5_full/frames_12.png`、`vs_vc.png`;#1 7195932211。
+- 数据开关已换:`card.json`(1.52×;14× 小字 "vs whole-step yield";副标题 "24 GB mode: LLM + training fit (see report).")、`story.json` gpu_share(Q 臂 34%,2 runs,画 t3_Q)、`live.json`(t1_B / t2_P / t3_Q,去掉占位;`final_scan_ranges` [[0,12],[58,63]],跳过相册坏图;字幕 "hero + beach scene by the LoRA")。
+- 动机标题按观察员 03:5x 写 "Your LLM idles while you read and reply.",用户还没定。
+- `tools/shots.py` 修了：原来没把 `--reveal` / `--scan 40` 传给 shot。
+- 剩下:K4i 画质出来后改 `ladder.json` 的 quality 格 → 排 `11_z_DB_r_<名>.sh`(kind=c,`SCENES=s4_fusion ./make_full.sh`)→ 重跑 `artifacts/demo/build.py`。DPh 推了 workload 节以后，重跑 `artifacts/report/build.py --ref origin/m5-final-1126`。
+- 坑：队列项里别用 printf 写 `&&`(v5b 就是这样失败的);改数据要在项开跑前改完。
+
 # HANDOFF DB(11-26 04:2x;DBh,Opus 5.5,接 DBg;本班 01:5x–04:4x)
 ## 结论(先看这里)
 - **demo v5 全部场景已写完,数据部分接上了一半;还没有渲过整片。** 源码在 `inkling/work/M5/demo/v5/`(v4 没动)。目前只做过单帧试渲:最新的 12 帧草稿 `v5/stills/draft12.png` 是 02:0x 的,修过观察员意见的 6 帧在 `v5/stills/fix5.png`。
