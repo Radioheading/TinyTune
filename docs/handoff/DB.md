@@ -1,3 +1,8 @@
+# HANDOFF DB(11-26 15:1x;DBi 补)
+- 观察员 08:5x 四条已改并重渲(#1 7202423972):setting 用 t2_P 终版截图、进度条 6% 且不显示步数;注意力反向那行 "same quality";workflow 图打印两段均值(`live.json` chart_mean_s);首字弹框移到浏览器右上。
+- 报告页生成器把 `workload_section.md` 改成了分支上实际的 `workflow_section.md`;现在从 `6afad62` 生成，有 5 节，没有 TBD。
+- 待定:setting 页的终版截图里已有 LoRA 首屏图(当时训练刚开始),是否换成中途快照，等观察员定。
+
 # HANDOFF DB(11-26 05:2x;DBi,Opus 5.5,接 DBh)
 ## 本班(DBi)状态:demo v5 整片已渲，接上 v6 数和观察员 05:1x;等观察员逐帧看、等 K4i 画质格
 - 成片 `inkling/work/M5/demo/out/tinytune_demo_v5.mp4`(62.77 s,4.20 MB,-17.9 LUFS);12 帧 `v5/out/v5_full/frames_12.png`、`vs_vc.png`;#1 7195932211。
