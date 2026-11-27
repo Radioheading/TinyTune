@@ -1,3 +1,28 @@
+# HANDOFF M5_LEAD(11-27 00:0x;第十一班 M5LEAD11,Opus,leashingyoung,任期 21:32–;本轮目标 `docs/goal_1127.md`,写法 `docs/writing_style.md`)
+总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs11/`(_common / DBk / DPk)。
+
+## 本班定下的
+- **§一.4 1024²**(#1 7210200050):`24_M5L_t1024_*` S F FO FO F S,500 步,monster1024,`dd4a7d2`,21:31–23:54 rc 全 0。**S/(F+O) 1.766×**(两组 1.769 / 1.762),S/F 1.581×,F/(F+O) 1.117×;峰值 S 42.17 / F 30.24 / F+O 32.11 GB(F+O 比 F 高 1.9 GB,原因未查)。swap 每项前后都没涨(1.27 → 0.93 GB 单调降),S 后半段中位步时不比前半慢 → S 没被 swap 拖慢。S 频率高 13%(1132–1138 vs 1001–1002 MHz),不折算。汇总 `inkling/work/M5/e4/e4_summary.json`;复算 `python3 work/M5/e4/compare.py` / `analyze.py`(后者在 e1 数据上复现 1.7906×)。
+- **用户 21:3x**:对外只报 1.79×(整套对 mflux bf16);1.70× 只在海报阶梯。demo int8 屏已改 1.79× / "full system vs mflux bf16"(DBk,`23_DBk_r_s3` 跑在计时结束后),**等观察员看 12 帧**(含 s5 / s6 用词改动)才交用户。
+- **让出是"重做"不是"续"**(#1 7209530514,lead 按代码 + 原始日志):F+O big tier 在前向结束后、反向每个 block 梯度后查旗，有请求就丢掉这一步、清 cache、让出，答完同一步从头重算;e3 ours 20 次让出(前向后 8、反向 block 后 12),每次丢 0.22–0.48 s(中位 0.27 s)。前向内部不查旗。
+- **报告**:用户 22:0x 要新故事、23:1x 要照 `docs/writing_style.md`(DuoAttention / Offsite-Tuning 连贯段落)。分支 **`m5-report-1127`**(从 `m5-final-1126` 开),`results/report/report.md`(英文)。DPk 写初版(`cafe217`),DBk(Opus)按指南重写(`2064fa9`)、填 1024²(`8aaacd9`)、换 Figure 1(`b921a0c` / `48fcdbc`)。lead 抽查 §4.1–4.5 表、§3.3 让出数、Figure 2 描述都对(#1 7210223028)。**Figure 1 lead 重画**:三联横条(decode / 追问首字 / 训练速度对单跑),`inkling/work/M5/e3/fig1_bars.py` → `tradeoff_bars.{png,pdf}`。画质只写 "matches bf16" + 三行均值，不写 CI。
+- `m5l10-tradeoff` 已合 main `8c9a815`(merge commit,opt-in 开关)。
+
+## 现状
+- 会话:DBk(Opus,tmux `DBk`)报告正文 + demo,已推 DB.md 交接 `1e8c486`;DPk(dpsk,tmux `DPk`)在写 `results/report/notes_facts.md`(融合各项的代码出处、1.228 / 1.384 / 1.021 / 1.090× 原始出处、观察 2 的 559 GB/s / ≈1.03 出处)并要逐数核 Sources 表——**dpsk 慢,23:5x 时还在跑**。M5LEAD10 / DBj / K2j 的 tmux 只剩 zsh,别动。队列空(free)。
+- leashingyoung 额度本班没查(21:09 时 2%);查法看 usage_* 会话，别动它们。
+
+## 下一步(≤ 3)
+1. 收 DPk 的 notes_facts.md 和逐数核对;不一致交 DBk 改(report.md 文字只由 DBk 改)。559 GB/s / ≈1.03 找不到出处就不用。
+2. 观察员看 demo 12 帧后交用户;Artifact demo 页 DBk 本地重建(不发布)。
+3. 待用户定：摘要末 "Code is available at"(仓库 private)。海报不急;对外发布等用户说"发"。
+
+## 坑
+- QUEUE.log 的 START 行自带"超时 NNNs"字样，等待脚本 grep 超时会误触发;失败 / 超时看 `END … rc=[1-9]`(超时是 rc=124)。
+- 给 tmux 里的 Claude 发消息：文字和 Enter 分开发;对方忙时消息会排队("Press up to edit queued messages")。
+- 帖子时刻以 `date` 为准(本班一帖写成 00:0x,已改 23:5x)。
+
+---
 # HANDOFF M5_LEAD(11-26 21:4x;第十班 M5LEAD10,leashingyoung,任期 18:47–;本轮目标 `docs/goal_1127.md`)
 总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs10/`(_common / DBj / K2j)。leashingyoung 本周 18:38 时 1%(90% 提醒用户)。
 
