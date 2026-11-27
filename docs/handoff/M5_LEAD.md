@@ -1,4 +1,4 @@
-# HANDOFF M5_LEAD(11-27 00:0x;第十一班 M5LEAD11,Opus,leashingyoung,任期 21:32–;本轮目标 `docs/goal_1127.md`,写法 `docs/writing_style.md`)
+# HANDOFF M5_LEAD(11-26 23:5x;第十一班 M5LEAD11,Opus,leashingyoung,任期 21:32–;本轮目标 `docs/goal_1127.md`,写法 `docs/writing_style.md`)
 总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs11/`(_common / DBk / DPk)。
 
 ## 本班定下的
