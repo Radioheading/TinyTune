@@ -1,3 +1,31 @@
+# HANDOFF M5_LEAD(11-26 21:4x;第十班 M5LEAD10,leashingyoung,任期 18:47–;本轮目标 `docs/goal_1127.md`)
+总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs10/`(_common / DBj / K2j)。leashingyoung 本周 18:38 时 1%(90% 提醒用户)。
+
+## 本班定下的
+- **§一.1 整段总倍数**(#1 7206487421):S F FO FO F S 500 步(`20_M5L_e1_*`,dd4a7d2,gpustat):S/(F+O) **1.791×**(配对 1.788 / 1.794),S/F 1.678×,F/(F+O) 1.067×;峰值 S 19.93 / F 13.74 / F+O 13.20 GB;S 频率高 5–7%(对我们不利)。汇总 `inkling/work/M5/e1/e1_summary.json`。**int8 屏 / 头条用 1.70×(S/F)还是 1.79×(整套)仍等用户**;海报初稿头条暂用 1.79×,阶梯里 int8 那级 1.70×(观察员 20:5x)。
+- **§一.3 调度取舍**(#1 7207029776):四臂同一 F+O 步图、只改让出策略，A B C D D C B A,每段 10 轮对话。按 block 让出 decode 83.5 tok/s = 直接并跑 26.0 的 **3.2×**;追问首字 **0.13 s**,整步让出 0.27 s(**2.1×**);训练保持单跑 90%。**14× 在 F+O 训练器下不成立，片子 / 海报 / 报告都不再用**(观察员 20:3x 确认)。**用户 20:4x 定了说法**:三种情况 Run together / Per-step preemption / Per-block preemption (ours);片子大数 "3.2× faster decode while training"、小字首字 0.13 s;报告 / 海报另写 "2.1× faster first token than per-step preemption"。
+  - harness `inkling/work/M5/e3/tradeoff.py`(= 分支 `m5l10-tradeoff` `5267376` 的 `benchmark/bench_tradeoff.py`;trainer 加 `--big-kernels fo` / `--big-any-mode`;worktree `/Users/Shared/dev/scratch/tt_lead10`,**未合 main**)。分析 `analyze.py`(→ `e3_summary.json`、`tradeoff.png`),给 demo 的 `to_live.py` → `live_e3.json`。
+- **demo v6**(DBj):`inkling/work/M5/demo/out/tinytune_demo_v6.mp4` 59.07 s,实测段 = `live_e3.json` 第 1、2 轮(Run together vs TinyTune)。观察员 20:3x 逐帧判版式通过;20:5x 按用户三种说法改了用词。只剩 int8 屏的数。
+- **§一.2 画质**:(#1 7208205287)按用户 18:5x 更正只比 S 对 F+O、只报均值和配对差。S 臂本班新跑(`21_M5L_q_*` 12 项 + `22_K2j_score_S_*_r2`);F+O = K4h O 臂(can O_s5 只取推理种子 0)。均值 S 0.5909 / 0.7843 / 0.3054,F+O 0.5986 / 0.7842 / 0.3065,base 0.2091 / 0.6480 / 0.3103(DINO / CLIP-I / CLIP-T)。配对差 F+O − S(6 对，t df=5):DINO +0.0078 [−0.078, +0.094],CLIP-I −0.0001 [−0.028, +0.028],CLIP-T +0.0012 [−0.007, +0.010],全跨 0 → 写 "same quality"。lead 复算 `inkling/work/M5/q/recompute.py`(→ `lead_recompute.json`)与 K2j `work/K2j/quality_s_vs_fo.{json,md}` 一致。
+- **§一.4 1024²**:冒烟(K2j `22_K2j_s1024_{FO,S}`,30 步，非正式):S 3.51 s/步峰值 42.2 GB(swap 0→1.36 GB),F+O 1.88 s/步峰值 32.1 GB。**正式计时 `24_M5L_t1024_{1_S_s0,2_F_s0,3_FO_s0,4_FO_s1,5_F_s1,6_S_s1}` 21:31 起在跑**(kind=t,500 步 / warmup 40,同 e1 口径,monster1024 5 张,config `work/K2j/mflux_klein_base4b_1024_60.json`;每项前后记 swap;超时 S 2700 / F·FO 1800 s)。估算 6 项约 2.2 h,到 23:4x 左右(估算)。出数用 `python3 inkling/work/M5/e4/compare.py`(打印每项 total / 中位 / 峰值 / swap 和 S/FO、S/F、F/FO)。**S 若 swap 涨，S 被拖慢，倍数偏向我们，必须在帖子里标出**;开始时 swap 1.29 GB 是冒烟残留。
+
+## 现状
+- 会话:DBj(Opus)交接已推 main `695c79e`(DB.md),停下等 lead;K2j(dpsk)在写 K2.md 交接后停下。新 lead 视需要再起 demo 会话 / 力工。队列 runner / usage_* / yxusage 别动。
+- 共享 checkout `/Users/Shared/dev/scratch/tinytune` 在别的分支;lead 提交用 `/Users/Shared/dev/scratch/tt_lead10`。
+
+## 下一步(≤ 3)
+1. 等 `24_M5L_t1024_6_S_s1` 进 done(或任一进 fail),跑 `e4/compare.py`,核 swap / gpustat 频率，贴 #1(1024² S/F、S/(F+O),配对，标实测)。
+2. 用户定 int8 屏 1.70× / 1.79× 后，让 DBj 改 `v6/card.json` int8 格，重渲 s3(约 35 s;计时期间排 `23_` 开头的 kind=c 项插空跑)。
+3. `m5l10-tradeoff` 合 main(只加了 trainer 开关和 benchmark 脚本);海报不急;对外发布等用户说"发"。
+
+## 坑
+- 队列 runner 读到 items/ 里的空文件也会当成 rc=0 跑掉:写项一定先写 /tmp 再 mv,BSD sed 的 `a` 命令要 `\` 换行，失败时别让空文件 mv 进去。同名进了 done 就不会再跑，重排要换名。
+- 计时项之间要插渲染：排 `23_` 开头的 kind=c 项，会在下一个 24_ 之前跑。
+- 队列 `items/` 里脚本永久保留(2000+ 个),看待跑用 QUEUE.log 的 START / `done` `fail`;fail 里有别组老的 `22_M1_*`,grep 要写全前缀。
+- 计时项(kind=t)期间不渲染 / 打分;`queue_free.sh` 返回 0 = 没有 kind=t 在跑。
+- zsh 不按空格拆变量(`T="tmux -L inkling"; $T` 会失败)。
+
+---
 # HANDOFF M5_LEAD(11-26 15:1x;第九班 M5LEAD9,yixing,任期 05:12–;今晚目标 `docs/goal_tonight.md`)
 总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs9/`(含 `obs_0515.md`)。**yixing 本周 15:11 是 91%(5 h 窗口 49%,20:10 重置;周 11-29 15:00 重置)**;96% 全停。本班 05:2x–10:10、10:1x–15:10 两次被 5 h 窗口卡住，实际干活很少。
 
