@@ -1,16 +1,21 @@
 # 报告(画质 / 推理 / 抢占 / 训练速度):文件索引
 
-## 摘要(11-26 定稿口径)
+## 摘要(11-26 晚,新故事;英文正文见 `report.md`)
 
-- **动机(填空隙)**:用户看页面 / 回话时 GPU 空着。本机 472 个会话、2,653 个"agent 回合结束 → 用户下一条消息"的真实间隔(剔除 >30 min 的离开):用户停顿 p10 18 s / p25 55 s / **p50 136 s** / p75 322 s / p90 699 s,均值 263 s(观察员 03:5x 实测,只读时间戳)。v6 脚本每次停顿固定 30 s,落在 p10–p25,比真实用户短,所以 Q 臂测出的占比偏保守。训练从 agent 开工就启动,按 block 让出填进这些空隙,大模型优先,训练从不抢它的时间。**Q 臂 agent 段(需求回车 → 最后一次脚本工具结束,315.3 s)的 LLM 占比:含脚本 5 × 30 s 停顿 34.0%(逐段 35.3% / 32.8%),不含停顿 64.9%(66.2% / 63.6%)**;两段均值拆分:LLM 107.3 s、工具 0.15 s、脚本停顿 150 s、脚本打字 57.7 s、其他 0.08 s。30 s 停顿和 5 字 / s 打字都是脚本值,不是实测。附表:P 33.3%(不含 58.3%)、B 34.4%(53.7%);整个 workflow 口径 B 21.5% / P 26.7% / Q 17.3%。每臂 2 段,同一个 replay 参考(38 次调用),B P Q Q P B 交错。
-- **头条 3 个数**:LoRA 训练 **1.70×**(500 步整段实测;`results/abl60.json` S / F = 1.699× 取两位;倒序消融 S J F F J S 镜像交错,每臂 2 段;先 kernel 融合 1.228×、再 int8 + 胶水 1.384×;S 1220.5 / F 1192.0 MHz,未做等频折算,等频 1.740× 是估算;画质节判 int8 非劣,F 是最终配置,**trains natively in int8 (W8A8G8)**);训练时大模型首字快 **14×**(实测;48 GB,按 block 对整步让出、热请求、请求在步内 10% 到达;p50,每格 3 次;同一 trainer / Splash 按到达点交错;48 GB 这组频率未锁,10% 热格 ours 1023 vs 整步让出 1114 MHz,未做等频折算;`preempt_section.md` 第 2 节);整个 workflow **1.52×**(P / B,实测;B 696.2 / P 458.0 s,配对 1.518 / 1.523;对串行 Q 1.43×,Q 653.2 s,串行多等 195 s、LoRA 晚 179 s)。11-26 03:30–04:32,powermode 2,48 GB、不限内存,B P Q Q P B 每臂 2 段;平均 MHz B 1196 / P 1159 / Q 1169,未做等频折算。**B 臂各进程合计峰值 54.8 GiB > 48 GB 物理内存**(P 38.3 / Q 37.0 GiB;mflux 训练器本身 19.66 GB vs 我们 13.69 GB),B 的慢里有一部分是内存压力,详见 `workflow_section.md`。
-- 一行副标题:**24 GB 模式:LLM + 训练放进同一个 24 GB 预算**(#6 弹性内存,另一组配置;按请求切换内存,不是同时常驻;0 / 1174 采样超限)。这与 v6 的 1.52× 无关:v6 是在 48 GB 上、不限内存测的。
-
-倒序消融是 S → J(+ kernel 融合)→ F(+ int8);注意力反向是在 F 上的增量 +1.056×(稳态 +1.067×,F O O F),不进 1.699×、不累计;**画质不变**(缩小版 3+3 对 × 25 张,丢失率差 95% CI 上界 0 pp < 5 pp,第 1.2 节)。先前 S I F C C F I S 阶梯(1.676×)只作复测放附录 B。
+- **动机**:Mac 是用户天天用的机器;后台训 LoRA 不能让前台本地 LLM 变卡。GPU 空闲时 Splash(Qwen3.8-27B-4bit)decode 106.2 tok/s;训练和 LLM 直接并跑降到 26.0 tok/s;我们按 block 让出 83.5 tok/s(`e3_summary.json`)。
+- **Novelty 原句**:"First native W8A8G8 training on a MacBook, with optimized kernels and millisecond-level preemption." native = 前向 / 反向 GEMM 真在 M5 MPP `matmul2d` 上跑 int8×int8→int32。不写"首个端侧 int8 训练"(PockEngine 在 DSP 上做过)。
+- **三招各一个数**:
+  - 原生 int8 训练:**1.79×**(整套系统 F+O 对 mflux bf16 S,500 步整段,dog 512²;配对 1.788 / 1.794;阶梯 S/F 1.678×、F/(F+O) 1.067×;峰值 19.93 / 13.74 / 13.20 GB)。频率句照观察员 21:3x 原文,不折算。
+  - 优化 kernel:注意力反向比 MLX 0.32.4 快 **1.5–1.8×**、比 PyTorch MPS 快 **3.1–3.3×**(A B B A,两次)。
+  - 毫秒级让出:Run together / Per-step preemption / Per-block preemption (ours):decode **83.5 vs 26.0 tok/s = 3.2×**;追问首字 **0.13 vs 0.27 s = 2.1×**;训练保持单跑 **90%**(0.901;per-step 0.925、run together 0.926)。
+- **画质**:**持平**(只列均值):mflux bf16 0.5909 / 0.7843 / 0.3054;ours (F+O) 0.5986 / 0.7842 / 0.3065;no LoRA 0.2091 / 0.6480 / 0.3103(DINO / CLIP-I / CLIP-T)。不写 CI、不写丢失率。
+- **1024²**:占位 `TBD (1024² S/(F+O), running)`。
+- **附录**:workflow 1.52×(注明脚本 5 × 30 s 停顿、B 臂合计峰值 54.8 GiB > 48 GB);首字 14×(旧 trainer / 48 GB / 步内 10% / 热请求);h200 仿真 57 对;旧阶梯 1.676× / 旧消融 1.699×。
+- **新文件**:`report.md`(英文正文)、`base_vs_lora.png`(三主体 base vs LoRA,`make_base_vs_lora.py` 生成)、`../m5_1127/`(汇总副本 + `PROVENANCE.md`)。旧 `*_section.md` 的数不改,只引用;旧摘要见文末。
 
 ## 各节总表
 
-结论句都是从各节原样摘出来的，不是新写的;数以各节和它们引用的 JSON 为准。
+旧中文各节仍在,新故事以 `report.md` 为准。结论句都是从各节原样摘出来的，不是新写的;数以各节和它们引用的 JSON 为准。
 
 | 节 | 文件 | 结论(原句，出处) | 判决状态 |
 |---|---|---|---|
@@ -26,6 +31,9 @@
 
 | 文件 | 内容 | n | 生成 |
 |---|---|---|---|
+| `report.md` | 新故事英文正文:Abstract / 1 Introduction / 2 Related Work / 3 Design / 4 Evaluation / 5 Limitations / 附录 A–D / Sources 表 | 见各节 | DPk 手写;数来自 `results/m5_1127/`、`results/*.json` 和 #1 帖 |
+| `base_vs_lora.png` | 三主体(monster / can / clock)上排 base、下排 + LoRA,同一 prompt、推理种子 0 | 每格 1 张 | `make_base_vs_lora.py`(PIL,只用 CPU) |
+| `../m5_1127/` | 新故事引用的汇总副本:`e1_summary.json`、`e3_summary.json`、`tradeoff.png`、`quality_s_vs_fo.json`、`demo_v6_card.json`、`workflow_v6_summary.json`,原路径 / SHA-256 / #1 帖见 `PROVENANCE.md` | — | DPk 拷贝,原文件未改 |
 | `workflow_section.md` | 报告 agent workflow 一节:v6 三臂(B mflux 强基线并行 / P ours 并行 / Q ours 串行)的 workflow 墙钟、LoRA 训完、插话首字、agent 段 LLM 占比(含 / 不含脚本停顿)、B 臂内存压力、方法与限制 | 每臂 2 段,同一个 replay 参考(38 次调用),B P Q Q P B | 手写,数来自 M5 `inkling/work/K1/v6/summary_v6.json`(`tools/report_v6.py`);lead 04:3x 复核(#1) |
 | `quality_table.md` | FourTune 式主表:5 主体(另附 M4 dog 节) × {base, bf16, naive} 的 DINO / CLIP-I / CLIP-T 均值,Δ 和配对 t 95% CI;次要是 Gate 1′ 丢失率差和阈值敏感度 | dog / cat / dog6 3 种子,can 25,clock 23 | `python -m benchmark.quality_table` |
 | `quality_section.md` | 报告画质一节草稿(主表、Gate 1′ 判决、M4、推理画质结论、已知差异) | 见各节 | 手写,数来自本目录、`results/m4/` 和 `results/infer18/` |
@@ -44,3 +52,13 @@
 | `runs.csv` | DB3 的逐 run 汇总,已逐行复核 | 119 run | DB3 |
 
 M4(M5 训练的 LoRA)的 dog 表在 `results/m4/quality_table.md`;推理画质(#18)的逐图分数和判决在 `results/infer18/{scores,stats}.json`(`python -m benchmark.infer_quality score/stats`;`benchmark/reproduce_report.sh` 已覆盖这一步(QX5 `272bd05`),并排图 `infer_montage.png` 不在其中;图在 h200 `out/tinytune/infer18/m5_1024/`,种子距离用 `infer18/h200_seed_s/bf16`)。h200 上没有 CJK 字体，图内文字用英文。
+
+## 旧口径(11-26 白天,已弃用)
+
+以下摘要保留原文,只作历史;新故事见顶部和 `report.md`。
+
+- **动机(填空隙)**:用户看页面 / 回话时 GPU 空着。本机 472 个会话、2,653 个"agent 回合结束 → 用户下一条消息"的真实间隔(剔除 >30 min 的离开):用户停顿 p10 18 s / p25 55 s / **p50 136 s** / p75 322 s / p90 699 s,均值 263 s(观察员 03:5x 实测,只读时间戳)。v6 脚本每次停顿固定 30 s,落在 p10–p25,比真实用户短,所以 Q 臂测出的占比偏保守。训练从 agent 开工就启动,按 block 让出填进这些空隙,大模型优先,训练从不抢它的时间。**Q 臂 agent 段(需求回车 → 最后一次脚本工具结束,315.3 s)的 LLM 占比:含脚本 5 × 30 s 停顿 34.0%(逐段 35.3% / 32.8%),不含停顿 64.9%(66.2% / 63.6%)**;两段均值拆分:LLM 107.3 s、工具 0.15 s、脚本停顿 150 s、脚本打字 57.7 s、其他 0.08 s。30 s 停顿和 5 字 / s 打字都是脚本值,不是实测。附表:P 33.3%(不含 58.3%)、B 34.4%(53.7%);整个 workflow 口径 B 21.5% / P 26.7% / Q 17.3%。每臂 2 段,同一个 replay 参考(38 次调用),B P Q Q P B 交错。
+- **头条 3 个数**:LoRA 训练 **1.70×**(500 步整段实测;`results/abl60.json` S / F = 1.699× 取两位;倒序消融 S J F F J S 镜像交错,每臂 2 段;先 kernel 融合 1.228×、再 int8 + 胶水 1.384×;S 1220.5 / F 1192.0 MHz,未做等频折算,等频 1.740× 是估算;画质节判 int8 非劣,F 是最终配置,**trains natively in int8 (W8A8G8)**);训练时大模型首字快 **14×**(实测;48 GB,按 block 对整步让出、热请求、请求在步内 10% 到达;p50,每格 3 次;同一 trainer / Splash 按到达点交错;48 GB 这组频率未锁,10% 热格 ours 1023 vs 整步让出 1114 MHz,未做等频折算;`preempt_section.md` 第 2 节);整个 workflow **1.52×**(P / B,实测;B 696.2 / P 458.0 s,配对 1.518 / 1.523;对串行 Q 1.43×,Q 653.2 s,串行多等 195 s、LoRA 晚 179 s)。11-26 03:30–04:32,powermode 2,48 GB、不限内存,B P Q Q P B 每臂 2 段;平均 MHz B 1196 / P 1159 / Q 1169,未做等频折算。**B 臂各进程合计峰值 54.8 GiB > 48 GB 物理内存**(P 38.3 / Q 37.0 GiB;mflux 训练器本身 19.66 GB vs 我们 13.69 GB),B 的慢里有一部分是内存压力,详见 `workflow_section.md`。
+- 一行副标题:**24 GB 模式:LLM + 训练放进同一个 24 GB 预算**(#6 弹性内存,另一组配置;按请求切换内存,不是同时常驻;0 / 1174 采样超限)。这与 v6 的 1.52× 无关:v6 是在 48 GB 上、不限内存测的。
+
+倒序消融是 S → J(+ kernel 融合)→ F(+ int8);注意力反向是在 F 上的增量 +1.056×(稳态 +1.067×,F O O F),不进 1.699×、不累计;**画质不变**(缩小版 3+3 对 × 25 张,丢失率差 95% CI 上界 0 pp < 5 pp,第 1.2 节)。先前 S I F C C F I S 阶梯(1.676×)只作复测放附录 B。

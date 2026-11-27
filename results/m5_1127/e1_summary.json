@@ -1,0 +1,64 @@
+{
+ "goal": "goal_1127 \u00a71.1",
+ "order": "S F FO FO F S, 500 steps, dog512, ladder args, tt dd4a7d2, powermode 2, gpustat",
+ "items": [
+  "20_M5L_e1_1_S_s0",
+  "20_M5L_e1_2_F_s0",
+  "20_M5L_e1_3_FO_s0",
+  "20_M5L_e1_4_FO_s1",
+  "20_M5L_e1_5_F_s1",
+  "20_M5L_e1_6_S_s1"
+ ],
+ "runs": {
+  "20_M5L_e1_1_S_s0": {
+   "total_s": 433.606918083,
+   "sum_step_times_s": 427.90828895899995,
+   "median_step_s": 0.8552365830003055,
+   "peak_metal_gb": 19.927442036,
+   "gpu_timed": "n=1417 gpu_mhz=1238~ p_avg=9.85 gpu_w=35.4(max 42.0) cpu_w=1.9 idle_pct=0.2 die_c_max=77.1"
+  },
+  "20_M5L_e1_2_F_s0": {
+   "total_s": 258.5951011249999,
+   "sum_step_times_s": 252.55857920900007,
+   "median_step_s": 0.5094114375001482,
+   "peak_metal_gb": 13.736098824,
+   "gpu_timed": "n=840 gpu_mhz=1186~ p_avg=9.23 gpu_w=33.0(max 35.9) cpu_w=1.3 idle_pct=0.6 die_c_max=71.6"
+  },
+  "20_M5L_e1_3_FO_s0": {
+   "total_s": 242.55089041700012,
+   "sum_step_times_s": 236.6039014170001,
+   "median_step_s": 0.47638597950003714,
+   "peak_metal_gb": 13.197192388,
+   "gpu_timed": "n=788 gpu_mhz=1167~ p_avg=8.99 gpu_w=32.7(max 42.0) cpu_w=1.6 idle_pct=1.1 die_c_max=71.5"
+  },
+  "20_M5L_e1_4_FO_s1": {
+   "total_s": 241.64616333299955,
+   "sum_step_times_s": 235.74830608399998,
+   "median_step_s": 0.475535104500068,
+   "peak_metal_gb": 13.197192388,
+   "gpu_timed": "n=783 gpu_mhz=1175~ p_avg=9.09 gpu_w=33.2(max 36.8) cpu_w=1.3 idle_pct=1.1 die_c_max=71.6"
+  },
+  "20_M5L_e1_5_F_s1": {
+   "total_s": 257.99343158400006,
+   "sum_step_times_s": 252.14575320800031,
+   "median_step_s": 0.5081195625002692,
+   "peak_metal_gb": 13.736098824,
+   "gpu_timed": "n=836 gpu_mhz=1193~ p_avg=9.31 gpu_w=33.4(max 36.4) cpu_w=1.1 idle_pct=0.6 die_c_max=71.9"
+  },
+  "20_M5L_e1_6_S_s1": {
+   "total_s": 433.39975691700056,
+   "sum_step_times_s": 427.884764292,
+   "median_step_s": 0.8551359789998969,
+   "peak_metal_gb": 19.927442036,
+   "gpu_timed": "n=1407 gpu_mhz=1253~ p_avg=10.03 gpu_w=35.4(max 41.3) cpu_w=1.1 idle_pct=0.2 die_c_max=72.8"
+  }
+ },
+ "S_over_FO_total": 1.790607085039499,
+ "S_over_FO_total_pairs": [
+  1.787694604367484,
+  1.7935304700855346
+ ],
+ "S_over_F_total": 1.6783312445078895,
+ "F_over_FO_total": 1.0668973070119603,
+ "S_over_FO_median_step": 1.796758776276893
+}
