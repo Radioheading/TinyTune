@@ -1,3 +1,27 @@
+# HANDOFF DB(11-27 14:5x;DBn,Opus 5.5,接 DBm;demo v6 按用户 14:2x 重排，已定稿)
+
+## 结论
+- **demo v6 定稿**(观察员 14:5x #1 7226914805 审过，交用户;三处小修后观察员定稿)。成片 `inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,53.5 s(29 小节),-17.9 LUFS(LRA 8.4 LU),1920×1080 30 fps。12 帧 `v6/out/v6_full/frames_12.png`、QDA 并排 `vs_qda.png`(10 对)、三处小修抽帧 `fixes_1450.png`。帖：重排 #1 7226679487,小修 #1 7226939165。
+- **备份**:03:50 版 `out/tinytune_demo_v6_0350.mp4`(`v6/` 下改到的文件 `*.bak_0350`:card.json、timeline_v6.json、style.json、lib.py、render.py、make_full.sh、contact.py、scenes/*.py、tools/vs_qda.py;旧帧 `v6/out/v6_full/{frames_12,vs_qda}_0350.png`);14:35 重排版 `out/tinytune_demo_v6_1435.mp4`(`scenes/{s2_race,s3_int8}.py.bak_1435`)。回 03:50 版：把 `*.bak_0350` 拷回原名再跑 `./make_full.sh`。
+
+## 14:35 重排(用户 14:2x:"demo 有点割裂;侧重 LoRA training speed illustration,preemption 不用放那么久;开头聊天换成订机票这类问题";brief `inkling/work/M5/briefs13/DBn.md`)
+- 一条主线：训练快 → 显存小 → LLM 照样快 → 效果。`timeline_v6.json`:s1_open 3 / s2_race 14 / s3_int8 2 / s4_kernels 2 / s5_yield 2 / s7_lora 4 / s8_end 2 小节。s1_title、s2_hook、s2b_novel、s6_live 不再进片(文件留着)。
+- **s1_open**(新):TinyTune + "Train a LoRA *efficiently in the background.* / Keep using your *local LLM.*" + 聊天窗 "Is my flight tomorrow on time?" / "Checking your booking now…" + "LoRA training" 进度条。**示意**,`card.json` `setting.source` 注明;没找到带这句的海报源文件，用的是 brief 原句。
+- **s2_race**(新，全片最长 25.9 s):左 mflux BF16、右 TinyTune,e1 实测回放 ×20(`card.json` `race`):时钟 = setup + 累加 `step_times_s`(`e1/out/20_M5L_e1_1_S_s0.json`、`20_M5L_e1_3_FO_s0.json`),各停在 `total_s` 433.6 / 242.6 s(显示一位小数);GPU memory 19.9 / 13.2 GB(`peak_metal_bytes`)。训完各出一张图，结尾数字卡 1.79× faster / 34% less GPU memory(433.607 / 242.551 = 1.788;1 − 13.197/19.927 = 33.8%)。**图不是 e1 计时 run 的**(e1 是 dog512、没存 LoRA):用 K4h clock seed 3 同配方的 LoRA,`K4h/gen/clock/S_s3/p02_s0.png` vs `O_s3/p02_s0.png`("a sks clock on the beach",gen seed 0),source 里写明。
+- 三招各 2 小节:int8 图动画压缩、**不放数字卡**;kernels 不变(图标题删 "time" 守 15 词);抢占屏卡改为 **129 ms first token / 2.1× faster than per-step preemption**(`yield.film_1127`:e3 ours ttft_hot 0.1289 s,step 0.2731 s → 2.12×)。片里不再有 3.2× decode 和 24 ms。s7 去掉缩略图旁的主体名(守 15 词)。
+- `scenes/common.py`:`STAT_SPECS` = race / kernels / yield.film_1127(数字卡宽取三者最宽)。
+- **配乐**:`style.json` music_offset_s 0.04 → 9.2708(曲子第 5 小节进，1 s 淡入):drop 落在赛跑开场(片中 5.54 s),间奏落在切到 kernels(35.08 s),下一段 build 落在署名(49.85 s);混音后逐小节 RMS 核过。
+- 每屏字数:14 / 赛跑 12–13(结束 15)/ 9 / 15 / 14 / 14 / 13;最小字号 28 px。
+
+## 14:51 三处小修(观察员 14:5x #1 7226914805)
+1. 赛跑段训完前不再是空灰框，改成浅灰 "training…"(40 px),训完淡出、图淡入。
+2. 中间列标签 step / GPU memory / same prompt 36 px 灰 → 46 px 深色粗体(`LABEL_PX`),计时图标放大。
+3. int8 屏 forward → backward 先淡出(x / y、"forward"、箭头)再淡入(dX / dY、"backward"),各 0.3 s,不再叠字;方框常驻(`node_names` 与 `nodes` 拆开)。
+
+## 重渲
+`cd inkling/work/M5/demo/v6 && SCENES="<屏>" ./make_full.sh`(queue_free.sh 为 free 时，整片约 20 s),再 `.venv/bin/python tools/vs_qda.py ../out/tinytune_demo_v6.mp4 out/v6_full/vs_qda.png`。12 帧时刻 2.5 4.8 7.5 12.5 18.6 24 29.5 33.5 37 40.5 46.5 52。
+- `artifacts/demo/build.py` 读的 int8 / kernels / yield 的 big / label / small 都还在 card.json(原值未删),能跑;但 demo 页的说法和新片不一致(片里抢占用 129 ms / 2.1×),重建前先对齐。Artifact 页没重建、没发布。
+
 # HANDOFF DB(11-27 03:3x;DBm,Opus 5.5,接 DBl;demo v6 按观察员 03:0x 改五处，学 QDA demo)
 
 ## 第二轮(03:2x–03:3x,观察员 03:3x #1 7213461944 + lead 改的第 2、4、5 处，brief `inkling/work/M5/briefs12/DBm_r2.md`)
