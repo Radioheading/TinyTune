@@ -4,7 +4,7 @@ All measurements are on one Apple M5 Max (48 GB) with MLX 0.32.4 and powermode 2
 
 ## Abstract
 
-Fine-tuning diffusion models with LoRA on personal devices enables private, personalized image generation. However, a MacBook is also where users run their local LLM all day, and the two workloads compete for the same GPU: running a LoRA trainer next to the LLM cuts its decode speed from 106 to 26 tokens/s. Moreover, existing low-bit training on Apple GPUs either quantizes only the weights or dequantizes to bf16 before the matmul, so it saves memory but not time. In this paper, we propose TinyTune, a system that trains LoRA natively in int8 on a MacBook while keeping the local LLM responsive. TinyTune runs the forward and backward GEMMs of the frozen base model as int8×int8→int32 products on the M5 matrix units (W8A8G8), fuses the element-wise operators and the LoRA branch into these kernels, and replaces the attention backward with a hand-written kernel. To protect the LLM, TinyTune checks for chat requests at the end of the forward pass and after each block of the backward pass, drops the in-flight step when a request arrives, and recomputes that step after the answer. On an Apple M5 Max, TinyTune trains a FLUX.2-klein-base-4B DreamBooth LoRA 1.79× faster than mflux in bf16 with the same quality, and its attention backward is 1.5–1.8× faster than MLX. With training in the background, the LLM decodes 3.2× faster than when both jobs run together and its first token arrives 2.1× sooner than with step-level yielding, while training keeps 90% of its solo speed.
+Fine-tuning diffusion models with LoRA on personal devices enables private, personalized image generation. However, a MacBook is also where users run their local LLM all day, and the two workloads compete for the same GPU: running a LoRA trainer next to the LLM cuts its decode speed from 106 to 26 tokens/s. Moreover, existing low-bit training on Apple GPUs either quantizes only the weights or dequantizes to bf16 before the matmul, so it saves memory but not time. In this paper, we propose TinyTune, a system that trains LoRA natively in int8 on a MacBook while keeping the local LLM responsive. TinyTune runs the forward and backward GEMMs of the frozen base model as int8×int8→int32 products on the M5 matrix units (W8A8G8), fuses the element-wise operators and the LoRA branch into these kernels, and replaces the attention backward with a hand-written kernel. To protect the LLM, TinyTune checks for chat requests at the end of the forward pass and after each block of the backward pass, drops the in-flight step when a request arrives, and recomputes that step after the answer. On an Apple M5 Max, TinyTune trains a FLUX.2-klein-base-4B DreamBooth LoRA 1.79× faster than mflux in bf16 at 512² (1.77× at 1024²) with the same quality, and its attention backward is 1.5–1.8× faster than MLX. With training in the background, the LLM decodes 3.2× faster than when both jobs run together and its first token arrives 2.1× sooner than with step-level yielding, while training keeps 90% of its solo speed.
 
 ## 1. Introduction
 
@@ -106,11 +106,19 @@ W8A8G8 training matches bf16 on all three metrics. Both LoRA arms sit far above 
 
 ### 4.5 Resolution 1024²
 
-TBD (1024² S/(F+O), running).
+We repeat the end-to-end comparison of Section 4.1 at 1024² on the monster toy subject (5 images), with the same 500 steps, rank, LoRA layers and order S F FO FO F S, no gradient checkpointing, and all three arms at the same commit. At this resolution the attention sequence grows to N = 4608 and a median step takes 2.1–3.6 s.
+
+| Arm | Wall clock, s (seed 0 / seed 1) | Median step, ms | Peak, GB | GPU clock, MHz |
+|---|---|---|---|---|
+| S (mflux bf16) | 1823.0 / 1817.2 | 3633 / 3624 | 42.17 | 1132 / 1138 |
+| F (W8A8G8 + fused) | 1147.8 / 1155.0 | 2289 / 2299 | 30.24 | 1020 / 1012 |
+| F+O (full system) | 1030.4 / 1031.4 | 2058 / 2060 | 32.11 | 1002 / 1001 |
+
+At 1024², the full system is **1.77×** faster than S on wall clock (paired 1.769 and 1.762), close to the 1.79× at 512². The split between the two rungs shifts, however: in this run S/F is 1.58× and F/(F+O) is 1.12×, against 1.68× and 1.067× at 512², which is consistent with attention taking a larger share of the step at the higher resolution. Peak memory falls from 42.17 GB for S to 32.11 GB for F+O. Unlike at 512², F+O peaks 1.9 GB above F here, and we have not isolated the cause. S ran at a 13% higher GPU clock than F+O, which works against TinyTune, and we again report wall clock without frequency normalization. Although S peaks at 42.17 GB on a 48 GB machine, swap did not grow during any of the six runs and the second half of each S run was not slower than the first, so memory pressure does not inflate the ratio.
 
 ## 5. Limitations
 
-All speed numbers come from one M5 Max with two segments per arm, so they carry no confidence interval, and the end-to-end training speedup is measured only at 512² so far. S is not an official mflux option: we added bf16-linear and bf16-attention switches to the mflux trainer, both of which change numerics, and S quality is scored only in the comparison of Section 4.4. Per-block preemption gives up 2.4 points of training throughput for the shorter wait because each yield discards the in-flight step, and decode with the trainer present remains below solo decode for reasons this run does not isolate. The kernel comparison covers MLX 0.32.4 and PyTorch 2.15 MPS on one machine, and the quality comparison covers two subjects with 6 runs per arm.
+All speed numbers come from one M5 Max with two segments per arm, so they carry no confidence interval, and the end-to-end training speedup is measured on one subject per resolution (dog at 512², monster toy at 1024²). S is not an official mflux option: we added bf16-linear and bf16-attention switches to the mflux trainer, both of which change numerics, and S quality is scored only in the comparison of Section 4.4. Per-block preemption gives up 2.4 points of training throughput for the shorter wait because each yield discards the in-flight step, and decode with the trainer present remains below solo decode for reasons this run does not isolate. The kernel comparison covers MLX 0.32.4 and PyTorch 2.15 MPS on one machine, and the quality comparison covers two subjects with 6 runs per arm.
 
 ## 6. Conclusion
 
@@ -154,7 +162,9 @@ Every number in the text maps to a file or to a #1 post. `results/m5_1127/` is a
 | Tradeoff figure | Figure 1 | `results/m5_1127/tradeoff.png`; #1 7207029776 |
 | DINO / CLIP-I / CLIP-T means for S, F+O, no LoRA | Section 4.4 table | `results/m5_1127/quality_s_vs_fo.json`, `arm_mean`; #1 7208205287 |
 | Quality setup: can 5/6/7, clock 3/4/5, 25 prompts, inference seed 0, 6 runs | Section 4.4 | #1 7208205287 |
-| 1024² placeholder | Section 4.5 | #1 7208306361 |
+| 1024² S/(F+O) 1.77× (paired 1.769 / 1.762), S/F 1.58×, F/(F+O) 1.12×; wall clock, median step, peak 42.17 / 30.24 / 32.11 GB, MHz for six runs; F+O 1.9 GB above F; S clock 13% higher; swap not growing, S second half not slower | Abstract, Section 4.5, Section 5 | `results/m5_1127/e4_summary.json` (`ratios["S/FO"].total` / `.per_group`, `ratios["S/F"].total`, `ratios["F/FO"].total`; `items[*].total_s` / `median_ms` / `peak_gb` / `gpustat` / `swap_before_gb` / `swap_after_gb` / `first_half_median_ms` / `second_half_median_ms`); lead 23:5x #1 7210200050. Recompute: `python3 inkling/work/M5/e4/compare.py`, `python3 inkling/work/M5/e4/analyze.py` |
+| 1024² setup: monster toy (5 images, 1440 → 1024), 500 steps, same config as 512², order S F FO FO F S, commit `dd4a7d2`, queue items `24_M5L_t1024_*` (kind=t) | Section 4.5 | `inkling/work/K2j/mflux_klein_base4b_1024_60.json`; #1 7210200050 |
+| Median step 2.1–3.6 s at 1024² | Section 4.5 | `results/m5_1127/e4_summary.json` `items[*].median_ms` (2058–3633) |
 | Base versus LoRA image, prompts, monster 500 steps, can/clock 498 steps at seeds 6/3 | Figure 2 | `/Users/Shared/dev/scratch/obs_mfa/basevslora/`; `results/report/base_vs_lora.png`; #1 7205508985 |
 | Workflow 1.520×, 696.2 / 458.0 s | Appendix A | `results/m5_1127/workflow_v6_summary.json`, `means`; `results/report/workflow_section.md`; #1 7188137479 |
 | Paired 1.518 / 1.523, P/Q 1.426× / 653.2 s | (not in text) | same file; #1 7188137479 |

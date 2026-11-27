@@ -12,6 +12,7 @@ byte-identical to the originals (SHA-256 below); only the file names of
 | `quality_s_vs_fo.json` | `/Users/Shared/dev/scratch/inkling/work/M5/q/lead_recompute.json` | `2d7fbfae901652f06a72d03ac984c0740314e299e625e1c9af517be1c123a948` | 7208205287 | `arm_mean.{S,O,base}` |
 | `demo_v6_card.json` | `/Users/Shared/dev/scratch/inkling/work/M5/demo/v6/card.json` | `c86aba907006650c7f0cfa82e3cedebba257c83c92f06cdb7331fab38e7198f8` | 7205398794 | `kernels.bwd_ms` |
 | `workflow_v6_summary.json` | `/Users/Shared/dev/scratch/inkling/work/K1/v6/summary_v6.json` | `da5e9e984ae05f980f1d2db3e206fed8574e8513e3cd22317a43d6e3fc7bb679` | 7188137479 | `means.{B,P,Q}.{workflow_s,lora_done_s,agent_pause_s,agent_llm_share,agent_llm_share_no_pause}`; `takes[].{max_total_gib,trainer_peak_metal_gb}` |
+| `e4_summary.json` | `/Users/Shared/dev/scratch/inkling/work/M5/e4/e4_summary.json` | `4fed9d7fec15d63784fef53e312520d1e3393e62686771091537e144aa27df8c` | 7210200050 | `ratios.{S/FO,S/F,F/FO}`, `items[*].{total_s,median_ms,peak_gb,gpustat,swap_before_gb,swap_after_gb,first_half_median_ms,second_half_median_ms}` (copied 11-26 23:5x by DBk) |
 
 Sources that stay outside this directory and are cited by path in the report:
 

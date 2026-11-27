@@ -1,0 +1,138 @@
+{
+ "items": [
+  {
+   "tag": "24_M5L_t1024_1_S_s0",
+   "idx": 1,
+   "arm": "S",
+   "seed": 0,
+   "group": 0,
+   "total_s": 1823.0314485840008,
+   "sum_steps_s": 1816.1320055409997,
+   "median_ms": 3633.2404789991415,
+   "p90_ms": 3696.047915998861,
+   "first_half_median_ms": 3642.0573124996736,
+   "second_half_median_ms": 3626.5653335003663,
+   "peak_gb": 42.165715516,
+   "swap_before_gb": 1.266354749,
+   "swap_after_gb": 1.03940096,
+   "gpustat": "n=5973 gpu_mhz=1132~ p_avg=8.59 gpu_w=28.2(max 44.7) cpu_w=2.6 idle_pct=0.7 die_c_max=79.9",
+   "started_at": "2026-11-26T21:32:55"
+  },
+  {
+   "tag": "24_M5L_t1024_2_F_s0",
+   "idx": 2,
+   "arm": "F",
+   "seed": 0,
+   "group": 0,
+   "total_s": 1147.7715441250002,
+   "sum_steps_s": 1140.1995689169999,
+   "median_ms": 2288.7771250007063,
+   "p90_ms": 2382.8179579995776,
+   "first_half_median_ms": 2315.3476454990596,
+   "second_half_median_ms": 2280.0984165005502,
+   "peak_gb": 30.239169496,
+   "swap_before_gb": 1.03940096,
+   "swap_after_gb": 1.014235136,
+   "gpustat": "n=3780 gpu_mhz=1020~ p_avg=7.23 gpu_w=26.7(max 37.2) cpu_w=1.1 idle_pct=0.1 die_c_max=77.9",
+   "started_at": "2026-11-26T22:04:49"
+  },
+  {
+   "tag": "24_M5L_t1024_3_FO_s0",
+   "idx": 3,
+   "arm": "FO",
+   "seed": 0,
+   "group": 0,
+   "total_s": 1030.4203553749994,
+   "sum_steps_s": 1022.923031708,
+   "median_ms": 2057.711563000339,
+   "p90_ms": 2131.187458000568,
+   "first_half_median_ms": 2084.254249500191,
+   "second_half_median_ms": 2052.741749501365,
+   "peak_gb": 32.106847384,
+   "swap_before_gb": 1.014235136,
+   "swap_after_gb": 0.972229181,
+   "gpustat": "n=3392 gpu_mhz=1002~ p_avg=7.01 gpu_w=26.6(max 35.4) cpu_w=1.1 idle_pct=0.3 die_c_max=77.3",
+   "started_at": "2026-11-26T22:25:27"
+  },
+  {
+   "tag": "24_M5L_t1024_4_FO_s1",
+   "idx": 4,
+   "arm": "FO",
+   "seed": 1,
+   "group": 1,
+   "total_s": 1031.3960298750026,
+   "sum_steps_s": 1024.1086574170004,
+   "median_ms": 2060.483999999633,
+   "p90_ms": 2130.460458000016,
+   "first_half_median_ms": 2086.6653960001713,
+   "second_half_median_ms": 2056.2036664978223,
+   "peak_gb": 32.106847384,
+   "swap_before_gb": 0.972229181,
+   "swap_after_gb": 0.947063357,
+   "gpustat": "n=3387 gpu_mhz=1001~ p_avg=7.00 gpu_w=26.5(max 37.2) cpu_w=1.0 idle_pct=0.3 die_c_max=77.3",
+   "started_at": "2026-11-26T22:44:09"
+  },
+  {
+   "tag": "24_M5L_t1024_5_F_s1",
+   "idx": 5,
+   "arm": "F",
+   "seed": 1,
+   "group": 1,
+   "total_s": 1155.0205842079995,
+   "sum_steps_s": 1147.7084867910016,
+   "median_ms": 2299.029229001462,
+   "p90_ms": 2409.0127080016828,
+   "first_half_median_ms": 2349.953603497852,
+   "second_half_median_ms": 2292.4529789979715,
+   "peak_gb": 30.239169496,
+   "swap_before_gb": 0.947063357,
+   "swap_after_gb": 0.938674749,
+   "gpustat": "n=3811 gpu_mhz=1012~ p_avg=7.12 gpu_w=26.3(max 36.5) cpu_w=1.1 idle_pct=0.1 die_c_max=78.7",
+   "started_at": "2026-11-26T23:02:51"
+  },
+  {
+   "tag": "24_M5L_t1024_6_S_s1",
+   "idx": 6,
+   "arm": "S",
+   "seed": 1,
+   "group": 1,
+   "total_s": 1817.1552068339988,
+   "sum_steps_s": 1810.298006709003,
+   "median_ms": 3624.358207998739,
+   "p90_ms": 3679.95804200109,
+   "first_half_median_ms": 3639.1988539999147,
+   "second_half_median_ms": 3615.630895998038,
+   "peak_gb": 42.165715516,
+   "swap_before_gb": 0.938674749,
+   "swap_after_gb": 0.930286141,
+   "gpustat": "n=5970 gpu_mhz=1138~ p_avg=8.67 gpu_w=28.6(max 46.6) cpu_w=2.6 idle_pct=0.7 die_c_max=80.1",
+   "started_at": "2026-11-26T23:23:52"
+  }
+ ],
+ "ratios": {
+  "S/FO": {
+   "total": 1.7655241666811252,
+   "median": 1.7623249250725128,
+   "per_group": [
+    1.7692114087949549,
+    1.7618404126048695
+   ]
+  },
+  "S/F": {
+   "total": 1.5807708436337,
+   "median": 1.5819322192329939,
+   "per_group": [
+    1.588322569866273,
+    1.5732665128907868
+   ]
+  },
+  "F/FO": {
+   "total": 1.1168754622414054,
+   "median": 1.1140331448126033,
+   "per_group": [
+    1.11388671442471,
+    1.1198613827784263
+   ]
+  }
+ }
+}
