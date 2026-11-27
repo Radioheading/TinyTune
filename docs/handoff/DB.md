@@ -1,3 +1,23 @@
+# HANDOFF DB(11-27 03:1x;DBm,Opus 5.5,接 DBl;demo v6 按观察员 03:0x 改五处，学 QDA demo)
+## 本班(DBm)结论
+- **demo v6 按观察员 03:0x(#1 7212932276)改了五处，整片已重渲;等观察员用 codex 对着 QDA demo 逐帧审，审过才交用户。**
+  - 成片 `inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,59.07 s,-17.9 LUFS(LRA 8.5 LU),1920×1080 30 fps。12 帧 `v6/out/v6_full/frames_12.png`;VC 对照 `vs_vc.png`;**QDA 并排** `vs_qda.png`(9 对，脚本 `v6/tools/vs_qda.py FILM OUT`);前后对比 `before_after_DBm.png`(上 02:40 版，下新版)。
+  - QDA 笔记 `v6/QDA_NOTES.md`(字号、边距、每屏元素、转场);QDA 抽帧在 `v6/qda_frames/`。
+  - **旧版备份(观察员 02:5x 判过通过的 02:40 版)**:成片 `out/tinytune_demo_v6_0240.mp4`;`v6/` 下改过的文件都有 `*.bak_0240`(card.json、style.json、lib.py、render.py、timeline_v6.json、live.json、make_full.sh、contact.py、scenes/*.py);旧 12 帧 / VC 对照 `v6/out/v6_full/{frames_12,vs_vc}_0240.png`。
+- **版式(三招屏、实测屏统一)**:一行页头 = 左边 kicker 胶囊 + 76 px 标题(Lato 700,原 64 px / 900),中线 y = 150;数字卡在同一行右对齐到 x = 1800,大数(80 px)和标题同一基线，说明 36 px、小字 32 px 叠在下面;图放进一张居中白卡(x 120–1800,y 340–985)。淡入 0.4 s / 上移 10 px,淡出 0.3 s 不移动(学 QDA)。常量都在 `scenes/common.py`(`HEAD_MID`、`BODY`、`stat_card`、`fade_in`、`scene_alpha`)。
+- 五处:
+  1. **s2_hook**:左边聊天窗用 e3 实测一轮(block_yield 臂第 0 问，答案前 11 个 token 到 "logic," 加 "…",按记录时间 1× 回放),下面 "LoRA training · step 142 / 500"(示意，不是测量值);右边一张卡竖排三个数 1.79× faster / 19.9 → 13.2 GB GPU memory / 0.13 s LLM first token。为守 15 词删掉第二行 "Keep using your local LLM."(5 词)。
+  2. **三张卡都是"数字 + 说明"**,说明 36 px;"GPU memory" 写明是显存。
+  3. **s4 选 A**:列标 "512×512 image" / "1024×1024 image",表格左上角写 "ms per layer"。用 "per layer" 不用 "per transformer block":测的是单次 (1,24,N,128) bf16 attention 反向，不是整个 block。为守 15 词，标题改成 "Fused attention backward."(原 "Fused kernels + our attention backward.");完整轴标题 8 词放不下。没选 B:357 s 是 abl60 J 臂，和 e1 拼一条阶梯不合规。
+  4. **数字卡与标题同高、右对齐**,三屏统一(大数基线 = 标题基线)。
+  5. 字号整体放大、每屏一张卡、居中;s1 / s2b / s7 也按 QDA 居中排。
+- 每屏字数:7 / 15 / 13 / 15 / 15 / 15 / 14(聊天原文另计)/ 13 / 13。最小字号 28 px(只剩 s6 的 "first token"、"+9 s"、步数);改过的部分都 ≥ 30 px。数字都没动。
+- **card.json**:`hook` 改了格式(`headline`、`chat`、`bar`、`stats`,去掉 `chips`);int8 / kernels / yield 没变。`artifacts/demo/build.py` 只读后三者，不用改。Artifact 页没重建，没发布。
+## 下一步
+1. 等观察员审。要改:`cd inkling/work/M5/demo/v6 && SCENES="<屏>" ./make_full.sh`(queue_free.sh 为 free 时，约 17 s),再 `.venv/bin/python tools/vs_qda.py ../out/tinytune_demo_v6.mp4 out/v6_full/vs_qda.png`。
+2. 想恢复 "Keep using your local LLM." 的话：把 s2_hook 拉到 4 小节、s2b 缩到 3 → 2 小节(鼓点仍在 bar 8),分两拍出字;或让观察员定删哪几个词。
+3. 回到 02:40 版：把 `*.bak_0240` 拷回原名，再跑 `./make_full.sh`。
+
 # HANDOFF DB(11-27 02:4x;DBl,Opus 5.5,接 DBk;demo v6 改四处)
 ## 本班(DBl)结论
 - **demo v6 按观察员 02:4x(#1 7212609484)改了四处，已重渲。交付帖 #1 7212717876;等观察员看 12 帧，看过之前不交给用户。**
