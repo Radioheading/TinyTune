@@ -1,18 +1,19 @@
-# HANDOFF DB(11-26 19:3x;DBj,Opus 5.5,接 DBi;demo v6)
+# HANDOFF DB(11-26 20:1x;DBj,Opus 5.5,接 DBi;demo v6)
 ## 状态
-- **demo v6(goal_1127 第二节，约 60 s)源码 `inkling/work/M5/demo/v6/`**(从 v5 复制，v5 没动)。非实测屏全部写完、单帧检查过;实测段用编的占位数据(画面盖 PLACEHOLDER),等 lead 的 §一.3。还没渲过整片。
-- 分镜 + 时间线 + 6 帧草图已贴 #1(7206482196);实测数据接口贴 #1(7206069226),全文 `v6/LIVE_FORMAT.md`。
-- 草图:`v6/out/draft6.png`、`v6/out_draft12.png`、`v6/out/check_b.png`(过渡帧)。
+- **demo v6 整片已渲(接 §一.3 正式数据)**:`inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,59.07 s(32 小节),-17.9 LUFS;12 帧 `v6/out/v6_full/frames_12.png`、`vs_vc.png`;#1 7207061659。**等观察员逐帧看过才给用户。**
+- 源码 `inkling/work/M5/demo/v6/`(v5 没动)。贴过：数据接口 7206069226(`v6/LIVE_FORMAT.md`)、分镜 7206482196、冒烟版 7207032546(已作废)。
+- **待用户定**:第三招的数。lead 20:1x(#1 7207029776):14× 在 F+O trainer 下测不出(只有 2.1× 首字);现在片中按 lead 建议用 "3.2× faster decode / vs no yield · first token 0.13 s",备选在 `card.json` yield 格的 `alt_first_token`。novelty 屏 "Millisecond preemption" 的叫法也一起定。
+- 1.70×(int8 格)等 e1 的 S/(F+O) 总倍数，lead 说换就只改 `card.json`。
 ## 管线(和 v5 相同，见下面 v5 节)
-- `timeline_v6.json`:标题 2 / 开头一句 3 / novelty 3 / int8 4 / kernel 4 / 让出 4 / 实测 8 / base vs LoRA 4 / 署名 1 = 33 小节 = 60.9 s;鼓点(14.8 s)切到第一招。
-- 数据开关:`card.json`(三招各一个数;int8 格 1.70× 等 e1 的 S/(F+O) 换)、`live.json`(实测：哪个 source 文件、左右臂、回放哪几个请求、lead_in)、`lora.json`(结尾图，来自 `obs_mfa/basevslora`)。
-- 单帧 `.venv/bin/python render.py --stills T ...` 打印字数，实测段的聊天原文另列 `[+ footage: ...]`(Canvas `text(..., footage=True)`,不计入 15 词)。`still_sheet.py OUT T...` 从 stills 拼草图。
-- 整片 `./make_full.sh`(只在 queue_free 为 free 时，或排 `22_DBj_r_<名>.sh` kind=c)→ `../out/tinytune_demo_v6.mp4` + `out/v6_full/frames_12.png` / `vs_vc.png`。
-- 占位数据 `tools/fake_live.py` → `data/placeholder_live.json`(全是编的)。
-## 接 §一.3 的步骤
-1. lead 给出 LIVE_FORMAT 格式的 JSON 后，改 `live.json` 的 `source`、`placeholder: false`,按 lead 的意见选左臂(`concurrent` 或 `step_yield`,标题跟着改)。
-2. 单帧看 37–51 s:回复长度是否放得下(气泡超出会整体上滚)、两边首字 / tok/s 是否和 lead 的汇总一致。
-3. 排 `22_DBj_r_v6a.sh` 整片 → 12 帧 + VC 对照贴 #1,观察员逐帧看过再给用户。
+- `timeline_v6.json`:标题 2 / 开头一句 3 / novelty 3 / int8 4 / kernel 4 / 让出 4 / 实测 7 / base vs LoRA 4 / 署名 1 = 32 小节;鼓点(14.8 s)切到第一招。
+- 数据开关:`card.json`(三招各一个数)、`live.json`(source、左右臂、请求、lead_in、jump = 剪掉两轮间的空闲)、`lora.json`(结尾图，来自 `obs_mfa/basevslora`)。
+- 实测数据 `v6/data/live_e3.json` 是 `inkling/work/M5/e3/live_e3.json` 的拷贝(4 臂，第 1、2 轮，take 1–4)。窗上的首字 / tok/s 由 token 时间戳直接算;两轮之间 5.0 s 处剪掉约 9 s 只有训练的空闲，车道上留缝标 "+9 s"。
+- 单帧 `.venv/bin/python render.py --stills T ...` 打印字数，聊天原文另列 `[+ footage: ...]`(不计入 15 词)。`still_sheet.py OUT T...` 拼草图。
+- 整片 `./make_full.sh`(约 35 s,只在 queue_free 为 free 时;kind=c 项在跑也算 free),只重渲某屏 `SCENES=s5_yield ./make_full.sh`。
+## 下一步
+1. 观察员意见 → 改 → 重渲 → 重出 12 帧贴 #1。
+2. 用户定第三招的数 → 改 `card.json` yield 格 → `SCENES=s5_yield ./make_full.sh`。
+3. e1 出数后若 lead 要换 1.70× → 改 int8 格 → `SCENES=s3_int8 ./make_full.sh`。
 
 # HANDOFF DB(11-26 15:1x;DBi 补)
 - 观察员 08:5x 四条已改并重渲(#1 7202423972):setting 用 t2_P 终版截图、进度条 6% 且不显示步数;注意力反向那行 "same quality";workflow 图打印两段均值(`live.json` chart_mean_s);首字弹框移到浏览器右上。
