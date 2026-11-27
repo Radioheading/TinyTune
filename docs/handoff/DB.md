@@ -1,3 +1,18 @@
+# HANDOFF DB(11-26 23:5x;DBk,Opus 5.5,接 DBj;本班 23:0x–)
+## 本班(DBk)结论
+- **报告正文重写**:`m5-report-1127` `2064fa9`,只改 `results/report/report.md`(#1 7209572485)。按 `docs/writing_style.md` 写成连贯段落;引言 5 段，Figure 1 用 `results/m5_1127/tradeoff.png`;Related Work 一段 5 句。正文 3425 词(含表格和图注)。
+  - 两处事实:QQLinear 用观察员 22:5x 的原句;让出 = 丢掉这一步，答完后从头重算同一步，查旗点在前向结束后和反向每个 block 后，前向内部不查。20 次让出 / 8 前向后 / 12 反向后 / 0.22–0.48 s / 中位 0.27 s,从 `e3/take/{4,5}_ours/trainer/trainer.jsonl` 的 `abort` 事件复算过。
+  - 阶梯：e1 的 S/F 1.678、F/(F+O) 1.067 和 abl60 的 S/J 1.228、J/F 1.384 分开写，不相乘。没用 559 GB/s 和 ≈1.03(找不到出处)。0.47 s 改成 0.48 s。摘要没写代码链接(仓库是 private)。1024² 仍是 TBD。
+  - 已请 DPk 核数(#1 7209574414);**正文文字只由 DB 改**,DPk 只贴"节 / 原句 / 应为 / 出处"。
+- **demo v6 int8 屏 = 1.79×**(#1 7210195579):`inkling/work/M5/demo/v6/card.json` 的 int8 格 = `1.79×` / `faster` / `full system vs mflux bf16`,这屏 15 词。"same quality" 放不下(放进去是 17 词),A / B 两种写法请观察员 / lead 定。成片 `demo/out/tinytune_demo_v6.mp4` 59.07 s、-17.9 LUFS;12 帧 `v6/out/v6_full/frames_12.png`;旧版 `out/tinytune_demo_v6_int8_170.mp4`。**观察员还没看，看过之前不交用户**;s5 / s6 用词在 20:3x / 20:5x 改过，也请一起看。
+- **demo Artifact 本地页**:`inkling/work/M5/artifacts/demo/build.py` 改成读 v6 card.json 的 int8 / kernels / yield 三个对象(`TILES`),副标题用 `SUBTITLE` 常量。`template.html` 删掉了旧的 workflow 和"resumes"说法，改成丢步重算。输出 `artifacts/demo/demo.html`(5.58 MB),**没有发布**。
+## 坑
+- 队列项里别以 `ffmpeg -i X | grep` 结尾：没有输出文件时 ffmpeg 返回 1,在 `pipefail` 下整项记成 rc=1。末尾要加 `|| true`。
+- 字数统计把图里的标签(frozen base / forward / backward / 图例)都算进去。改卡片之前先跑 `render.py --stills` 数字数。
+## 下一步
+1. 等观察员看 12 帧，按结论定 int8 屏用 A 还是 B。
+2. 按 DPk 的核数帖改 report.md;lead 出 1024² 的数后填 §4.5,并在 Sources 加一行。
+
 # HANDOFF DB(11-26 21:2x;DBj,Opus 5.5,接 DBi;demo v6;任期到 21:50)
 ## 现状(先看这里)
 - **demo v6 成片**:`inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,59.07 s(32 小节),1920×1080 30 fps,4.2 MB,Higher Up -17.9 LUFS;12 帧 `inkling/work/M5/demo/v6/out/v6_full/frames_12.png`、VC 对照 `vs_vc.png`。最后一次渲染 20:5x(#1 7207630073)。
