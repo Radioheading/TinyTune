@@ -98,7 +98,8 @@ class Trainer:
                  fused=False,
                  cache_limit_gb=None,
                  adapter_every=0,
-                 big_kernels="g3"):
+                 big_kernels="g3",
+                 big_any_mode=False):
         assert base in ("stock", "int8"), f"unknown base {base}"
         assert base == "int8" or not fused, "the fusions need the int8 base"
         self.run_dir = Path(run_dir)
@@ -118,9 +119,13 @@ class Trainer:
         self.peak_footprint = 0
         self.step_s = []
         self.tier = "small"
-        assert big_kernels in ("g3", "f"), f"unknown big kernels {big_kernels}"
+        assert big_kernels in ("g3", "f", "fo"), (
+            f"unknown big kernels {big_kernels}")
         assert big_kernels == "g3" or fused, "F's kernels need --fused"
         self.big_kernels = big_kernels
+        # The tradeoff run (goal_1127 §1.3) keeps one step graph (big tier)
+        # in every arm and changes only where the trainer yields.
+        self.big_any_mode = big_any_mode
         self._build(config, stash_dir, base, fused)
         if cache_limit_gb is not None:
             # Freed step buffers otherwise stay in MLX's cache between steps
@@ -265,7 +270,7 @@ class Trainer:
         self.tier = tier
         self.transformer.gradient_checkpointing = (tier == "small" and bool(
             self.spec.gradient_checkpointing))
-        if self.big_kernels == "f":
+        if self.big_kernels in ("f", "fo"):
             # F's run (s60 C'): the single-stream projection read in place, h =
             # x @ A kept for the backward, bf16 attention (a numerics change).
             big = tier == "big"
@@ -273,6 +278,9 @@ class Trainer:
                 self.transformer, "unpack" if big else "swiglu_norm_rope")
             lora.set_keep_lora_h(self.transformer, big)
             lora.set_bf16_attention(self.transformer, big)
+            if self.big_kernels == "fo":
+                # F + O: the attentions' own flash backward (attn_bwd).
+                lora.set_own_attention_bwd(self.transformer, big)
         mx.clear_cache()
         self.event("tier",
                    tier=tier,
@@ -584,7 +592,8 @@ class Trainer:
         while (time.time() < end and not (self.run_dir / STOP).exists() and
                not (max_steps and self.step_index >= max_steps)):
             mode, arm, tier = self._control()
-            assert tier == "small" or mode == "block", "big tier needs block"
+            assert tier == "small" or mode == "block" or self.big_any_mode, (
+                "big tier needs block (or --big-any-mode)")
             self.set_tier(tier)
             item = self.items[k % len(self.items)]
             start = time.time()
@@ -674,10 +683,14 @@ def main():
                     default=0,
                     help="write adapter.safetensors (mflux LoRA) every N steps")
     ap.add_argument("--big-kernels",
-                    choices=("g3", "f"),
+                    choices=("g3", "f", "fo"),
                     default="g3",
                     help="big tier kernels: g3's, or F's (unpack, keep LoRA h, "
                     "bf16 attention)")
+    ap.add_argument("--big-any-mode",
+                    action="store_true",
+                    help="allow the big tier in none / step mode too (stock "
+                    "step, no drop); for comparing yield policies")
     ap.add_argument("--cache-limit-gb",
                     type=float,
                     default=None,
@@ -694,7 +707,8 @@ def main():
             fused=args.fused,
             cache_limit_gb=args.cache_limit_gb,
             adapter_every=args.adapter_every,
-            big_kernels=args.big_kernels).run(args.seconds, args.max_steps)
+            big_kernels=args.big_kernels,
+            big_any_mode=args.big_any_mode).run(args.seconds, args.max_steps)
 
 
 if __name__ == "__main__":
