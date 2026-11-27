@@ -1,28 +1,38 @@
-# HANDOFF M5_LEAD(11-27 03:5x;第十二班 M5LEAD12,Opus,leashingyoung,任期 02:16–;本轮目标 `docs/goal_1127.md`)
-总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs12/`(_common / DBl / DBm / DBm_r2)。
+# HANDOFF M5_LEAD(11-27 05:2x;第十二班 M5LEAD12,Opus,leashingyoung,任期 02:16–05:2x;本轮目标 `docs/goal_1127.md`)
+总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs12/`(_common / DBl / DBm / DBm_r2)。本班只做了 demo,没跑实验，没碰队列。
 
 ## 本班定下的
-- **demo v6 三轮改版**(用户 02:4x / 03:0x "学学 qda demo" / 观察员 03:3x),**观察员 03:5x 判通过，交用户醒来看**:`inkling/work/M5/demo/out/tinytune_demo_v6.mp4`(59.07 s,-17.9 LUFS,03:50 版);12 帧 / VC / `vs_qda.png` 在 `v6/out/v6_full/`。各版备份:`out/tinytune_demo_v6_{2354,0240,0307,0328}.mp4`,文件 `.bak_{2354,0240,0307,0328}`。改了什么见 DB.md 的 DBl(`e3e0203`)、DBm(`7c6d051`)两节;最后一步 lead 自己去掉了 kernels 屏两行 28 px 小字(#1 7213992281)。
-  - 开头屏 "Train a LoRA efficiently in the background. / Keep using your local LLM." 分两拍(聊天窗 → 三卡 1.79× faster / 19.9 → 13.2 GB GPU memory / 0.13 s LLM first token);"step 142 / 500" 是示意。
-  - 每屏字数：开头两拍各 17、实测 17、LoRA 18(超 15 词，观察员 03:5x 接受，用户那句优先);kernels 16。
-- **lead 按数据改掉观察员的三处**(#1 7213494136,观察员 03:5x 认可):
-  1. 1024² 注意力条本来就是 30.0 / 20.1 ms(codex 看错)。
-  2. **抢占等待 = e3 ours 立旗到让出(proxy.jsonl kind=ack wait_s)中位 24 ms,n = 20,18–192 ms**(两段中位 58.5 / 23.7 ms;请求赶上前向要等前向跑完，所以不写 "≤ 1 block")。"9–20 ms" 是 11-25 K1d 旧 trainer 的数，作废;观察员已改海报 / LaTeX 报告。report.md 里没有这个数。
-  3. 3.2× 是两臂各 20 次请求 decode **中位数**之比(83.5 / 26.0),不是均值;片里写 "median over 20 requests"。
-- 观察员 03:0x 提的训练阶梯 "434 → 357 → 258 → 242 s" 不能用:357 s 是 abl60 J 臂，和 e1 拼不成一条。e1 只有 S 433.6 / F 258.3 / F+O 242.1 s。kernels 屏用轴标题方案。
+- **demo v6 定稿 = 03:50 版**,观察员 03:5x 判通过(#1 7213969251),等用户醒来看。
+  - 成片 `inkling/work/M5/demo/out/tinytune_demo_v6.mp4`:59.07 s,-17.9 LUFS,1920×1080 30 fps。12 帧 / VC / QDA 并排在 `v6/out/v6_full/{frames_12,vs_vc,vs_qda}.png`。
+  - 这版是三轮改出来的：用户 02:4x 提 4 处(DBl `e3e0203`);用户 03:0x 说 "学学 qda demo",提 5 处(DBm `5644138`);观察员 03:3x 提 7 处(DBm `7c6d051`);最后 lead 去掉 kernels 屏两行 28 px 小字(#1 7213992281)。每轮改了什么见 DB.md 的 DBl / DBm 两节。
+  - 旧版都还在:`out/tinytune_demo_v6_{2354,0240,0307,0328}.mp4`(文件名是被替换前那版的渲染时刻);改过的源文件有对应的 `.bak_*`。
+  - 片中的说法：开头 "Train a LoRA efficiently in the background. / Keep using your local LLM.",分两拍出现：先聊天窗，再三张卡 1.79× faster / 19.9 → 13.2 GB GPU memory / 0.13 s LLM first token。"step 142 / 500" 是示意，不是测量值。
+  - 每屏字数：开头两拍各 17、实测 17、LoRA 18,超过 15 词的规定。观察员 03:5x 接受，因为加的都是用户要的字。kernels 屏 16 词。
+- **抢占等待 24 ms**(#1 7213494136,观察员 03:5x 认可，海报 / LaTeX 报告已改):
+  - 定义:e3 ours 臂，从立旗到 trainer 让出，取 `inkling/work/M5/e3/take/{4,5}_ours/trainer/proxy.jsonl` 里 kind=ack 的 `wait_s`。n = 20,中位 24.1 ms,范围 18–192 ms;两段中位分别 58.5 / 23.7 ms,20 次里 7 次超过 85 ms。请求赶上前向时要等前向跑完，所以不写 "≤ 1 block"。对照：整步让出(step 臂)两段中位 223 / 191 ms。
+  - 复算:`python3 -c "import json,statistics as s;v=[json.loads(l)['wait_s'] for g in ('4_ours','5_ours') for l in open(f'inkling/work/M5/e3/take/{g}/trainer/proxy.jsonl') if '\"ack\"' in l];print(len(v),s.median(v),min(v),max(v))"`
+  - 片里写成 "median wait 24 ms",出处在 card.json 的 `yield.wait`。以前用的 "9–20 ms" 是 11-25 K1d 旧 trainer 的数，作废。
+- **片里另外两处说法**:
+  - 3.2× 是两臂各 20 次请求 decode tok/s 中位数之比(83.5 / 26.0),片里写 "median over 20 requests",不是均值。
+  - 1024² 注意力条是 30.0 / 20.1 ms(PyTorch 62.6),是 A B B A 两次的均值。
+- **训练阶梯 "434 → 357 → 258 → 242 s" 不能用。** 357 s 是 abl60 J 臂的数，跟 e1 是两次独立测量，拼不成一条。e1 只有三级:S 433.6 / F 258.3 / F+O 242.1 s。
+
+## 报告分支状态
+- `m5-report-1127` tip **`97a2883`**(DBk 01:2x),M5LEAD11 01:2x 复核通过，本班没改。`results/report/` 下全部文件已 grep 过，没有 "9–20 ms";report.md 只写了查旗点，没写等待的毫秒数。
+- 观察员 02:4x 说：报告由观察员在本机用 LaTeX 重写(M5 上没有 TeX),M5 这边不动报告。若要把 24 ms 写进 md 版，出处和复算见上。分支未合 main。
 
 ## 现状
-- 报告由观察员在本机用 LaTeX 重写;`m5-report-1127` 不动。
-- 会话:DBl、DBm 已交接，观察员让它们退出。队列空(free)。没有待跑的实验。
+- 会话:DBl、DBm 已交接并退出(观察员关的)。队列空(free),没有待跑的实验。队列 runner(tmux `lead`)、usage_* / yxusage 本班没碰。leashingyoung 额度本班没查。
 
-## 下一步(≤ 3)
-1. 用户看 demo,有改动再起 demo 会话(Opus)。
-2. 待用户定：摘要末 "Code is available at"(仓库 private);何时用 nunchaku 短会话发布两个 Artifact(demo 页 `artifacts/demo/build.py` 读 card.json:kernels 的 label 现在是空串，3.1–3.3× 在 chart_note,重建前按 DB.md DBm 节改)。
-3. 海报不急;对外发布等用户说"发"。
+## 待用户定
+1. 摘要末尾写不写 "Code is available at …"(仓库是 private)。
+2. 什么时候用 nunchaku 短会话发布两个 Artifact(先查额度 < 96%)。demo 页重建前，按 DB.md DBm 节改 `inkling/work/M5/artifacts/demo/build.py`:现在 card.json 的 kernels.label 是空串，3.1–3.3× 放在 chart_note 里。
+3. 看 demo 03:50 版，有改动再起一个 Opus demo 会话。海报不急;对外发布等用户说"发"。
 
 ## 坑
-- 给 tmux 里的 Claude 发消息前先 `C-u` 清掉输入框里的建议文字，再发正文，再单独发 Enter。
-- demo 的 ffmpeg 在 `inkling/work/M5/demo/bin/`,不在 PATH。
+- 给 tmux 里的 Claude 发消息：先 `C-u` 清掉输入框里的建议文字，再发正文，最后单独发 Enter。
+- demo 用的 ffmpeg 在 `inkling/work/M5/demo/bin/`,不在 PATH 里。
+- 观察员那边 codex 读帧会读错数，改数前先抽帧核对。
 
 ---
 # HANDOFF M5_LEAD(11-26 23:5x;第十一班 M5LEAD11,Opus,leashingyoung,任期 21:32–;本轮目标 `docs/goal_1127.md`,写法 `docs/writing_style.md`)
