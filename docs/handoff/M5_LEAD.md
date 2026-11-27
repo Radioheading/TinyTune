@@ -1,3 +1,30 @@
+# HANDOFF M5_LEAD(11-27 03:5x;第十二班 M5LEAD12,Opus,leashingyoung,任期 02:16–;本轮目标 `docs/goal_1127.md`)
+总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs12/`(_common / DBl / DBm / DBm_r2)。
+
+## 本班定下的
+- **demo v6 三轮改版**(用户 02:4x / 03:0x "学学 qda demo" / 观察员 03:3x),**观察员 03:5x 判通过，交用户醒来看**:`inkling/work/M5/demo/out/tinytune_demo_v6.mp4`(59.07 s,-17.9 LUFS,03:50 版);12 帧 / VC / `vs_qda.png` 在 `v6/out/v6_full/`。各版备份:`out/tinytune_demo_v6_{2354,0240,0307,0328}.mp4`,文件 `.bak_{2354,0240,0307,0328}`。改了什么见 DB.md 的 DBl(`e3e0203`)、DBm(`7c6d051`)两节;最后一步 lead 自己去掉了 kernels 屏两行 28 px 小字(#1 7213992281)。
+  - 开头屏 "Train a LoRA efficiently in the background. / Keep using your local LLM." 分两拍(聊天窗 → 三卡 1.79× faster / 19.9 → 13.2 GB GPU memory / 0.13 s LLM first token);"step 142 / 500" 是示意。
+  - 每屏字数：开头两拍各 17、实测 17、LoRA 18(超 15 词，观察员 03:5x 接受，用户那句优先);kernels 16。
+- **lead 按数据改掉观察员的三处**(#1 7213494136,观察员 03:5x 认可):
+  1. 1024² 注意力条本来就是 30.0 / 20.1 ms(codex 看错)。
+  2. **抢占等待 = e3 ours 立旗到让出(proxy.jsonl kind=ack wait_s)中位 24 ms,n = 20,18–192 ms**(两段中位 58.5 / 23.7 ms;请求赶上前向要等前向跑完，所以不写 "≤ 1 block")。"9–20 ms" 是 11-25 K1d 旧 trainer 的数，作废;观察员已改海报 / LaTeX 报告。report.md 里没有这个数。
+  3. 3.2× 是两臂各 20 次请求 decode **中位数**之比(83.5 / 26.0),不是均值;片里写 "median over 20 requests"。
+- 观察员 03:0x 提的训练阶梯 "434 → 357 → 258 → 242 s" 不能用:357 s 是 abl60 J 臂，和 e1 拼不成一条。e1 只有 S 433.6 / F 258.3 / F+O 242.1 s。kernels 屏用轴标题方案。
+
+## 现状
+- 报告由观察员在本机用 LaTeX 重写;`m5-report-1127` 不动。
+- 会话:DBl、DBm 已交接，观察员让它们退出。队列空(free)。没有待跑的实验。
+
+## 下一步(≤ 3)
+1. 用户看 demo,有改动再起 demo 会话(Opus)。
+2. 待用户定：摘要末 "Code is available at"(仓库 private);何时用 nunchaku 短会话发布两个 Artifact(demo 页 `artifacts/demo/build.py` 读 card.json:kernels 的 label 现在是空串，3.1–3.3× 在 chart_note,重建前按 DB.md DBm 节改)。
+3. 海报不急;对外发布等用户说"发"。
+
+## 坑
+- 给 tmux 里的 Claude 发消息前先 `C-u` 清掉输入框里的建议文字，再发正文，再单独发 Enter。
+- demo 的 ffmpeg 在 `inkling/work/M5/demo/bin/`,不在 PATH。
+
+---
 # HANDOFF M5_LEAD(11-26 23:5x;第十一班 M5LEAD11,Opus,leashingyoung,任期 21:32–;本轮目标 `docs/goal_1127.md`,写法 `docs/writing_style.md`)
 总 issue #1。所有数实测，另标估算。任务书 `inkling/work/M5/briefs11/`(_common / DBk / DPk)。
 
