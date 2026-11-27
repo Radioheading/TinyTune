@@ -1,6 +1,6 @@
 # TinyTune: Native W8A8G8 LoRA Training on a MacBook with Millisecond-Level Preemption
 
-Results on one Apple M5 Max (48 GB), MLX 0.32.4, powermode 2. A value is "measured" when it is a direct wall-clock or step-time reading. An "estimated" value is labelled in place.
+Main results on one Apple M5 Max (48 GB), MLX 0.32.4, powermode 2. A value is "measured" when it is a direct wall-clock or step-time reading. An "estimated" value is labelled in place.
 
 ## Abstract
 
@@ -160,7 +160,7 @@ This number depends on the script. It contains five 30 s simulated user pauses, 
 
 ## Appendix B: The 14× first token
 
-The 14× first token comes from an earlier measurement. The trainer was mflux bf16 with gradient checkpointing, so one step took seconds. The machine had 48 GB. The request arrived 10% into a step, and it was a hot request. In that cell, per-block preemption answered 14.08× sooner than whole-step yielding.
+The 14× first token comes from a measurement on 11-24. The trainer was mflux bf16 with gradient checkpointing, so one step took seconds. The machine had 48 GB. The request arrived 10% into a step, and it was a hot request. In that cell, per-block preemption answered 14.08× sooner than whole-step yielding.
 
 With the current F+O trainer the same comparison is 2.1× (Section 4.3). The step is about 0.47 s, so there is less of a step left to wait for. The 14× is not comparable to the numbers in Section 4 and is not a headline.
 
@@ -189,8 +189,9 @@ Every number in the text maps to a file or to a #1 post. `results/m5_1127/` is a
 | 1.70× (1.699×) earlier S/F ablation | Section 4.1 | `results/abl60.json`; #1 7176334782 |
 | Attention backward ms, N 1536 / 4608 | Section 4.2 table | `results/m5_1127/demo_v6_card.json`, `kernels.bwd_ms`; #1 7205398794 |
 | Ours/MLX 1.77× / 1.50×, ours/PyTorch 3.3× / 3.1× | Section 4.2 | same file, ratios of `kernels.bwd_ms`; #1 7205398794 |
-| Shape (1,24,N,128), bf16, A B B A, two runs | Section 4.2 | #1 7205398794 |
-| Flash forward slower by 15–25%; fwd+bwd 1.25–1.5×; PyTorch clock 3–8% higher | Section 4.2 | #1 7205398794 |
+| Shape (1,24,N,128), bf16, A B B A, two runs, MLX 0.32.4 / PyTorch 2.15 MPS | Section 4.2 | `results/m5_1127/demo_v6_card.json`; #1 7205398794 |
+| Flash forward 0.93–0.99 vs 0.75–0.86 ms (N=1536), 9.8–10.1 vs 8.0–8.2 ms (N=4608); 15–25% slower; fwd+bwd 1.25–1.5×; PyTorch clock 3–8% higher | Section 4.2 | #1 7205398794 |
+| Setup: 40 s solo, 10 turns over 150 s, 3.5k-token turn 0, order A B C D D C B A, 2 segments | Section 4.3 | #1 7207029776 |
 | Follow-up first token, decode, training speed per arm | Section 4.3 table | `results/m5_1127/e3_summary.json`, `*.ttft_hot_median_s`, `*.decode_median_tok_s`, `*.train_rel`; #1 7207029776 |
 | 3.2× decode, 2.1× first token, 90% training | Section 4.3 | ratios of the preceding row; #1 7207029776 |
 | 10 yields per segment, 0.2–0.4 s dropped per request, 2.4 points | Section 4.3 | #1 7207029776 |
@@ -199,7 +200,7 @@ Every number in the text maps to a file or to a #1 post. `results/m5_1127/` is a
 | DINO / CLIP-I / CLIP-T means for S, F+O, no LoRA | Section 4.4 table | `results/m5_1127/quality_s_vs_fo.json`, `arm_mean`; #1 7208205287 |
 | Quality setup: can 5/6/7, clock 3/4/5, 25 prompts, inference seed 0, 6 runs | Section 4.4 | #1 7208205287 |
 | 1024² placeholder | Section 4.5 | #1 7208306361 |
-| Base versus LoRA image and prompts | Section 4.6 | `/Users/Shared/dev/scratch/obs_mfa/basevslora/`; `results/report/base_vs_lora.png`; #1 7205508985 |
+| Base versus LoRA image, prompts, monster 500 steps, can/clock 498 steps at seeds 6/3 | Section 4.6 | `/Users/Shared/dev/scratch/obs_mfa/basevslora/`; `results/report/base_vs_lora.png`; #1 7205508985 |
 | Workflow 1.520×, 696.2 / 458.0 s, paired 1.518 / 1.523, 1.426× / 653.2 s | Appendix A | `results/m5_1127/workflow_v6_summary.json`, `means`; `results/report/workflow_section.md`; #1 7188137479 |
 | 5 × 30 s pauses, 34.0% / 64.9% LLM share | Appendix A | same file, `agent_pause_s` / `agent_llm_share` / `agent_llm_share_no_pause`; #1 7188137479 |
 | B peak 54.8 GiB, P 38.3 GiB, trainer 19.66 / 13.69 GB | Appendix A | same file, `max_total_gib` / `trainer_peak_metal_gb`; #1 7188137479 |
@@ -208,5 +209,6 @@ Every number in the text maps to a file or to a #1 post. `results/m5_1127/` is a
 | 57 run pairs, 5 subjects, 100 images per run, −1.0 pp, 5 pp bound | Appendix C | `results/report/quality_section.md` Section 2; `results/m4/stats.json` |
 | Old ladder S/F = 1.676× | Appendix D | `results/ladder60.json`; #1 7169870462 |
 | Earlier ablation S/F = 1.699× | Appendix D | `results/abl60.json`; #1 7176334782 |
+| Related Work framing: QQLinear simulated, QLoRA weights only, mflux W8A8 inference only, PockEngine DSP | Section 2 | `docs/goal_1127.md`, "新故事" |
 | W8A8G8 format, 5 + 20 blocks, int32 accumulation, dX-only | Section 3.1 | `tinytune/quant.py` module docstring; `tinytune/sched/trainer.py` |
-| Yield policies `none` / `step` / `block` | Section 3.3 | `tinytune/sched/trainer.py` module docstring |
+| Yield policies `none` / `step` / `block`; `--stash-dir` and the 24 GB budget | Section 3.3 | `tinytune/sched/trainer.py` module docstring |

@@ -2,7 +2,7 @@
 
 ## 摘要(11-26 晚,新故事;英文正文见 `report.md`)
 
-- **动机**:Mac 是用户天天用的机器;后台训 LoRA 不能让前台本地 LLM 变卡。GPU 空闲时 Splash(Qwen3.8-27B-4bit)decode 106.2 tok/s;训练和 LLM 直接并跑降到 26.0 tok/s;我们按 block 让出 83.5 tok/s(`e3_summary.json`)。
+- **动机**:Mac 是用户天天用的机器;后台训 LoRA 不能让前台本地 LLM 变卡。没有 trainer 时 Splash(Qwen3.8-27B-4bit)decode 106.2 tok/s;训练和 LLM 直接并跑降到 26.0 tok/s;我们按 block 让出 83.5 tok/s(`e3_summary.json`)。
 - **Novelty 原句**:"First native W8A8G8 training on a MacBook, with optimized kernels and millisecond-level preemption." native = 前向 / 反向 GEMM 真在 M5 MPP `matmul2d` 上跑 int8×int8→int32。不写"首个端侧 int8 训练"(PockEngine 在 DSP 上做过)。
 - **三招各一个数**:
   - 原生 int8 训练:**1.79×**(整套系统 F+O 对 mflux bf16 S,500 步整段,dog 512²;配对 1.788 / 1.794;阶梯 S/F 1.678×、F/(F+O) 1.067×;峰值 19.93 / 13.74 / 13.20 GB)。频率句照观察员 21:3x 原文,不折算。
