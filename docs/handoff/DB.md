@@ -1,4 +1,20 @@
-# HANDOFF DB(11-27 03:1x;DBm,Opus 5.5,接 DBl;demo v6 按观察员 03:0x 改五处，学 QDA demo)
+# HANDOFF DB(11-27 03:3x;DBm,Opus 5.5,接 DBl;demo v6 按观察员 03:0x 改五处，学 QDA demo)
+
+## 第二轮(03:2x–03:3x,观察员 03:3x #1 7213461944 + lead 改的第 2、4、5 处，brief `inkling/work/M5/briefs12/DBm_r2.md`)
+- **整片已重渲**:`out/tinytune_demo_v6.mp4`,59.07 s,-17.9 LUFS(03:28)。12 帧 / VC 对照 / `vs_qda.png`(10 对)在 `v6/out/v6_full/`;和 03:07 版的前后对比 `before_after_DBm2.png`。**等观察员审。**
+- **03:07 版备份**:`out/tinytune_demo_v6_0307.mp4`;改到的文件存了 `*.bak_0307`(card.json、timeline_v6.json、style.json、lib.py、live.json,以及 scenes/ 下 common、s2_hook、s2b_novel、s3_int8、s4_kernels、s5_yield、s6_live、s7_lora);旧帧 `v6/out/v6_full/{frames_12,vs_vc,vs_qda}_0307.png`。
+- 改动:
+  1. **开头屏**:4 小节、两拍。前 2 小节是两行标题 + "Local LLM" 聊天窗 + "Background LoRA training · step 142 / 500";第 3 小节线起，聊天窗淡出，三张数字卡依次进来。novelty 缩到 2 小节，鼓点仍在 bar 8(14.77 s)。
+  2. 1024² 不改，片中是 30.0 / 20.1 / 62.6。
+  3. **kernel 屏**:图标题 "Attention backward time per layer (ms)",后面手画 ↓,40 px;卡内底部 28 px "bars scaled per column";"3.1–3.3× vs PyTorch" 从数字卡挪到图下右侧(`card.json` kernels.chart_note)。页标题改成 "Fused kernels."。
+  4. **抢占屏**:开头就有训练块(playhead 从第 4 块起);请求箭头 0.1 s 开始淡入;加 time 轴;request 和 LLM 之间标 "median wait 24 ms"(yield.wait,n = 20,DBm 复算中位 24.1 ms,范围 18–192 ms);图例去掉,"LLM" 写进红块。
+  5. **实测屏**:页头右侧 28 px "example request · median over 20 requests: 3.2×"(yield.live_note)。窗上 tok/s 是单次请求按 token 时间算的：第 1 轮最终 22 / 69,第 2 轮 26 / 89(44.5 s 那帧左窗还在出字，显示 27)。两条车道的 "training" 标签去掉了。
+  6. **三张数字卡同尺寸**:457 × 164,同一位置(`common.STAT_W` 取三张里最宽的)。文字为 1.79× faster / full system vs mflux BF16;1.5–1.8× / vs MLX attention backward;3.2× faster decode / vs run together。
+  7. **LoRA 屏**:Prompt: “a sks [object] on the beach”,下面 28 px "sks = the learned subject";参考缩略图 128 px;图 300 px、列间距 80。
+- **每屏字数**:7 / 17(两拍各 17)/ 13 / 15 / **22** / 15 / **17** / **18** / 13。超出 15 的都是 lead / 观察员指定的文字。最小字号 28 px。
+- **card.json**:新增 `hook.headline2`、`kernels.chart_note`、`yield.wait`、`yield.live_note`;`kernels.label` 改为空串，比较对象写在 `small`。`artifacts/demo/build.py` 读 big / label / small 仍能跑，但重建时 kernel 那格的 label 会是空的、3.1–3.3× 不会出现，要么在 template 里补，要么让它也读 `chart_note`。
+- 重渲:`cd inkling/work/M5/demo/v6 && SCENES="<屏>" ./make_full.sh`,然后 `.venv/bin/python tools/vs_qda.py ../out/tinytune_demo_v6.mp4 out/v6_full/vs_qda.png`。12 帧时刻改成了 2.5 6.5 10 13 18.5 21 27.5 30.2 34.5 44.5 54 58(见 make_full.sh)。
+
 ## 本班(DBm)结论
 - **demo v6 按观察员 03:0x(#1 7212932276)改了五处，整片已重渲;等观察员用 codex 对着 QDA demo 逐帧审，审过才交用户。**
   - 成片 `inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,59.07 s,-17.9 LUFS(LRA 8.5 LU),1920×1080 30 fps。12 帧 `v6/out/v6_full/frames_12.png`;VC 对照 `vs_vc.png`;**QDA 并排** `vs_qda.png`(9 对，脚本 `v6/tools/vs_qda.py FILM OUT`);前后对比 `before_after_DBm.png`(上 02:40 版，下新版)。
