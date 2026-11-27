@@ -1,3 +1,19 @@
+# HANDOFF DB(11-26 19:3x;DBj,Opus 5.5,接 DBi;demo v6)
+## 状态
+- **demo v6(goal_1127 第二节，约 60 s)源码 `inkling/work/M5/demo/v6/`**(从 v5 复制，v5 没动)。非实测屏全部写完、单帧检查过;实测段用编的占位数据(画面盖 PLACEHOLDER),等 lead 的 §一.3。还没渲过整片。
+- 分镜 + 时间线 + 6 帧草图已贴 #1(7206482196);实测数据接口贴 #1(7206069226),全文 `v6/LIVE_FORMAT.md`。
+- 草图:`v6/out/draft6.png`、`v6/out_draft12.png`、`v6/out/check_b.png`(过渡帧)。
+## 管线(和 v5 相同，见下面 v5 节)
+- `timeline_v6.json`:标题 2 / 开头一句 3 / novelty 3 / int8 4 / kernel 4 / 让出 4 / 实测 8 / base vs LoRA 4 / 署名 1 = 33 小节 = 60.9 s;鼓点(14.8 s)切到第一招。
+- 数据开关:`card.json`(三招各一个数;int8 格 1.70× 等 e1 的 S/(F+O) 换)、`live.json`(实测：哪个 source 文件、左右臂、回放哪几个请求、lead_in)、`lora.json`(结尾图，来自 `obs_mfa/basevslora`)。
+- 单帧 `.venv/bin/python render.py --stills T ...` 打印字数，实测段的聊天原文另列 `[+ footage: ...]`(Canvas `text(..., footage=True)`,不计入 15 词)。`still_sheet.py OUT T...` 从 stills 拼草图。
+- 整片 `./make_full.sh`(只在 queue_free 为 free 时，或排 `22_DBj_r_<名>.sh` kind=c)→ `../out/tinytune_demo_v6.mp4` + `out/v6_full/frames_12.png` / `vs_vc.png`。
+- 占位数据 `tools/fake_live.py` → `data/placeholder_live.json`(全是编的)。
+## 接 §一.3 的步骤
+1. lead 给出 LIVE_FORMAT 格式的 JSON 后，改 `live.json` 的 `source`、`placeholder: false`,按 lead 的意见选左臂(`concurrent` 或 `step_yield`,标题跟着改)。
+2. 单帧看 37–51 s:回复长度是否放得下(气泡超出会整体上滚)、两边首字 / tok/s 是否和 lead 的汇总一致。
+3. 排 `22_DBj_r_v6a.sh` 整片 → 12 帧 + VC 对照贴 #1,观察员逐帧看过再给用户。
+
 # HANDOFF DB(11-26 15:1x;DBi 补)
 - 观察员 08:5x 四条已改并重渲(#1 7202423972):setting 用 t2_P 终版截图、进度条 6% 且不显示步数;注意力反向那行 "same quality";workflow 图打印两段均值(`live.json` chart_mean_s);首字弹框移到浏览器右上。
 - 报告页生成器把 `workload_section.md` 改成了分支上实际的 `workflow_section.md`;现在从 `6afad62` 生成，有 5 节，没有 TBD。
