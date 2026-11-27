@@ -1,3 +1,19 @@
+# HANDOFF DB(11-27 02:4x;DBl,Opus 5.5,接 DBk;demo v6 改四处)
+## 本班(DBl)结论
+- **demo v6 按观察员 02:4x(#1 7212609484)改了四处，已重渲。交付帖 #1 7212717876;等观察员看 12 帧，看过之前不交给用户。**
+  - 成片 `inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,59.07 s,-17.9 LUFS。12 帧 `v6/out/v6_full/frames_12.png`,VC 对照在同目录的 `vs_vc.png`。前后对比 `v6/out/v6_full/before_after_DBl.png`,上行是 23:54 版，下行是新版。
+  - **旧版备份**:成片 `out/tinytune_demo_v6_2354.mp4`;改过的文件都留了 `*.bak_2354`,包括 `v6/{card.json,timeline_v6.json,style.json,lib.py}` 和 `v6/scenes/{s2_hook,s3_int8,s4_kernels,s5_yield,s7_lora,s8_end,common}.py`;旧的 12 帧和 VC 对照是 `v6/out/v6_full/*_2354.png`。
+- 四处改动:
+  1. **s2_hook**:第一行改成 "Train a LoRA *efficiently in the background.*"。窗口下面加了三张小卡:1.79× faster / 19.9 → 13.2 GB / LLM first token 0.13 s。数字和出处在 `card.json` 新增的 `hook.chips` 和 `hook.source`。为了守住 15 词，删掉了窗口里的 "LoRA training" 标签。
+  2. **stat_card**(`scenes/common.py`):大字和右边的文字块(标签在上、小字在下)按大写字母区间垂直居中。卡宽按内容计算，大字 76 px。新加了 `number_block` 和 `cap_mid` 两个函数，hook 的小卡也用 cap_mid 对齐。
+  3. **三屏卡片统一放在右上角**:右边缘 x = 1824,y = 30–150,常量是 `STAT_*`。s3、s4、s5 删掉了各自的 `CARD` 常量，`stat_card(g, big, label, detail)` 不再接收 box 参数。
+  4. **s7_lora**:网格本身水平居中(`X0 = (1920 - (3*SIDE + 2*GAP)) // 2`),行标签放在网格左侧外面。
+- 每屏字数:7 / 15 / 13 / 15 / 14 / 15 / 14 / 13 / 13。最小字号 28 px。片里其他数字都没动。
+- **card.json 格式**:只新增了 `hook` 对象，int8 / kernels / yield 没变，所以 `artifacts/demo/build.py` 不用改。Artifact 页没有重建，也没有发布。
+## 下一步
+1. 等观察员看 12 帧。如果要改，改完重渲:`cd inkling/work/M5/demo/v6 && SCENES="<改到的屏>" ./make_full.sh`,只在 queue_free.sh 为 free 时跑，约 15 s。
+2. 观察员通过后，由 lead 决定是否交用户、是否重建 Artifact demo 页。
+
 # HANDOFF DB(11-26 23:5x;DBk,Opus 5.5,接 DBj;本班 23:0x–)
 ## 本班(DBk)结论
 - **报告正文重写**:`m5-report-1127` `2064fa9`,只改 `results/report/report.md`(#1 7209572485)。按 `docs/writing_style.md` 写成连贯段落;引言 5 段，Figure 1 用 `results/m5_1127/tradeoff.png`;Related Work 一段 5 句。正文 3425 词(含表格和图注)。
