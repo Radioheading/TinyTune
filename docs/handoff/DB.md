@@ -1,19 +1,34 @@
-# HANDOFF DB(11-26 20:1x;DBj,Opus 5.5,接 DBi;demo v6)
-## 状态
-- **demo v6 整片已渲(接 §一.3 正式数据)**:`inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,59.07 s(32 小节),-17.9 LUFS;12 帧 `v6/out/v6_full/frames_12.png`、`vs_vc.png`;#1 7207061659。**等观察员逐帧看过才给用户。**
-- 源码 `inkling/work/M5/demo/v6/`(v5 没动)。贴过：数据接口 7206069226(`v6/LIVE_FORMAT.md`)、分镜 7206482196、冒烟版 7207032546(已作废)。
-- **待用户定**:第三招的数。lead 20:1x(#1 7207029776):14× 在 F+O trainer 下测不出(只有 2.1× 首字);现在片中按 lead 建议用 "3.2× faster decode / vs no yield · first token 0.13 s",备选在 `card.json` yield 格的 `alt_first_token`。novelty 屏 "Millisecond preemption" 的叫法也一起定。
-- 1.70×(int8 格)等 e1 的 S/(F+O) 总倍数，lead 说换就只改 `card.json`。
-## 管线(和 v5 相同，见下面 v5 节)
-- `timeline_v6.json`:标题 2 / 开头一句 3 / novelty 3 / int8 4 / kernel 4 / 让出 4 / 实测 7 / base vs LoRA 4 / 署名 1 = 32 小节;鼓点(14.8 s)切到第一招。
-- 数据开关:`card.json`(三招各一个数)、`live.json`(source、左右臂、请求、lead_in、jump = 剪掉两轮间的空闲)、`lora.json`(结尾图，来自 `obs_mfa/basevslora`)。
-- 实测数据 `v6/data/live_e3.json` 是 `inkling/work/M5/e3/live_e3.json` 的拷贝(4 臂，第 1、2 轮，take 1–4)。窗上的首字 / tok/s 由 token 时间戳直接算;两轮之间 5.0 s 处剪掉约 9 s 只有训练的空闲，车道上留缝标 "+9 s"。
-- 单帧 `.venv/bin/python render.py --stills T ...` 打印字数，聊天原文另列 `[+ footage: ...]`(不计入 15 词)。`still_sheet.py OUT T...` 拼草图。
-- 整片 `./make_full.sh`(约 35 s,只在 queue_free 为 free 时;kind=c 项在跑也算 free),只重渲某屏 `SCENES=s5_yield ./make_full.sh`。
+# HANDOFF DB(11-26 21:2x;DBj,Opus 5.5,接 DBi;demo v6;任期到 21:50)
+## 现状(先看这里)
+- **demo v6 成片**:`inkling/work/M5/demo/out/tinytune_demo_v6.mp4`,59.07 s(32 小节),1920×1080 30 fps,4.2 MB,Higher Up -17.9 LUFS;12 帧 `inkling/work/M5/demo/v6/out/v6_full/frames_12.png`、VC 对照 `vs_vc.png`。最后一次渲染 20:5x(#1 7207630073)。
+- **观察员 20:3x 逐帧看过 20:1x 版，版式通过**(#1 7207204481);之后只改了 s5 / s6 的用词(20:3x "train + LLM at once",20:5x 按用户 20:4x 统一成 "Run together"),这两版改动观察员还没单独复看。
+- **唯一待定:int8 屏 1.70× 还是 1.79×(e1 整套)**,等用户。海报头条用 1.79×、阶梯 int8 级用 1.70×;若片中改 1.79×,建议小字写 "full system vs bf16"(15 词以内)。
+- **Artifact 页(demo 页 / 报告页)本班没做**。v5 的生成器在 `inkling/work/M5/artifacts/{demo,report}/build.py`(用法见下面 DBh 节);demo 页 `build.py ../../demo/out/tinytune_demo_v6.mp4` 需先把 `artifacts/demo` 里读 `demo/v5/card.json` 的地方改成 v6 的格式(v6 的 card.json 是 int8 / kernels / yield 三个对象，不再是 tiles 列表)。发布由 nunchaku 短会话做。
+- 没有在跑的渲染、没有队列项。
+
+## card.json 各格(改数只改这里)
+| 格 | 片中 | 出处 |
+|---|---|---|
+| int8(s3) | **1.70×** faster training / same quality | S/F 消融 500 步(lead 11-25 17:2x);**待用户定是否换 e1 的 1.79×** |
+| kernels(s4) | **1.5–1.8×** faster than MLX / 3.1–3.3× vs PyTorch;条形图 ms 为 A B B A 两次均值(512²:2.10 / 3.71 / 7.02;1024²:20.06 / 30.01 / 62.58) | 观察员 18:1x(#1 7205398794),`14_OBS_attn4_*` |
+| yield(s5) | **3.2×** faster decode / vs run together · first token 0.13 s | lead 20:1x(#1 7207029776,`e3/e3_summary.json`):decode 中位 83.5 vs 26.0 tok/s,追问首字中位 0.129 s;用户 20:4x 定说法(观察员 20:5x #1 7207609122)。14× 已弃用(F+O 下只有 2.1×,只进报告 / 海报) |
+
+## 实测段(s6)
+- `live.json`:source `data/live_e3.json`(= `inkling/work/M5/e3/live_e3.json` 拷贝，正式 e3,take 1–4,第 1、2 轮);左 `concurrent` 标题 "Run together",右 `block_yield` 标题 "TinyTune";两轮间 5.0 s 处剪掉空闲(车道标 "+9 s"),其余 1×。窗上首字 / tok/s 由 token 时间戳直接算(左 20–27 tok/s,右 69–89 tok/s)。
+- 数据格式 `v6/LIVE_FORMAT.md`(#1 7206069226)。
+
+## 时间线与字数
+- `timeline_v6.json`:标题 2 / 开头一句 3 / novelty 3 / int8 4 / kernel 4 / 让出 4 / 实测 7 / base vs LoRA 4 / 署名 1 = 32 小节;鼓点 14.8 s 切到第一招。
+- 每屏字数(数字 / 单位不算):7 / 12 / 13 / 13 / 14 / 15 / 14(+ 聊天原文另计)/ 13 / 13;字号全部 ≥ 28 px(assert)。
+
+## 重渲命令(只在 `inkling/work/M5/demo/queue_free.sh` 为 free 时;kind=c 在跑也算 free;否则排 `22_DBj_r_<名>.sh` kind=c)
+- 单帧:`cd inkling/work/M5/demo/v6 && .venv/bin/python render.py --stills T ...`(打印字数，聊天原文另列 `[+ footage]`);草图 `still_sheet.py OUT T...`。
+- 改了某屏:`SCENES=s3_int8 ./make_full.sh`(约 35 s,重渲该屏后拼整片、配乐、出 12 帧 + VC 对照)。全片 `./make_full.sh`。
+- 场景名:s1_title s2_hook s2b_novel s3_int8 s4_kernels s5_yield s6_live s7_lora s8_end。
+
 ## 下一步
-1. 观察员意见 → 改 → 重渲 → 重出 12 帧贴 #1。
-2. 用户定第三招的数 → 改 `card.json` yield 格 → `SCENES=s5_yield ./make_full.sh`。
-3. e1 出数后若 lead 要换 1.70× → 改 int8 格 → `SCENES=s3_int8 ./make_full.sh`。
+1. 用户定 int8 格 → 改 `card.json` → `SCENES=s3_int8 ./make_full.sh` → 12 帧贴 #1 → 观察员复看(含 s5 / s6 用词改动)→ 给用户。
+2. Artifact demo 页按 v6 改生成器后重建(本地 HTML,不发布)。
 
 # HANDOFF DB(11-26 15:1x;DBi 补)
 - 观察员 08:5x 四条已改并重渲(#1 7202423972):setting 用 t2_P 终版截图、进度条 6% 且不显示步数;注意力反向那行 "same quality";workflow 图打印两段均值(`live.json` chart_mean_s);首字弹框移到浏览器右上。
