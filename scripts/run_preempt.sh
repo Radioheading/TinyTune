@@ -17,7 +17,7 @@ n=0
 for arm in notrain bare step ours ours step bare notrain; do
   n=$((n + 1))
   sleep 30
-  python -u benchmark/bench_tradeoff.py $OUT/${n}_$arm --arm $arm \
+  PYTHONPATH=$REPO python -u benchmark/bench_tradeoff.py $OUT/${n}_$arm --arm $arm \
     --splash-dir $SPLASH --llm $LLM \
     --config configs/mflux_klein_base4b_512_60_monster.json \
     --solo-s 40 --requests 10 --period 15 --jitter 5
