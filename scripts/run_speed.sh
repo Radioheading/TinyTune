@@ -10,7 +10,8 @@ OUT=${2:-results/speed_$RES}
 REPO=${0:A:h:h}
 cd $REPO
 CONFIG=configs/mflux_klein_base4b_${RES}_60.json
-DATA=$(python -c "import json; print(json.load(open('$CONFIG'))['data'])")
+# "data" in the config is relative to the config file
+DATA=$(python -c "import json, os; c='$CONFIG'; print(os.path.normpath(os.path.join(os.path.dirname(c), json.load(open(c))['data'])))")
 [ -d "$DATA" ] || { echo "missing $DATA; see README (scripts/prepare_data.py)"; exit 1; }
 mkdir -p $OUT
 COMMON=(--config $CONFIG --data $DATA --steps 500 --quantize none

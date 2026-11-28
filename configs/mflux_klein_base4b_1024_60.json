@@ -1,6 +1,6 @@
 {
  "model": "flux2-klein-base-4b",
- "data": "data/monster1024",
+ "data": "../data/monster1024",
  "seed": 42,
  "steps": 500,
  "guidance": 1.0,
