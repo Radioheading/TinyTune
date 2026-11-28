@@ -114,6 +114,84 @@ def loss_fn(model, inputs, pos, tgt, mask):
     return (ce * mask).sum() / mask.sum()
 
 
+CHAT_SYSTEM = ("You are a biomedical expert. Read the abstract and answer "
+               "the research question with exactly one word: yes, no, or "
+               "maybe.")
+
+
+def chat_prompt_ids(tokenizer, example, seq):
+    """Chat-template prompt (thinking off) ending where the answer starts."""
+    context = "\n".join(example["context"]["contexts"])
+    messages = [{"role": "system", "content": CHAT_SYSTEM}, {
+        "role": "user",
+        "content": f"Abstract:\n{context}\n\nQuestion: {example['question']}"
+    }]
+    text = tokenizer.apply_chat_template(messages,
+                                         add_generation_prompt=True,
+                                         enable_thinking=False,
+                                         tokenize=False)
+    ids = tokenizer.encode(text)
+    return ids[-seq:]
+
+
+def chat_answer_ids(tokenizer):
+    """Per label, the single-token spellings counted for it."""
+    out = []
+    for label in LABELS:
+        variants = [tokenizer.encode(v) for v in (label, label.capitalize())]
+        assert all(len(v) == 1 for v in variants), variants
+        out.append([v[0] for v in variants])
+    return out
+
+
+def evaluate_chat(model, tokenizer, examples, *, seq, batch=4):
+    """Base-model baseline through the chat template: the label whose
+    spellings (``yes`` / ``Yes``...) carry the most probability mass at the
+    first answer token."""
+    groups = chat_answer_ids(tokenizer)
+    pad = tokenizer.eos_token_id
+    preds = []
+    for i in range(0, len(examples), batch):
+        chunk = [chat_prompt_ids(tokenizer, e, seq)
+                 for e in examples[i:i + batch]]
+        width = max(len(c) for c in chunk)
+        inputs = np.full((len(chunk), width), pad, dtype=np.int32)
+        last = np.zeros((len(chunk),), dtype=np.int32)
+        for r, ids in enumerate(chunk):
+            inputs[r, :len(ids)] = ids
+            last[r] = len(ids) - 1
+        hidden = model.model(mx.array(inputs))
+        h = hidden[mx.arange(len(chunk)), mx.array(last)]
+        logp = nn.log_softmax(lm_logits(model, h).astype(mx.float32), -1)
+        scores = mx.stack(
+            [mx.logsumexp(logp[:, mx.array(g)], axis=-1) for g in groups], -1)
+        choice = mx.argmax(scores, -1)
+        mx.eval(choice)
+        preds += [LABELS[int(c)] for c in choice.tolist()]
+    return _scores(examples, preds, losses=None)
+
+
+def _scores(examples, preds, losses):
+    gold = [e["final_decision"] for e in examples]
+    f1s = []
+    for label in LABELS:
+        tp = sum(p == g == label for p, g in zip(preds, gold))
+        fp = sum(p == label != g for p, g in zip(preds, gold))
+        fn = sum(g == label != p for p, g in zip(preds, gold))
+        f1s.append(2 * tp / (2 * tp + fp + fn) if tp else 0.0)
+    correct = sum(p == g for p, g in zip(preds, gold))
+    return {
+        "n": len(gold),
+        "correct": correct,
+        "accuracy": correct / len(gold),
+        "macro_f1": sum(f1s) / len(f1s),
+        "f1": dict(zip(LABELS, f1s)),
+        "target_loss": float(np.mean(losses)) if losses else None,
+        "preds": preds,
+        "pubids": [e["pubid"] for e in examples],
+    }
+
+
 def evaluate(model, tokenizer, examples, *, seq, batch=4):
     """Accuracy, macro-F1, test target loss and per-example predictions."""
     ids = mx.array(answer_ids(tokenizer))

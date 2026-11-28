@@ -37,6 +37,7 @@ from mlx import nn
 import mlx.optimizers as optim
 from mlx.utils import tree_flatten, tree_unflatten
 
+from tinytune.llm import codebase
 from tinytune.llm import model as llm
 from tinytune.llm import pubmedqa
 from tinytune.sched.checkpoint import load_state, save_state
@@ -71,10 +72,16 @@ class Trainer:
                                                          scale=args.scale,
                                                          seed=args.seed,
                                                          fused=args.fused)
-        train, _ = pubmedqa.split(args.data_dir, seed=args.split_seed)
-        self.batches = pubmedqa.Batches(self.tokenizer, train,
-                                        batch=args.batch, seq=args.seq,
-                                        seed=args.seed)
+        if args.task == "code":
+            train, _ = codebase.split(args.data_dir, seed=args.split_seed)
+            self.batches = codebase.Batches(self.tokenizer, args.data_dir,
+                                            train, batch=args.batch,
+                                            seq=args.seq, seed=args.seed)
+        else:
+            train, _ = pubmedqa.split(args.data_dir, seed=args.split_seed)
+            self.batches = pubmedqa.Batches(self.tokenizer, train,
+                                            batch=args.batch, seq=args.seq,
+                                            seed=args.seed)
         self.optimizer = optim.AdamW(learning_rate=args.lr, weight_decay=0.0)
         self.vg = nn.value_and_grad(self.model, pubmedqa.loss_fn)
         self.step_index = 0
@@ -231,6 +238,8 @@ def parse_args(argv=None):
     ap.add_argument("model_dir")
     ap.add_argument("data_dir")
     ap.add_argument("run_dir")
+    ap.add_argument("--task", choices=("pubmedqa", "code"), default="pubmedqa",
+                    help="code: DATA_DIR is a repository root")
     ap.add_argument("--base", choices=llm.BASES, default="int8")
     ap.add_argument("--fused", action="store_true")
     ap.add_argument("--seconds", type=float, default=180.0)
