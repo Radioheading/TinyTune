@@ -1,34 +1,95 @@
-# TinyTune
+# TinyTune: Native W8A8G8 LoRA Training on a MacBook
 
-Fast, low-precision LoRA fine-tuning of diffusion models on an Apple M5 Max (48 GB), co-existing with a local LLM server.
-MIT 6.5940 (TinyML) final project. Private repository: do not publish, fork, or link anywhere.
+[[Report](paper/tinytune_report.pdf)] [[Poster](poster/tinytune_poster.pdf)]
 
-## Goal
-1. **Headline:** LoRA training for a diffusion model (FLUX.2-klein-base-4B, via MLX/mflux) using **W8A8G8 on the linear GEMMs only** plus **lossless non-GEMM kernels** (flash-attention backward, fused element-wise ops).
-   End-to-end training wall-clock **≥ 1.2×** faster than mflux's best official configuration, with **DreamBooth 512²** quality within noise of bf16 (low-bit train + low-bit inference vs bf16 train + bf16 inference).
-2. **Second result:** preemption between the training job and an LLM server (Splash, Qwen3.8-27B): when a user asks the LLM something mid-training, how fast it answers, measured against naive switching (step-boundary yield, SIGSTOP), first at 48 GB and then under a 24 GB memory budget.
+TinyTune trains diffusion-model LoRAs on Apple silicon while a local LLM keeps running on the same GPU.
 
-Nothing else is in scope.
+- **Native W8A8G8 training.** The frozen base model's forward and input-gradient GEMMs run as int8 × int8 → int32 on the M5 matrix units; the LoRA branch stays in BF16.
+- **Fused kernels.** Element-wise operators and the LoRA branch are fused into the int8 GEMMs, and the attention backward is a single fused kernel.
+- **Block-level preemption.** When the LLM receives a request, training yields the GPU at the next transformer block.
 
-## Team (all communication through issues in this repo)
-| Role | Machine | Model | Owns |
+![teaser](assets/teaser.png)
+
+On an Apple M5 Max (48 GB), training a FLUX.2-klein-base-4B LoRA for 500 steps:
+
+| | Time | Speedup | Peak GPU memory |
 |---|---|---|---|
-| **PI** | h200-us | Opus 5.5 high | The single plan (`docs/PLAN.md` + issue `PLAN`), experiment design, gates, decisions |
-| PI workers | h200-us | 2× Opus 5.5 medium, 2× claude-dpsk | Precision experiments (fake-quant replicating M5 int8 numerics), DreamBooth training/eval at scale, analysis |
-| **M5 lead** | M5 Max | Opus 5.5 high | Executing M5 tasks, the GPU queue, timing methodology |
-| M5 workers | M5 Max | 2× Opus 5.5 medium, 2× claude-dpsk | Metal kernels (int8 GEMM fwd/dX, flash-attn backward, fusions), benchmarks, data |
-| Controller | user's laptop | — | Observer: checks numbers, rotates sessions, relays files between machines (they cannot ssh each other), reports to the user |
+| mflux BF16, 512² | 434 s | 1.00× | 19.9 GB |
+| **TinyTune, 512²** | **242 s** | **1.79×** | **13.2 GB** |
+| mflux BF16, 1024² | 1820 s | 1.00× | 42.2 GB |
+| **TinyTune, 1024²** | **1031 s** | **1.77×** | **32.1 GB** |
 
-## Communication protocol
-- One issue per task. Title `[M5]` / `[H200]` / `[PI]` + short name. Body: **goal, hypothesis, decision it informs, success criterion, budget (time / GPU-h), kill rule, owner.**
-- Results as comments: **conclusion first**, then a table; every number tagged *measured / estimated*, repetitions, config, and commit hash.
-- The PI closes or redirects issues; leads do not silently change scope. Disagreement goes in the issue, not in side channels.
-- `docs/PLAN.md` is the source of truth for milestones; the PI updates it and links the issues.
-- Cross-machine files: ask the controller in the issue (`@controller relay: <src> -> <dst>`), or keep small artifacts in the repo (`results/`). No model weights or datasets in git.
+With LoRA training in the background, Qwen3.8-27B (4-bit, Splash):
 
-## Rules
-- Do not publish anything, open PRs elsewhere, or comment on other projects. Do not bypass authentication (gated data needs the user).
-- M5: never touch `~/src/splash` or port 8000; all GPU timing through the queue at `/Users/Shared/dev/scratch/inkling/queue` (runner in tmux `-L inkling` session `lead`); interleaved A B B A with idle gaps and gpustat; kill processes only by PID.
-- h200: GPUs 4–7 only; `~/inkling_dm` ≤ 350 GB; never touch `~/.cache/huggingface`.
-- claude-dpsk sessions never read user personal data and their numbers must be re-checked by an Opus agent before being cited.
-- Every ~3 hours each agent writes `docs/handoff/<ROLE>.md` (≤ 60 lines) and gets a fresh session.
+| | First token | Decode | Training speed |
+|---|---|---|---|
+| No training | 84 ms | 106 tok/s | – |
+| Run together | 228 ms | 26 tok/s | 0.93 |
+| Per-step preemption | 273 ms | 81 tok/s | 0.93 |
+| **Per-block preemption (ours)** | **129 ms** | **84 tok/s** | 0.90 |
+
+## Installation
+
+Requires an Apple silicon Mac with Metal 4 `matmul2d` support (tested on M5 Max, macOS 26).
+
+```bash
+git clone https://github.com/Radioheading/TinyTune.git
+cd TinyTune
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+FLUX.2-klein-base-4B is downloaded by mflux on first use.
+
+## Data
+
+DreamBooth subjects from [google/dreambooth](https://huggingface.co/datasets/google/dreambooth):
+
+```bash
+python scripts/prepare_data.py dog 512 data/dog512
+python scripts/prepare_data.py monster_toy 1024 data/monster1024
+python scripts/prepare_data.py monster_toy 512 data/monster512   # for the preemption run
+```
+
+## Reproduce
+
+### Training speed and memory
+
+```bash
+scripts/run_speed.sh 512     # about 25 min
+scripts/run_speed.sh 1024    # about 100 min
+```
+
+Each run trains 500 steps, interleaving mflux BF16 and TinyTune (mflux, TinyTune, TinyTune, mflux), and prints the mean time, speedup and peak GPU memory. GPU frequency and power are logged with `tools/gpustat.sh` (no sudo). We do not normalize for GPU clock; in our runs mflux ran at a 5–13% higher clock.
+
+### Preemption
+
+This needs [Splash](https://github.com/incoai/splash) 1.7.2 (commit `2afc7337`) built from source, and the Qwen3.8-27B-4bit model directory that Splash resolves for `mlx-community/Qwen3.8-27B-4bit` (the directory containing `config.json`, `target/`, `draft/` and `tokenizer/`).
+
+```bash
+scripts/run_preempt.sh /path/to/splash /path/to/qwen3.8-27b-4bit   # about 40 min
+```
+
+It runs four arms (no training, run together, per-step, per-block), interleaved A B C D D C B A. In each run, training runs alone for 40 s, then 10 chat turns of one conversation are sent 15 s apart (the first turn carries a 3.5k-token document, up to 128 output tokens per turn). It prints the median first-token latency of follow-up turns, the median decode speed, and the training speed relative to training alone.
+
+## Code
+
+```
+tinytune/
+  quant.py          W8A8G8 format (per-channel weights, per-token activations / gradients)
+  lora.py           int8 base linears with fused LoRA, fused attention and element-wise blocks
+  ops/              Metal kernels: int8 GEMM, fused element-wise ops, attention backward
+  sched/trainer.py  block-by-block trainer that yields to the LLM
+  sched/proxy.py    OpenAI-compatible proxy in front of the LLM server; raises the yield flag
+benchmark/
+  mflux_baseline.py, int8_baseline.py   500-step training runs (mflux BF16 / TinyTune)
+  bench_tradeoff.py, analyze_tradeoff.py  one preemption run / summary
+  bench_attn_bwd.py                     attention backward microbenchmark
+configs/            mflux training configs (rank-16 LoRA on 60 layers)
+scripts/            data preparation and the two reproduction scripts
+tools/              GPU frequency / power sampler
+paper/              report (LaTeX) and figure scripts
+poster/             poster source (HTML) and PDF
+```
+
+Tests: `python -m pytest tests`.

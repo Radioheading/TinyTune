@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""goal_1127 §1.3: tables + tradeoff plot from work/M5/e3/take/<n>_<arm>/.
+"""Tables and plot from scripts/run_preempt.sh output (OUT/<n>_<arm>/).
 
-usage: analyze.py TAKE_DIR [--png OUT.png] [--json OUT.json]
+usage: analyze_tradeoff.py OUT_DIR [--png OUT.png] [--json OUT.json]
 Per arm (A B C D D C B A, 2 segments each): median first-token latency over
 all turns and over follow-up turns (prefix cached), median decode tok/s, and
 training speed relative to the same process's training-alone window.
@@ -13,10 +13,10 @@ from pathlib import Path
 
 ORDER = ("notrain", "bare", "step", "ours")
 LABEL = {
-    "notrain": "no training",
-    "bare": "train, no yield",
-    "step": "yield per step",
-    "ours": "yield per block (ours)",
+    "notrain": "No training",
+    "bare": "Run together",
+    "step": "Per-step preemption",
+    "ours": "Per-block preemption (ours)",
 }
 
 

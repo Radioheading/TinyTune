@@ -1,0 +1,43 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{times}
+\usetikzlibrary{positioning,arrows.meta,calc,decorations.pathreplacing}
+\definecolor{tr}{HTML}{9CCFE0}\definecolor{llm}{HTML}{8F2034}\definecolor{rq}{HTML}{C0392B}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+% rows: run together, per-step, per-block
+\def\rh{0.42}
+% Row labels
+\node[anchor=east] at (-0.15,2.0) {Run together};
+\node[anchor=east] at (-0.15,1.0) {Per-step};
+\node[anchor=east] at (-0.15,0.0) {Per-block (ours)};
+% request time t=1.2
+\draw[rq, line width=1pt, dashed] (1.2,-0.45) -- (1.2,2.55);
+\node[rq, above] at (1.2,2.5) {LLM request arrives};
+% --- run together: training continues, LLM shares GPU (half height each)
+\fill[tr] (0,2.0-\rh/2) rectangle (1.2,2.0+\rh/2);
+\fill[tr] (1.2,2.0) rectangle (8.2,2.0+\rh/2);
+\fill[llm] (1.2,2.0-\rh/2) rectangle (8.2,2.0);
+\draw (0,2.0-\rh/2) rectangle (8.2,2.0+\rh/2);
+
+% --- per-step: finish current step (0.5 s) then LLM
+\foreach \a/\b in {0/2.0}{\fill[tr] (\a,1.0-\rh/2) rectangle (\b,1.0+\rh/2); \draw (\a,1.0-\rh/2) rectangle (\b,1.0+\rh/2);}
+\fill[llm] (2.0,1.0-\rh/2) rectangle (5.6,1.0+\rh/2);
+\fill[tr] (5.6,1.0-\rh/2) rectangle (6.4,1.0+\rh/2); \draw (5.6,1.0-\rh/2) rectangle (6.4,1.0+\rh/2);
+
+\draw[decorate,decoration={brace,amplitude=3pt}] (1.22,1.0+\rh/2+0.04) -- node[above=2pt,font=\scriptsize]{wait for step} (2.0,1.0+\rh/2+0.04);
+% --- per-block: blocks of 0.08 s
+\foreach \i in {0,...,14}{\pgfmathsetmacro\a{\i*0.08}\pgfmathsetmacro\b{\a+0.08}\fill[tr] (\a,-\rh/2) rectangle (\b,\rh/2); \draw[line width=0.2pt] (\a,-\rh/2) rectangle (\b,\rh/2);}
+\fill[tr] (1.2,-\rh/2) rectangle (1.28,\rh/2); \draw[line width=0.2pt] (1.2,-\rh/2) rectangle (1.28,\rh/2);
+\fill[llm] (1.28,-\rh/2) rectangle (4.88,\rh/2);
+\foreach \i in {0,...,9}{\pgfmathsetmacro\a{4.88+\i*0.08}\pgfmathsetmacro\b{\a+0.08}\fill[tr] (\a,-\rh/2) rectangle (\b,\rh/2); \draw[line width=0.2pt] (\a,-\rh/2) rectangle (\b,\rh/2);}
+
+\node[font=\scriptsize, text=white] at (3.1,0) {LLM};
+\node[font=\scriptsize, text=white] at (3.8,1.0) {LLM};
+\node[font=\scriptsize, text=white] at (4.7,2.0-\rh/4) {LLM};
+\node[font=\scriptsize] at (4.7,2.0+\rh/4) {training};
+% legend + time axis
+\draw[-{Stealth}] (0,-0.62) -- (8.2,-0.62) node[right,font=\scriptsize]{time (schematic, not to scale)};
+\fill[tr] (0.0,-1.0) rectangle (0.3,-0.82); \node[anchor=west,font=\scriptsize] at (0.32,-0.91) {training (step $\approx$ 0.5 s, 25 blocks)};
+\fill[llm] (6.4,-1.0) rectangle (6.7,-0.82); \node[anchor=west,font=\scriptsize] at (6.72,-0.91) {LLM};
+\end{tikzpicture}
+\end{document}

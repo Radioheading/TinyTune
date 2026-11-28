@@ -1,6 +1,0 @@
-subject	train_seed	arm	scores
-dog	-	base	/home/brucelee/inkling_dm/out/tinytune/e3/scores/BASE_bf.json
-dog	0	bf16_bf	/home/brucelee/inkling_dm/out/tinytune/e3/scores/C0_bf.json
-dog	0	int8_q	/home/brucelee/inkling_dm/out/tinytune/e3/scores/C1_q.json
-dog	1	bf16_bf	/home/brucelee/inkling_dm/out/tinytune/e3/scores/C0s1_bf.json
-dog	1	int8_q	/home/brucelee/inkling_dm/out/tinytune/e3/scores/C1s1_q.json

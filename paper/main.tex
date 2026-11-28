@@ -1,0 +1,163 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[margin=0.75in,columnsep=0.25in]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[font=small,labelfont=bf]{caption}
+\definecolor{q8}{HTML}{2E7D4F}\definecolor{bf}{HTML}{8F2034}
+\newcommand{\sys}{TinyTune}
+
+\title{\vspace{-0.6in}\textbf{\sys: Efficient LoRA Training on a MacBook\\with Native W8A8G8 and Millisecond-Level Preemption}}
+\author{Wenkun He \quad Xingyang Li \quad Yecheng Wu \quad Kunpeng Wang \quad Jiashu Han\\
+MIT 6.5940 TinyML and Efficient Deep Learning, Fall 2026}
+\date{\vspace{-0.3in}}
+
+\begin{document}
+\twocolumn[{\maketitle
+\begin{center}
+\includegraphics[width=\textwidth]{figs/teaser.pdf}
+\captionof{figure}{\textbf{\sys{} accelerates diffusion-model customization on a MacBook while prioritizing local LLM requests.} \textbf{Top:} from five or six photos, a \sys{} LoRA learns a subject that the base model cannot generate from the prompt alone. \textbf{(a)} On an Apple M5 Max, \sys{} trains 1.79$\times$ faster than mflux in BF16 at 512$^2$ and 1.77$\times$ faster at 1024$^2$. \textbf{(b)} With training in the background, the local LLM decodes 3.2$\times$ faster than when both jobs simply run together, and its median first token arrives in 0.13\,s.}
+\label{fig:teaser}
+\end{center}\vspace{0.6em}}]
+
+\begin{abstract}
+Customizing a diffusion model with a few photos of the user's own subject is a key use of generative models. Running the customization on a MacBook keeps these photos on the device, but local deployment adds three requirements: training must be fast, fit in limited GPU memory, and give way to interactive workloads such as a local LLM at any time. Existing LoRA trainers on Apple GPUs quantize only the weights and still compute in BF16, and running one next to a 27B LLM cuts the LLM's decode speed from 106 to 26 tokens/s. We present \sys{}, a LoRA training system for Apple silicon. \sys{} executes the frozen backbone's forward and input-gradient GEMMs with int8 weights, activations and gradients (W8A8G8) on the M5 matrix units, fuses the element-wise operators and the LoRA branch into these kernels, and yields the GPU to LLM requests at transformer-block boundaries. On an Apple M5 Max, \sys{} trains a FLUX.2-klein-base-4B LoRA 1.79$\times$ faster than mflux in BF16 and reduces peak GPU memory from 19.9 to 13.2\,GB, with DINO, CLIP-I and CLIP-T scores within 0.008 of the BF16 LoRA. While it trains, the local LLM decodes 3.2$\times$ faster than under naive co-execution, with a 0.13\,s median first token.
+\end{abstract}
+
+\section{Introduction}
+Diffusion models generate high-fidelity images from text, and customization methods such as DreamBooth~\cite{dreambooth} with LoRA~\cite{lora} let them depict a specific subject from only five or six photos. These photos are often personal, such as a pet, a product or a child's toy, so running the customization on the user's own laptop is attractive: the data never leaves the device. Our evaluation platform, an M5 Max MacBook with 48\,GB of unified memory, also supports native int8 matrix multiplication on its GPU matrix units.
+
+However, local customization must satisfy three constraints. First, training time: mflux, the standard MLX trainer, needs 7.2 minutes for 500 steps of a FLUX.2-klein-base-4B LoRA at 512$^2$ and 30 minutes at 1024$^2$. Second, peak memory: the same jobs reach 19.9\,GB and 42.2\,GB of GPU memory. Third, interference with interactive workloads: the laptop is also where users run a local LLM, such as a coding agent or a chat assistant. On our M5 Max, a 27B 4-bit LLM decodes at 106 tokens/s when idle; with a LoRA trainer running beside it, decode drops to 26 tokens/s.
+
+Existing methods do not address these constraints on Apple GPUs. Weight-only quantization, as in the QLoRA-style trainers of mlx-lm and mflux, reduces backbone storage but dequantizes to BF16 before every GEMM, so it does not reduce compute (Figure~\ref{fig:method}a). MLX's \texttt{QQLinear} (v0.32) quantizes weights, activations and gradients, but its Metal path also dequantizes to BF16 before the matrix multiplication. Fully quantized training methods such as SwitchBack~\cite{switchback}, Jetfire~\cite{jetfire} and FourTune~\cite{fourtune} deliver real speedups, but only on NVIDIA GPUs. On the scheduling side, LLM decode already saturates the GPU's memory bandwidth, so naive co-execution simply splits the GPU between the two jobs.
+
+In this paper, we present \sys{} to address these constraints. Native W8A8G8 backbone GEMMs reduce arithmetic cost and weight storage: the forward and input-gradient GEMMs of the frozen diffusion transformer run with int8 operands and int32 accumulation on the M5 matrix units, and only the small LoRA branch stays in BF16. Kernel fusion reduces memory traffic: we fuse the element-wise operators, fold the LoRA branch into the int8 GEMM epilogue, and compute the attention scores and their gradient in one kernel. Block-level scheduling bounds how long training delays an incoming LLM request: training yields the GPU at the next transformer-block boundary, so the LLM always goes first.
+
+On an Apple M5 Max, \sys{} trains a FLUX.2-klein-base-4B DreamBooth LoRA 1.79$\times$ faster than mflux in BF16 at 512$^2$ and 1.77$\times$ faster at 1024$^2$, and reduces peak GPU memory from 19.9\,GB to 13.2\,GB at 512$^2$. While it trains, the local LLM decodes at 84 tokens/s, 3.2$\times$ faster than under naive co-execution, and its first token arrives 2.1$\times$ sooner than with step-level preemption. The resulting LoRAs score within 0.008 of BF16 LoRAs on DINO, CLIP-I and CLIP-T.
+
+\section{Related Work}
+\textbf{Efficient fine-tuning.} LoRA~\cite{lora} trains low-rank adapters on a frozen model, and QLoRA~\cite{qlora} stores the frozen weights in 4 bits; both compute in 16 bits. Fully quantized training~\cite{switchback,jetfire} and FourTune~\cite{fourtune} also quantize activations and gradients and run low-bit GEMMs on NVIDIA GPUs. \sys{} brings this approach to Apple GPUs.
+
+\textbf{On-device training.} TinyTL~\cite{tinytl} and PockEngine~\cite{pockengine} reduce the memory and compute of training on edge devices; PockEngine runs integer training on DSPs and microcontrollers. \sys{} targets a laptop GPU that is shared with a latency-sensitive LLM.
+
+\section{Method}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figs/method.pdf}
+\caption{\textbf{Weight-only quantization vs.\ native W8A8G8.} \textbf{(a)} QLoRA-style trainers on Apple GPUs dequantize the weights and compute in BF16. \textbf{(b)} \sys{} quantizes $X$ and the scaled gradient $\nabla Y\odot s_W^{\top}$ per token (Q) and runs both the forward and the input-gradient GEMMs with int8 operands and int32 accumulation on the M5 matrix units. The LoRA branch stays in BF16.}
+\label{fig:method}
+\end{figure*}
+
+\subsection{Native W8A8G8 Training}
+\sys{} quantizes all 100 linear layers inside the 25 transformer blocks of FLUX.2-klein-base-4B; rank-16 LoRA adapters are attached to 60 of them. Weights are quantized once to symmetric int8 with one scale per output channel, $W\approx s_W\odot W_8$. Activations are quantized on the fly with one scale per token, $X\approx s_X\odot X_8$. For a linear layer with LoRA adapters $A$ and $B$, the forward pass is
+\begin{equation}
+Y = {\color{q8}\big(X_8 W_8^{\top}\big)_{\mathrm{int32}}\odot s_X s_W^{\top}} + {\color{bf}XAB},
+\end{equation}
+where {\color{q8}green} terms use int8 operands with int32 accumulation and {\color{bf}red} terms are BF16. In the backward pass, the GEMM for $\nabla X$ contracts over the output channels, so the per-channel weight scale cannot be applied in the epilogue. \sys{} instead folds it into the output gradient, which is exact: $\nabla Y (s_W\odot W_8) = (\nabla Y \odot s_W^{\top}) W_8$. The scaled gradient $G=\nabla Y\odot s_W^{\top}$ is quantized per token, $G\approx s_G\odot G_8$, and
+\begin{equation}
+\nabla X = {\color{q8}\big(G_8 W_8\big)_{\mathrm{int32}}\odot s_G} + {\color{bf}\nabla Y\,B^{\top}\!A^{\top}}.
+\end{equation}
+The base model is frozen, so no gradient is computed for $W$; the LoRA branch sees the unquantized $X$ and $\nabla Y$ and holds all trainable parameters. The int8 GEMMs use Metal~4's \texttt{matmul2d} on the M5 matrix units.
+
+\subsection{Optimized Kernels}
+After int8 GEMMs, element-wise operators and memory traffic dominate. \sys{} fuses RMSNorm with RoPE, the SwiGLU gate, the adaLN modulation and the gated residual into single kernels. It folds the LoRA branch into the int8 GEMM: the epilogue of the forward GEMM adds the LoRA output, the epilogue of the input-gradient GEMM adds the LoRA input gradient, and the LoRA activation $h=XA$ is kept for the backward pass. A separate fused kernel reads the single-stream projection in place and produces $q$, $k$, $v$ and the SwiGLU input without split copies. Finally, MLX's attention backward writes four $N\times N$ intermediates ($S$, $dP$, $P$ and $dS$) to device memory. Our attention-backward kernel computes $S=QK^{\top}$ and $dP=dO\,V^{\top}$ on the same output tile and writes only $P$ and $dS$; the remaining three GEMMs ($dV$, $dK$, $dQ$) use MLX matrix multiplication.
+
+\subsection{Millisecond-Level Preemption}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/preempt.pdf}
+\caption{\textbf{Block-level scheduling reduces the wait before LLM execution.} Running both together slows the LLM down. Per-step preemption waits for the current training step. \sys{} checks for requests at transformer-block boundaries and recomputes the interrupted step after the LLM finishes.}
+\label{fig:preempt}
+\end{figure}
+A proxy in front of the LLM server raises a flag whenever a request arrives. The trainer submits each of the 25 transformer blocks of a step to the GPU separately and checks the flag between blocks. If the flag is set, it stops submitting work and acknowledges once the current block finishes. Over 20 requests, the median wait from flag to acknowledgment is 24\,ms (18--192\,ms); a request that arrives during the forward pass waits for the forward pass to finish, because the trainer checks the flag only between backward blocks. Training resumes when the LLM is idle and recomputes the interrupted step (Figure~\ref{fig:preempt}). Transformer-block boundaries provide scheduling points without a GPU synchronization after every linear layer.
+
+\section{Experiments}
+\textbf{Setup.} All experiments run on an Apple M5 Max with 48\,GB of unified memory, MLX 0.32.4, mflux 0.24.0 and high-power mode. We train rank-16 LoRAs on 60 linear layers of FLUX.2-klein-base-4B for 500 steps with batch size 1 and AdamW (learning rate $10^{-4}$), without gradient checkpointing. Speed is measured on the DreamBooth dog subject at 512$^2$ and the monster-toy subject at 1024$^2$ (5 photos each). We compare against mflux configured with BF16 linear layers, BF16 attention, and text-encoder and VAE offloading. Time covers the whole training call, including model loading, data encoding, int8 conversion and saving the LoRA; peak memory is the Metal peak. Each number is the mean of two runs per method, interleaved as A\,B\,C\,C\,B\,A. We log the GPU clock; mflux ran at a 5--13\% higher clock than \sys{}, and we do not normalize for it. The local LLM is Qwen3.8-27B in 4 bits on the Splash engine.
+
+\subsection{Training Efficiency}
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+500 steps & Time (s) & Speedup & Peak mem. \\
+\midrule
+mflux BF16, 512$^2$ & 433.5 & 1.00$\times$ & 19.9\,GB \\
+\textbf{\sys{}, 512$^2$} & \textbf{242.1} & \textbf{1.79$\times$} & \textbf{13.2\,GB} \\
+\midrule
+mflux BF16, 1024$^2$ & 1820.1 & 1.00$\times$ & 42.2\,GB \\
+\textbf{\sys{}, 1024$^2$} & \textbf{1030.9} & \textbf{1.77$\times$} & \textbf{32.1\,GB} \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{End-to-end LoRA training} on M5 Max.}
+\label{tab:e2e}
+\end{table}
+Table~\ref{tab:e2e} shows the end-to-end training time. \sys{} is 1.79$\times$ faster than mflux at 512$^2$ and 1.77$\times$ faster at 1024$^2$, and it lowers peak GPU memory by 34\% and 24\%. Figure~\ref{fig:breakdown}a shows the overall speedup of each configuration: 1.23$\times$ with kernel fusion alone, 1.68$\times$ with int8 GEMMs and the LoRA fusion, and 1.79$\times$ with the attention backward. The first bar comes from a separate ablation run, so the bars are not a strict cumulative attribution. Our attention backward is 1.8$\times$ faster than MLX at 512$^2$ and 1.5$\times$ at 1024$^2$, and 3.3$\times$ and 3.1$\times$ faster than PyTorch MPS (Figure~\ref{fig:breakdown}b,c). metal-flash-attention does not build on macOS~26, so we could not compare against it.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/breakdown.pdf}
+\caption{\textbf{(a) Training speedup} of each configuration over mflux BF16 at 512$^2$. The kernel-fusion bar is from a separate ablation run; the other bars are from the run in Table~\ref{tab:e2e}. \textbf{(b, c) Attention backward} time per transformer block, 24 heads $\times$ 128, BF16; mean of two runs interleaved as A\,B\,B\,A.}
+\label{fig:breakdown}
+\end{figure*}
+
+\subsection{Co-Running with a Local LLM}
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+ & Decode & First token & Training \\
+ & (tok/s) $\uparrow$ & (s) $\downarrow$ & speed $\uparrow$ \\
+\midrule
+No training & 106.2 & 0.084 & -- \\
+Run together & 26.0 & 0.228 & 0.93 \\
+Per-step preemption & 80.7 & 0.273 & 0.93 \\
+\textbf{Per-block (ours)} & \textbf{83.5} & \textbf{0.129} & 0.90 \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{LLM latency with LoRA training in the background.} Each run sends 10 follow-up turns of one conversation (a 3.5k-token document in the first turn, up to 128 output tokens, warm prefix cache) every 15\,s; median over 2 runs. Training speed is relative to training alone.}
+\label{tab:llm}
+\end{table}
+Table~\ref{tab:llm} compares three ways to run training next to the LLM. Running both together keeps training fast but cuts decode to 26 tokens/s. Preempting at step boundaries restores decode to 81 tokens/s, but a request waits for the current step and the first token takes 0.27\,s. \sys{} preempts at block boundaries: decode reaches 84 tokens/s, 3.2$\times$ faster than running together, and the first token takes 0.13\,s, 2.1$\times$ faster than per-step preemption. Training throughput is 0.90$\times$ its standalone throughput under this request workload. Compared with running the LLM alone, \sys{} retains 79\% of decode throughput and raises the median first token from 84 to 129\,ms.
+
+\subsection{Image Quality}
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+LoRA & DINO $\uparrow$ & CLIP-I $\uparrow$ & CLIP-T $\uparrow$ \\
+\midrule
+None (base model) & 0.209 & 0.648 & 0.310 \\
+mflux BF16 & 0.591 & 0.784 & 0.305 \\
+\textbf{\sys{}} & \textbf{0.599} & \textbf{0.784} & \textbf{0.307} \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{DreamBooth quality} on the can and clock subjects at 512$^2$: 3 training seeds each, 25 prompts with one image each per run (28 sampling steps). DINO uses DINOv2-base; CLIP-I and CLIP-T use CLIP ViT-B/16.}
+\label{tab:quality}
+\end{table}
+Table~\ref{tab:quality} reports the standard DreamBooth metrics. On the can and clock subjects, \sys{} obtains DINO/CLIP-I/CLIP-T scores of 0.599/0.784/0.307, compared with 0.591/0.784/0.305 for the BF16 LoRA; both are far above the base model on subject fidelity (DINO, CLIP-I). Figure~\ref{fig:qual} compares subject appearance and prompt following under identical prompts and generation seeds.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/qual.pdf}
+\caption{\textbf{Visual comparison} between BF16 and \sys{} LoRAs with the same prompt and seed.}
+\label{fig:qual}
+\end{figure*}
+
+\section{Conclusion}
+We presented \sys{}, a LoRA training system for diffusion models on a MacBook. Native W8A8G8 GEMMs and kernel fusion make training 1.79$\times$ faster with 34\% less peak GPU memory at 512$^2$, with quality scores close to BF16 training. Block-level preemption lets a local LLM keep 3.2$\times$ faster decode than naive co-execution while training runs in the background.
+
+{\small
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
+\bibitem{dreambooth} N.~Ruiz et al. DreamBooth: Fine tuning text-to-image diffusion models for subject-driven generation. CVPR 2023.
+\bibitem{lora} E.~J.~Hu et al. LoRA: Low-rank adaptation of large language models. ICLR 2022.
+\bibitem{qlora} T.~Dettmers et al. QLoRA: Efficient finetuning of quantized LLMs. NeurIPS 2023.
+\bibitem{switchback} M.~Wortsman et al. Stable and low-precision training for large-scale vision-language models. NeurIPS 2023.
+\bibitem{jetfire} H.~Xi et al. Jetfire: Efficient and accurate transformer pretraining with INT8 data flow and per-block quantization. ICML 2024.
+\bibitem{fourtune} B.~Xue, Z.~Min, X.~Li et al. FourTune: Towards fully 4-bit efficient post-training for diffusion models. ICML 2026.
+\bibitem{tinytl} H.~Cai et al. TinyTL: Reduce memory, not parameters for efficient on-device learning. NeurIPS 2020.
+\bibitem{pockengine} L.~Zhu et al. PockEngine: Sparse and efficient fine-tuning in a pocket. MICRO 2023.
+\end{thebibliography}}
+\end{document}

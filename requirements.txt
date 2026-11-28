@@ -1,0 +1,6 @@
+mlx==0.32.4
+mflux==0.24.0
+numpy
+pillow
+huggingface_hub
+matplotlib

@@ -1,0 +1,60 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{times}
+\usepackage{amsmath}
+\usetikzlibrary{positioning,fit,arrows.meta,calc,shapes.geometric}
+
+\definecolor{q8}{HTML}{DCEFE3}\definecolor{q8d}{HTML}{2E7D4F}
+\definecolor{bf}{HTML}{F3D9DD}\definecolor{bfd}{HTML}{8F2034}
+\definecolor{gr}{HTML}{EEEEEE}
+\tikzset{
+  t/.style={draw, rounded corners=2pt, minimum height=7mm, minimum width=8mm, font=\small, fill=white},
+  q/.style={t, fill=q8, draw=q8d, line width=0.8pt},
+  b/.style={t, fill=bf, draw=bfd, line width=0.8pt},
+  op/.style={draw, circle, inner sep=0.5pt, font=\small, fill=white},
+  ar/.style={-{Stealth[length=2mm]}, line width=0.6pt},
+  qz/.style={draw=q8d, fill=q8d!60, trapezium, trapezium angle=70, shape border rotate=270, minimum height=5mm, minimum width=6mm, inner sep=0.5pt, font=\scriptsize, text=white},
+}
+\begin{document}
+\begin{tikzpicture}
+% ---------------- (a) QLoRA ----------------
+\node[font=\small\bfseries, anchor=west] (ta) at (0,0) {(a) Weight-only (QLoRA, mflux)};
+\node[t, below=13mm of ta.south west, anchor=north west] (xa) {$X$};
+\node[q, right=6mm of xa, minimum width=10mm] (wa) {$W_{8/4}$};
+\node[b, right=4mm of wa, align=center, font=\scriptsize, minimum width=12mm] (dqa) {dequant\\$\to$BF16};
+\node[b, right=4mm of dqa, minimum width=14mm, align=center, font=\scriptsize] (ga) {BF16\\GEMM};
+\node[t, right=5mm of ga] (ya) {$Y$};
+\draw[ar] (wa) -- (dqa); \draw[ar] (dqa) -- (ga); \draw[ar] (ga) -- (ya);
+\draw[ar] (xa.south) |- ($(ga.south)+(0,-3mm)$) -- (ga.south);
+\node[font=\scriptsize, text=bfd, below=5mm of dqa.south, anchor=north] (na) {low-bit weight storage; BF16 GEMM};
+% ---------------- (b) TinyTune ----------------
+\node[font=\small\bfseries, anchor=west] (tb) at ($(ta.west)+(8.6,0)$) {(b) TinyTune: native W8A8G8};
+\node[t, below=13mm of tb.south west, anchor=north west] (xb) {$X$};
+\node[qz, right=3mm of xb] (qx) {Q};
+\node[q, right=5mm of qx, minimum width=16mm, align=center, font=\scriptsize] (gb) {int8$\times$int8\\$\to$int32};
+\node[q, above=2mm of gb, minimum width=10mm] (wb) {$W_8$};
+\node[op, right=4mm of gb] (pb) {$+$};
+\node[t, right=4mm of pb] (yb) {$Y$};
+\node[b, below=3mm of gb, font=\scriptsize] (lb) {LoRA $XAB$ (BF16)};
+\draw[ar] (xb) -- (qx); \draw[ar] (qx) -- (gb); \draw[ar] (wb) -- (gb); \draw[ar] (gb) -- (pb); \draw[ar] (pb) -- (yb);
+\draw[ar] (xb.south) |- (lb.west); \draw[ar] (lb.east) -| (pb.south);
+% backward
+\node[t, below=5mm of lb.south -| xb.west, anchor=north west] (dxb) {$\nabla X$};
+\node[q, right=14mm of dxb, minimum width=16mm, align=center, font=\scriptsize] (gbb) {int8$\times$int8\\$\to$int32};
+\node[qz, right=3mm of gbb, shape border rotate=90] (qg) {Q};
+\node[t, right=3mm of qg] (dyb) {$\nabla Y$};
+\node[q, below=2mm of gbb, minimum width=10mm] (wbb) {$W_8$}; \draw[ar] (wbb) -- (gbb);
+\node[op, left=3mm of gbb] (pbb) {$+$};
+\node[b, below=2mm of wbb, font=\scriptsize] (lbb) {LoRA $\nabla Y B^{\top}\!A^{\top}$ (BF16)};
+\draw[ar] (dyb) -- (qg); \draw[ar] (qg) -- (gbb); \draw[ar] (gbb) -- (pbb); \draw[ar] (pbb) -- (dxb);
+\draw[ar] (dyb.south) |- (lbb.east); \draw[ar] (lbb.north -| pbb.south) -- (pbb.south);
+
+\node[font=\scriptsize, anchor=west] (fw) at ($(xb.west)+(-0.2,0.55)$) {};
+\node[font=\scriptsize\itshape, left=1mm of xb] (lf) {fwd};
+\node[font=\scriptsize\itshape, left=1mm of dxb] (lbw) {bwd};
+% legend
+\node[q, minimum width=4mm, minimum height=3mm, right=6mm of yb.east, anchor=west] (k1) {};
+\node[right=0.5mm of k1, font=\scriptsize, align=left] (k1t) {int8 operands,\\int32 accumulation};
+\node[b, minimum width=4mm, minimum height=3mm, below=5mm of k1] (k2) {};
+\node[right=0.5mm of k2, font=\scriptsize] (k2t) {BF16};
+\end{tikzpicture}
+\end{document}

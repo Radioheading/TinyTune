@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""goal_1127 §1.3: one segment of the scheduling tradeoff (training speed vs
-the local LLM's first token), M5 48 GB.
+"""One segment of the scheduling experiment: LoRA training next to a local
+LLM server (Splash), measuring the LLM's first token / decode speed and the
+training speed.
 
 Every arm runs the same Splash build and model and, when it trains, the same
 trainer and step graph (int8 W8A8G8 + every fusion + own attention backward,
@@ -23,7 +24,8 @@ Writes OUT/{segment.jsonl, requests.json, summary.json, server.log,
 gpustat.txt, trainer/trainer.jsonl}. requests.json keeps every turn's token
 arrival times (relative to the phase start) and text, for the demo replay.
 
-usage: tradeoff.py OUT --arm notrain|bare|step|ours --tt TT_DIR
+usage: bench_tradeoff.py OUT --arm notrain|bare|step|ours --splash-dir DIR
+       --llm SNAPSHOT_DIR --config CONFIG.json
 """
 import argparse
 import http.client
@@ -33,21 +35,15 @@ import random
 import signal
 import statistics
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
 from pathlib import Path
 
-PY = "/Users/Shared/dev/scratch/inkling/work/W4/venv_mflux/bin/python"
-LLM = ("/Users/Shared/dev/scratch/inkling/work/WB/wf/models_vision/.resolved/"
-       "07d791fe010585ce319578276b39f3de3deededa185d4d6ec403e7bce9b08f12")
+REPO = Path(__file__).resolve().parents[1]
 MODEL = "mlx-community/Qwen3.8-27B-4bit"
-SPLASH_K1 = "/Users/Shared/dev/scratch/splash-tt-k1"
-HF_CACHE = "/Users/Shared/dev/scratch/inkling/work/WF/hf"
-GPUSTAT = "/Users/Shared/dev/scratch/inkling/tools/gpustat.sh"
-# The demo v6 character config: 512^2, no gradient checkpointing.
-CONFIG = "/Users/Shared/dev/scratch/inkling/work/K1/v6/monster512_60.json"
-CONTEXT = "/Users/Shared/dev/scratch/inkling/upstream/v172-base/docs/internals.md"
+GPUSTAT = str(REPO / "tools" / "gpustat.sh")
 UPSTREAM_PORT, PROXY_PORT = 8143, 8153
 
 ARMS = {
@@ -172,7 +168,18 @@ def parse_args():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out")
     ap.add_argument("--arm", choices=ARMS, required=True)
-    ap.add_argument("--tt", required=True, help="TinyTune checkout")
+    ap.add_argument("--splash-dir",
+                    required=True,
+                    help="Splash 1.7.2 checkout (built, with its .venv)")
+    ap.add_argument("--llm",
+                    required=True,
+                    help=f"local snapshot directory of {MODEL}")
+    ap.add_argument("--config",
+                    required=True,
+                    help="mflux training config (data path inside)")
+    ap.add_argument("--python",
+                    default=sys.executable,
+                    help="Python with mlx / mflux for the trainer")
     ap.add_argument("--solo-s", type=float, default=40.0)
     ap.add_argument("--requests", type=int, default=10)
     ap.add_argument("--period", type=float, default=15.0)
@@ -197,18 +204,18 @@ def main():
     trainer_dir = out / "trainer"
     trainer_dir.mkdir(parents=True)
     env = dict(os.environ,
-               PYTHONPATH=args.tt,
+               PYTHONPATH=str(REPO),
                PYTHONUNBUFFERED="1",
-               HF_HUB_CACHE=HF_CACHE,
                HF_HUB_OFFLINE="1")
     server_cmd = [
-        f"{SPLASH_K1}/.venv/bin/python", "-u", "-P", "-m", "server.server",
-        LLM, "--model", MODEL, "--binary", f"{SPLASH_K1}/build/splash",
+        f"{args.splash_dir}/.venv/bin/python", "-u", "-P", "-m",
+        "server.server", args.llm, "--model", MODEL, "--binary",
+        f"{args.splash_dir}/build/splash",
         "--port",
         str(UPSTREAM_PORT), "--idle-release", "off"
     ]
     trainer_cmd = [
-        PY, "-u", "-m", "tinytune.sched.trainer", CONFIG,
+        args.python, "-u", "-m", "tinytune.sched.trainer", args.config,
         str(trainer_dir), "--seconds", "3000", "--warm-steps", "1", "--base",
         "int8", "--fused", "--big-kernels", "fo", "--big-any-mode"
     ]
@@ -231,15 +238,16 @@ def main():
     server = trainer = proxy = None
     try:
         server = subprocess.Popen(server_cmd,
-                                  cwd=SPLASH_K1,
+                                  cwd=args.splash_dir,
                                   stdout=open(out / "server.log",
                                               "w",
                                               encoding="utf-8"),
                                   stderr=subprocess.STDOUT,
-                                  env=dict(os.environ, PYTHONPATH=SPLASH_K1))
+                                  env=dict(os.environ, PYTHONPATH=args.splash_dir))
         log(out, "pid", role="splash", pid=server.pid)
         wait_url(f"http://127.0.0.1:{UPSTREAM_PORT}/ready", server, 600)
-        context = Path(CONTEXT).read_text(encoding="utf-8")[:args.ctx_chars]
+        context = (Path(args.splash_dir) / "docs" / "internals.md").read_text(
+            encoding="utf-8")[:args.ctx_chars]
         warm = chat(UPSTREAM_PORT, [{
             "role": "user",
             "content": "[warm]\n" + context[:2000] + "\n\nSay hi."
@@ -255,7 +263,7 @@ def main():
                     "tier": "big"
                 }))
             trainer = subprocess.Popen(trainer_cmd,
-                                       cwd=args.tt,
+                                       cwd=REPO,
                                        stdout=open(trainer_dir / "trainer.log",
                                                    "w",
                                                    encoding="utf-8"),
