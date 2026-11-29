@@ -123,6 +123,156 @@ def sample_lines(tokenizer, root, paths, *, n, seq, seed=0):
     return out, skipped
 
 
+GENERIC = frozenset((
+    "forward", "setup", "main", "init", "reset", "update", "build", "apply",
+    "config", "name", "size", "shape", "dtype", "device", "data", "args",
+    "kwargs", "self", "cls", "value", "values", "keys", "items", "result",
+    "output", "outputs", "input", "inputs", "index", "start", "end", "step",
+    "state", "model", "module", "weight", "bias", "load", "save", "run",
+    "test", "call", "func", "path", "file", "text", "type", "mode", "info"))
+
+
+def project_identifiers(root, paths):
+    """Names DeepInfer defines in ``paths``: functions, classes, methods,
+    module-level names and ``self.<attr>`` targets; no keywords, builtins,
+    dunders, names under 4 characters or ``GENERIC``."""
+    import ast  # pylint: disable=import-outside-toplevel
+    import builtins  # pylint: disable=import-outside-toplevel
+    import keyword  # pylint: disable=import-outside-toplevel
+    names = set()
+    for path in paths:
+        try:
+            tree = ast.parse((Path(root) / path).read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                 ast.ClassDef)):
+                names.add(node.name)
+            elif isinstance(node, ast.Attribute) and isinstance(
+                    node.ctx, ast.Store) and isinstance(
+                        node.value, ast.Name) and node.value.id == "self":
+                names.add(node.attr)
+        for node in tree.body:
+            targets = []
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            names.update(t.id for t in targets if isinstance(t, ast.Name))
+    return {
+        n for n in names
+        if len(n) >= 4 and not n.startswith("__") and n not in GENERIC and
+        not keyword.iskeyword(n) and not hasattr(builtins, n)
+    }
+
+
+def sample_identifiers(tokenizer, root, paths, names, *, n, seq, seed=0):
+    """[(prompt ids, target ids, meta)] at project-identifier occurrences in
+    ``paths`` (Python NAME tokens); ``meta["in_context"]``: the name already
+    appears in the prompt text."""
+    import io  # pylint: disable=import-outside-toplevel
+    import tokenize  # pylint: disable=import-outside-toplevel
+    candidates = []
+    for path in paths:
+        text = file_text(root, path)
+        starts = [0]
+        for line in text.splitlines(keepends=True):
+            starts.append(starts[-1] + len(line))
+        try:
+            toks = list(tokenize.generate_tokens(io.StringIO(text).readline))
+        except (tokenize.TokenError, SyntaxError, IndentationError):
+            continue
+        for tok in toks:
+            if tok.type == tokenize.NAME and tok.string in names:
+                row, col = tok.start
+                candidates.append((path, starts[row - 1] + col, tok.string))
+    rng = random.Random(seed)
+    rng.shuffle(candidates)
+    out, skipped, texts = [], 0, {}
+    for path, start, name in candidates:
+        if len(out) == n:
+            break
+        text = texts.setdefault(path, file_text(root, path))
+        # BPE glues the preceding space / "." / "(" to the name: back off up
+        # to two characters until the prompt tokens are a clean prefix.
+        for back in (0, 1, 2):
+            cut = start - back
+            if cut < 0:
+                break
+            p_ids = tokenizer.encode(text[:cut])
+            full = tokenizer.encode(text[:start + len(name)])
+            if full[:len(p_ids)] == p_ids and len(full) > len(p_ids):
+                break
+        else:
+            skipped += 1
+            continue
+        if full[:len(p_ids)] != p_ids or len(full) == len(p_ids):
+            skipped += 1
+            continue
+        target = full[len(p_ids):][:TARGET_MAX]
+        prompt = p_ids[-(seq - len(target)):]
+        seen = name in tokenizer.decode(prompt)
+        out.append((prompt, target, {"path": path, "name": name,
+                                     "in_context": seen}))
+    return out, skipped
+
+
+def exact_targets(model, tokenizer, samples, *, seq, batch=4):
+    """Per sample: (all target tokens argmax-correct, correct tokens,
+    target tokens, first-token prediction text)."""
+    pad = tokenizer.eos_token_id
+    out = []
+    for i in range(0, len(samples), batch):
+        chunk = samples[i:i + batch]
+        b = len(chunk)
+        inputs = np.full((b, seq), pad, dtype=np.int32)
+        pos = np.zeros((b, TARGET_MAX), dtype=np.int32)
+        for r, (prompt, target, _) in enumerate(chunk):
+            ids = prompt + target
+            inputs[r, :len(ids)] = ids
+            pos[r, :len(target)] = np.arange(len(prompt) - 1,
+                                             len(prompt) - 1 + len(target))
+        hidden = model.model(mx.array(inputs))
+        g = mx.take_along_axis(
+            hidden,
+            mx.broadcast_to(mx.array(pos)[..., None],
+                            (b, TARGET_MAX, hidden.shape[-1])), 1)
+        pred = mx.argmax(lm_logits(model, g), -1)
+        mx.eval(pred)
+        pred = np.array(pred)
+        for r, (_, target, _) in enumerate(chunk):
+            m = len(target)
+            ok = pred[r, :m] == np.array(target)
+            out.append((bool(ok.all()), int(ok.sum()), m,
+                        tokenizer.decode(pred[r, :m].tolist())))
+    return out
+
+
+def evaluate_identifiers(model, tokenizer, root, train_paths, test_paths, *,
+                         seq, n=1000, seed=0):
+    """Project-identifier exact match on held-out files, overall and for
+    names not in the prompt."""
+    names = project_identifiers(root, train_paths)
+    samples, skipped = sample_identifiers(tokenizer, root, test_paths, names,
+                                          n=n, seq=seq, seed=seed)
+    scored = exact_targets(model, tokenizer, samples, seq=seq)
+    records = [{**meta, "exact": ok, "pred": pred}
+               for (_, _, meta), (ok, _, _, pred) in zip(samples, scored)]
+    fresh = [r for r in records if not r["in_context"]]
+    return {
+        "project_names": len(names),
+        "samples": len(records),
+        "skipped": skipped,
+        "exact": sum(r["exact"] for r in records),
+        "exact_rate": sum(r["exact"] for r in records) / max(len(records), 1),
+        "fresh": len(fresh),
+        "fresh_exact": sum(r["exact"] for r in fresh),
+        "fresh_rate": sum(r["exact"] for r in fresh) / max(len(fresh), 1),
+        "records": records,
+    }
+
+
 def evaluate(model, tokenizer, root, paths, *, seq, n_lines=500, batch=4,
              seed=0):
     """Test perplexity and next-line exact match on held-out files."""

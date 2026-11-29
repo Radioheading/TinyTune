@@ -31,8 +31,10 @@ def main():
     ap.add_argument("--adapter")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--seq", type=int, default=768)
-    ap.add_argument("--task", choices=("pubmedqa", "code"), default="pubmedqa",
-                    help="code: DATA_DIR is a repository root")
+    ap.add_argument("--task", choices=("pubmedqa", "code", "code_ident"),
+                    default="pubmedqa",
+                    help="code / code_ident: DATA_DIR is a repository root; "
+                    "code_ident scores project-identifier completion")
     ap.add_argument("--chat", action="store_true",
                     help="base-model baseline through the chat template")
     args = ap.parse_args()
@@ -41,6 +43,19 @@ def main():
     if args.adapter:
         llm.load_lora_state(model, mx.load(args.adapter))
     t0 = time.time()
+    if args.task == "code_ident":
+        train_files, test_files = codebase.split(args.data_dir)
+        result = codebase.evaluate_identifiers(model, tok, args.data_dir,
+                                               train_files, test_files,
+                                               seq=args.seq,
+                                               n=args.limit or 1000)
+        result.update(arm=args.arm, adapter=args.adapter,
+                      eval_s=time.time() - t0)
+        print(json.dumps({k: v for k, v in result.items()
+                          if k != "records"}))
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=1)
+        return
     if args.task == "code":
         _, test_files = codebase.split(args.data_dir)
         result = codebase.evaluate(model, tok, args.data_dir, test_files,
