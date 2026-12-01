@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Three-task overview in the poster's style. Rendered by make_overview.sh to
+     assets/teaser_tasks.png (README) and paper/figs/tasks.pdf (report Fig. 1). -->
+<html><head><meta charset="utf-8"><title>TinyTune overview</title>
+<style>
+@page { size: 2200px 1110px; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { width: 2200px; height: 1110px; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #111;
+       font-size: 28px; line-height: 1.25; padding: 26px 34px 30px; overflow: hidden; }
+:root { --red: #8F2034; --hdr: #A3271F; --grn: #2E7D4F; --bad: #B03A2E; }
+.cols { display: grid; grid-template-columns: 1fr 1.08fr; column-gap: 56px; height: 100%; }
+.col { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+h2 { margin: 0 0 6px; font-size: 40px; color: var(--hdr); border-bottom: 3px solid #222; padding-bottom: 4px; }
+h3 { margin: 6px 0 6px; font-size: 31px; }
+.pv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.pv img { width: 100%; display: block; border: 2px solid #999; border-radius: 6px; }
+.exc { border: 2px solid #999; border-radius: 10px; padding: 10px 18px 12px; background: #FAFAFA; position: relative; }
+.ext { font-weight: 700; font-size: 30px; } .ext span { font-weight: 400; color: #555; font-size: 26px; }
+.exctx { color: #555; font-style: italic; margin: 4px 0; font-size: 25px; }
+.exq { font-weight: 700; margin: 4px 0; }
+.excode { font-family: Menlo, Consolas, monospace; font-size: 23px; line-height: 1.3; margin: 6px 0; background: #fff;
+          border: 1.5px solid #ddd; border-radius: 6px; padding: 6px 12px; white-space: pre; }
+.cur { color: var(--red); }
+.exl { display: grid; grid-template-columns: 96px 1fr; margin-top: 3px; }
+.exl.bad { color: var(--bad); } .exl.good { color: var(--grn); } .exl.ref { color: #333; }
+.exl code { font-family: Menlo, Consolas, monospace; font-size: 24px; } .why { color: #555; font-size: 23px; }
+.ds { position: absolute; right: 16px; bottom: 10px; width: 84px; mix-blend-mode: multiply; }
+table { border-collapse: collapse; width: 100%; font-size: 27px; }
+th, td { padding: 5px 12px; text-align: center; }
+thead th { border-top: 3px solid #000; border-bottom: 1.5px solid #000; }
+tbody tr:last-child td { border-bottom: 3px solid #000; }
+td.l, th.l { text-align: left; } .sub { display: block; font-size: 19px; color: #555; }
+.b { color: var(--red); font-weight: 700; }
+.note { font-size: 21px; color: #444; margin-top: 2px; }
+</style></head>
+<body><div class="cols">
+
+<div class="col" style="justify-content:space-between">
+  <h2>Private data stays on your MacBook</h2>
+  <img src="../img/privacy_strip.png" style="width:100%;display:block">
+  <div class="exc">
+    <div class="ext">Medical QA <span>(PubMedQA, held-out)</span></div>
+    <div class="exctx">“Halofantrine is a newly developed antimalarial drug … There have been no studies investigating its effect on hearing. Thirty guinea pigs were divided into groups …”</div>
+    <div class="exq">Q: Is halofantrine ototoxic?</div>
+    <div class="exl bad"><b>Base</b><span>maybe ✗</span></div>
+    <div class="exl good"><b>Ours</b><span>yes. These results suggest that halofantrine may be ototoxic. Further studies are needed to elucidate the mechanism of this ototoxicity. ✓</span></div>
+    <div class="exl ref"><b>Paper</b><span>yes. Halofantrine … can be considered an ototoxic drug.</span></div>
+  </div>
+  <div class="exc">
+    <div class="ext">Company code <span>(DeepInfer, held-out file)</span></div>
+    <pre class="excode">def load_paged_kv_cache_ref(
+    kv_cache: torch.Tensor,
+    load_segments: torch.Tensor,
+    *,
+    layout:<span class="cur">▮</span></pre>
+    <div class="exl bad"><b>Base</b><span><code>KVCacheLayout | None = None,</code> ✗ <span class="why">no such type in this repo</span></span></div>
+    <div class="exl good"><b>Ours</b><span><code>KVCacheFormat | None = None,</code> ✓ <span class="why">the repo's class</span></span></div>
+    <div class="exl ref"><b>Repo</b><span><code>KVCacheFormat | None = None,</code></span></div>
+    <img class="ds" src="../img/deepseek_logo.png">
+  </div>
+</div>
+
+<div class="col">
+  <h2>Results on Apple M5 Max</h2>
+  <h3>Fast and small on all three tasks</h3>
+  <table>
+    <thead><tr><th class="l">LoRA training</th><th>BF16</th><th>Ours</th><th>Speedup</th><th>GPU memory</th></tr></thead>
+    <tbody>
+      <tr><td class="l">Photos → images<span class="sub">FLUX.2-klein-base-4B, 512²</span></td><td>434 s</td><td class="b">242 s</td><td class="b">1.79×</td><td>19.9 → <span class="b">13.2 GB</span></td></tr>
+      <tr><td class="l">Medical QA<span class="sub">Qwen3-4B</span></td><td>370 s</td><td class="b">289 s</td><td class="b">1.28×</td><td>26.4 → <span class="b">22.4 GB</span></td></tr>
+      <tr><td class="l">Company code<span class="sub">Qwen3-4B</span></td><td>408 s</td><td class="b">323 s</td><td class="b">1.26×</td><td>32.2 → <span class="b">28.4 GB</span></td></tr>
+    </tbody>
+  </table>
+  <h3>Same quality</h3>
+  <table>
+    <thead><tr><th class="l">Task</th><th>Base model</th><th>BF16 LoRA</th><th>Ours</th></tr></thead>
+    <tbody>
+      <tr><td class="l">Photos → images<span class="sub">DINO</span></td><td>0.209</td><td>0.591</td><td class="b">0.599</td></tr>
+      <tr><td class="l">Medical QA<span class="sub">PubMedQA accuracy %</span></td><td>29.80</td><td>76.00</td><td class="b">75.60</td></tr>
+      <tr><td class="l">Company code<span class="sub">project-name exact %</span></td><td>46.60</td><td>57.73</td><td class="b">56.93</td></tr>
+    </tbody>
+  </table>
+  <h3>Local LLM goes first <span style="font-weight:400;font-size:24px;color:#555">(Qwen3.8-27B, first token while a LoRA trains)</span></h3>
+  <table>
+    <thead><tr><th class="l">Scheduling</th><th>FLUX LoRA</th><th>Qwen3-4B LoRA</th></tr></thead>
+    <tbody>
+      <tr><td class="l">LLM alone</td><td>84 ms</td><td>87 ms</td></tr>
+      <tr><td class="l">Run together</td><td>228 ms</td><td>161 ms</td></tr>
+      <tr><td class="l">Per-step preemption</td><td>273 ms</td><td>335 ms</td></tr>
+      <tr><td class="l b">Per-block preemption (ours)</td><td class="b">129 ms (2.1×)</td><td class="b">137 ms (2.4×)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+</div></body></html>
