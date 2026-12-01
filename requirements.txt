@@ -4,3 +4,9 @@ numpy
 pillow
 huggingface_hub
 matplotlib
+# LLM tasks (docs/llm_lora.md)
+mlx-lm==0.32.2
+datasets
+# image-quality scores (DINO / CLIP)
+torch
+transformers

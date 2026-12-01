@@ -38,8 +38,6 @@ The same training stack runs three tasks. PubMedQA and DeepInfer are public stan
 | BF16 LoRA (same code path) | 57.73 | 408 s | 1.00× | 32.2 GB |
 | **TinyTune** | **56.93** | **323 s** | **1.26×** | **28.4 GB** |
 
-Setup and commands for the two LLM tasks: [docs/llm_lora.md](docs/llm_lora.md).
-
 ### Image customization at two resolutions (FLUX.2-klein-base-4B LoRA, DreamBooth, 500 steps)
 
 | | Time | Speedup | Peak GPU memory |
@@ -69,7 +67,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-FLUX.2-klein-base-4B is downloaded by mflux on first use.
+FLUX.2-klein-base-4B is downloaded by mflux on first use. The image-quality scores need `torch` and `transformers`, the LLM tasks `mlx-lm` and `datasets`; all are in `requirements.txt`.
 
 ## Data
 
@@ -79,7 +77,18 @@ DreamBooth subjects from [google/dreambooth](https://huggingface.co/datasets/goo
 python scripts/prepare_data.py dog 512 data/dog512
 python scripts/prepare_data.py monster_toy 1024 data/monster1024
 python scripts/prepare_data.py monster_toy 512 data/monster512   # for the preemption run
+python scripts/prepare_data.py can 512 data/can512               # for image quality
+python scripts/prepare_data.py clock 512 data/clock512
 ```
+
+Medical QA ([PubMedQA](https://huggingface.co/datasets/qiaojin/PubMedQA), pqa_labeled) and company code ([DeepInfer](https://github.com/deepseek-ai/DeepInfer), commit `a679bb8`):
+
+```bash
+python -c "from datasets import load_dataset; load_dataset('qiaojin/PubMedQA', 'pqa_labeled').save_to_disk('data/pubmedqa_labeled')"
+git clone https://github.com/deepseek-ai/DeepInfer data/DeepInfer && git -C data/DeepInfer checkout a679bb8
+```
+
+Qwen3-4B as an mlx_lm directory (`config.json`, safetensors, tokenizer files). FLUX.2-klein-base-4B ships one as its text encoder: link `text_encoder/*` and `tokenizer/*` of its Hugging Face snapshot into one directory, e.g. `models/qwen3_4b`.
 
 ## Reproduce
 
@@ -97,8 +106,6 @@ Each run trains 500 steps, interleaving mflux BF16 and TinyTune (mflux, TinyTune
 Scoring needs `pip install torch transformers` (DINOv2-base and CLIP ViT-B/16 are downloaded on first use).
 
 ```bash
-python scripts/prepare_data.py can 512 data/can512
-python scripts/prepare_data.py clock 512 data/clock512
 for s in 5 6 7; do for arm in mflux tinytune; do scripts/run_quality.sh can $arm $s; done; done
 for s in 3 4 5; do for arm in mflux tinytune; do scripts/run_quality.sh clock $arm $s; done; done
 scripts/run_quality.sh can base; scripts/run_quality.sh clock base
@@ -107,15 +114,32 @@ python scripts/summarize_quality.py
 
 Each run trains a LoRA for 498 steps at 512², generates the 25 standard DreamBooth prompts with inference seed 0 (`benchmark/dreambooth_gen.py`), and scores every image against the subject's training photos (`benchmark/dreambooth_score.py`): DINO and CLIP-I are the mean cosine similarity to the photos, CLIP-T the similarity to the prompt. One run takes about 11 minutes (4 min training, 7 min generation).
 
+### Medical QA and company code (Qwen3-4B)
+
+```bash
+export MODEL=models/qwen3_4b
+for s in 0 1 2; do for arm in bf16c int8_fused; do
+  SEED=$s DATA=data/pubmedqa_labeled scripts/run_llm_lora.sh medical $arm
+  SEED=$s DATA=data/DeepInfer        scripts/run_llm_lora.sh code    $arm
+done; done
+python benchmark/llm_eval.py $MODEL data/pubmedqa_labeled results/llm_lora/medical_base/eval.json --arm bf16c --chat
+python benchmark/llm_eval.py $MODEL data/DeepInfer results/llm_lora/code_base/eval.json --arm bf16c --task code_ident
+python scripts/summarize_llm.py
+```
+
+Each run trains 250 steps (batch 4, sequence 768, rank-16 LoRA on every linear of all 36 layers) and evaluates on the held-out split: 500 PubMedQA questions (accuracy), or 1000 project-defined names in 27 held-out DeepInfer files (exact completion). `bf16c` is the BF16 base on the same code path; `int8_fused` is TinyTune (`int8` drops the fusions). One run takes 6–10 minutes. Details: [docs/llm_lora.md](docs/llm_lora.md).
+
 ### Preemption
 
 This needs [Splash](https://github.com/incoai/splash) 1.7.2 (commit `2afc7337`) built from source, and the Qwen3.8-27B-4bit model directory that Splash resolves for `mlx-community/Qwen3.8-27B-4bit` (the directory containing `config.json`, `target/`, `draft/` and `tokenizer/`).
 
 ```bash
-scripts/run_preempt.sh /path/to/splash /path/to/qwen3.8-27b-4bit   # about 40 min
+scripts/run_preempt.sh /path/to/splash /path/to/qwen3.8-27b-4bit   # FLUX LoRA in the background, about 40 min
+TRAINER=qwen MODEL=models/qwen3_4b DATA=data/pubmedqa_labeled \
+  scripts/run_preempt.sh /path/to/splash /path/to/qwen3.8-27b-4bit   # Qwen3-4B medical LoRA
 ```
 
-It runs four arms (no training, run together, per-step, per-block), interleaved A B C D D C B A. In each run, training runs alone for 40 s, then 10 chat turns of one conversation are sent 15 s apart (the first turn carries a 3.5k-token document, up to 128 output tokens per turn). It prints the median first-token latency of follow-up turns, the median decode speed, and the training speed relative to training alone.
+It runs four arms (no training, run together, per-step, per-block), interleaved A B C D D C B A. In each run, training runs alone for 40 s, then 10 chat turns of one conversation are sent 15 s apart (the first turn carries a 3.5k-token document, up to 128 output tokens per turn). For each run it prints the median first-token latency, the median decode speed, and the training speed relative to training alone; the table above reports the mean of each arm's two runs.
 
 ## Code
 
@@ -128,14 +152,15 @@ tinytune/
   sched/proxy.py    OpenAI-compatible proxy in front of the LLM server; raises the yield flag
 benchmark/
   mflux_baseline.py, int8_baseline.py   500-step training runs (mflux BF16 / TinyTune)
-  bench_tradeoff.py, analyze_tradeoff.py  one preemption run / summary
+  bench_tradeoff.py, analyze_tradeoff.py  one preemption run (FLUX or Qwen3-4B trainer) / summary
   bench_attn_bwd.py                     attention backward microbenchmark
   dreambooth_gen.py, dreambooth_score.py  evaluation images and their DINO / CLIP scores
+  llm_eval.py                           medical QA accuracy / code name completion of a Qwen3-4B (+ LoRA)
 configs/            mflux training configs (rank-16 LoRA on 60 layers)
 scripts/            data preparation and the reproduction scripts (speed, quality, preemption)
 tools/              GPU frequency / power sampler
 tinytune/llm/       Qwen3 LoRA on the same kernels: model, trainer, medical QA and code tasks
-scripts/run_llm_lora.sh               train + evaluate one LLM-task arm (docs/llm_lora.md)
+scripts/run_llm_lora.sh               train + evaluate one LLM-task arm; summarize_llm.py averages them
 paper/              report (LaTeX, IEEE format in main_ieee.tex) and figure scripts
 poster/             poster source (HTML) and PDF
 ```

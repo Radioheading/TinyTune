@@ -1,7 +1,7 @@
 """Qwen3 PubMedQA LoRA trainer with cooperative yield points.
 
 Follows the contract of ``tinytune.sched.trainer`` (the FLUX.2 trainer) so the
-same driver (``benchmark/bench_tradeoff_llm.py``) and ``YieldProxy`` run it:
+same driver (``benchmark/bench_tradeoff.py --trainer qwen``) and ``YieldProxy`` run it:
 reads ``RUN/{CONTROL,STOP,REQ_FLAG}``, writes ``RUN/TRAIN_READY`` and JSON
 events to ``RUN/trainer.jsonl`` (``setup`` / ``solo_step`` / ``step`` /
 ``abort`` / ``yield`` / ``checkpoint`` / ``done``). Without CONTROL the mode

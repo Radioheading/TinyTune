@@ -3,10 +3,11 @@
 LLM server (Splash), measuring the LLM's first token / decode speed and the
 training speed.
 
-Every arm runs the same Splash build and model and, when it trains, the same
-trainer and step graph (int8 W8A8G8 + every fusion + own attention backward,
-big tier = no gradient checkpointing, ``--big-kernels fo --big-any-mode``);
-arms differ only in what the trainer does when a chat request arrives:
+The background trainer is a FLUX.2-klein-base-4B DreamBooth LoRA
+(``--trainer flux``: int8 W8A8G8 + every fusion + own attention backward, no
+gradient checkpointing) or a Qwen3-4B PubMedQA LoRA (``--trainer qwen``:
+``tinytune.llm.trainer``, int8 + fusions, batch ``--train-batch``). Every arm
+runs the same Splash build, model and trainer; arms differ only in what the trainer does when a chat request arrives:
 
   notrain  no trainer (the LLM alone)
   bare     trainer never yields (both share the GPU)
@@ -25,7 +26,9 @@ gpustat.txt, trainer/trainer.jsonl}. requests.json keeps every turn's token
 arrival times (relative to the phase start) and text, for the demo replay.
 
 usage: bench_tradeoff.py OUT --arm notrain|bare|step|ours --splash-dir DIR
-       --llm SNAPSHOT_DIR --config CONFIG.json
+       --llm SNAPSHOT_DIR --config CONFIG.json                       (FLUX)
+       bench_tradeoff.py OUT --arm ... --splash-dir DIR --llm SNAPSHOT_DIR
+       --trainer qwen --train-model QWEN3_4B_DIR --train-data PUBMEDQA_DIR
 """
 import argparse
 import http.client
@@ -174,9 +177,12 @@ def parse_args():
     ap.add_argument("--llm",
                     required=True,
                     help=f"local snapshot directory of {MODEL}")
+    ap.add_argument("--trainer", choices=("flux", "qwen"), default="flux")
     ap.add_argument("--config",
-                    required=True,
-                    help="mflux training config (data path inside)")
+                    help="flux: mflux training config (data path inside)")
+    ap.add_argument("--train-model", help="qwen: Qwen3-4B mlx_lm directory")
+    ap.add_argument("--train-data", help="qwen: PubMedQA save_to_disk directory")
+    ap.add_argument("--train-batch", type=int, default=2, help="qwen: batch")
     ap.add_argument("--python",
                     default=sys.executable,
                     help="Python with mlx / mflux for the trainer")
@@ -187,7 +193,13 @@ def parse_args():
     ap.add_argument("--max-tokens", type=int, default=128)
     ap.add_argument("--ctx-chars", type=int, default=14400)
     ap.add_argument("--seed", type=int, default=0)
-    return ap.parse_args()
+    args = ap.parse_args()
+    if args.trainer == "flux":
+        assert args.config, "--trainer flux needs --config"
+    else:
+        assert args.train_model and args.train_data, (
+            "--trainer qwen needs --train-model and --train-data")
+    return args
 
 
 def _exit_on_signal(signum, _frame):
@@ -214,11 +226,20 @@ def main():
         "--port",
         str(UPSTREAM_PORT), "--idle-release", "off"
     ]
-    trainer_cmd = [
-        args.python, "-u", "-m", "tinytune.sched.trainer", args.config,
-        str(trainer_dir), "--seconds", "3000", "--warm-steps", "1", "--base",
-        "int8", "--fused", "--big-kernels", "fo", "--big-any-mode"
-    ]
+    if args.trainer == "flux":
+        trainer_cmd = [
+            args.python, "-u", "-m", "tinytune.sched.trainer", args.config,
+            str(trainer_dir), "--seconds", "3000", "--warm-steps", "1",
+            "--base", "int8", "--fused", "--big-kernels", "fo", "--big-any-mode"
+        ]
+    else:
+        trainer_cmd = [
+            args.python, "-u", "-m", "tinytune.llm.trainer", args.train_model,
+            args.train_data,
+            str(trainer_dir), "--seconds", "3000", "--warm-steps", "1",
+            "--base", "int8", "--fused", "--batch",
+            str(args.train_batch)
+        ]
     rng = random.Random(args.seed)
     offsets = [
         k * args.period + rng.uniform(0, args.jitter)

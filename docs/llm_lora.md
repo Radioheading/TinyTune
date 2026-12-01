@@ -7,12 +7,12 @@ The W8A8G8 base linears, the fused int8 + LoRA GEMM, the fused q / k RMSNorm + R
 Same environment as the README, plus `mlx-lm` and `datasets`:
 
 ```bash
-pip install mlx-lm==0.32.2 datasets
+pip install mlx-lm==0.32.2 datasets   # also in requirements.txt
 ```
 
 - **Model.** Qwen3-4B as an mlx_lm directory (`config.json`, safetensors, tokenizer files). FLUX.2-klein-base-4B ships one as its text encoder: link `text_encoder/*` and `tokenizer/*` of the snapshot into one directory.
 - **Medical data.** `python -c "from datasets import load_dataset; load_dataset('qiaojin/PubMedQA','pqa_labeled').save_to_disk('data/pubmedqa_labeled')"`. Split: 500 train / 500 test, stratified by answer, seed 0.
-- **Code data.** `git clone --depth 1 https://github.com/deepseek-ai/DeepInfer data/DeepInfer` (we used commit `a679bb8`). Split by file, seed 0: 243 train / 27 test files.
+- **Code data.** `git clone https://github.com/deepseek-ai/DeepInfer data/DeepInfer && git -C data/DeepInfer checkout a679bb8`. Split by file, seed 0: 243 train / 27 test files.
 
 ## Run
 
@@ -27,13 +27,31 @@ DATA=data/DeepInfer        scripts/run_llm_lora.sh code    int8_fused
 - medical: accuracy and macro-F1 over yes / no / maybe (`eval.json`);
 - code: exact completion of project-defined names in held-out files, overall and for names not in the prompt (`eval.json`).
 
-Baselines without an adapter: `benchmark/llm_eval.py MODEL DATA OUT --arm bf16c` (medical, add `--chat` for the chat-template baseline) or `--task code_ident` (code). Step time and memory: `benchmark/llm_step_bench.py`. Correctness checks: `benchmark/llm_smoke.py`, `benchmark/llm_smoke2.py`. Example generations: `benchmark/llm_examples.py`. Training beside Splash: `benchmark/bench_tradeoff_llm.py` (same arms and protocol as `run_preempt.sh`).
+Baselines without an adapter: `benchmark/llm_eval.py MODEL DATA OUT --arm bf16c` (medical, add `--chat` for the chat-template baseline) or `--task code_ident` (code). Step time and memory: `benchmark/llm_step_bench.py`. Correctness checks: `benchmark/llm_smoke.py`, `benchmark/llm_smoke2.py`. Example generations: `benchmark/llm_examples.py`. Training beside Splash: `TRAINER=qwen scripts/run_preempt.sh SPLASH_DIR LLM_DIR` (same arms and protocol as the FLUX run). Averages over seeds: `python scripts/summarize_llm.py`.
 
-## Results (M5 Max, 3 seeds)
+## Results (M5 Max, mean of 3 seeds)
 
-| Task | Metric | Base | BF16 LoRA | Ours (int8 + fusions) | Train time, 250 steps | Peak memory |
-|---|---|---|---|---|---|---|
-| Medical QA | accuracy % | 29.80 | 76.00 | 75.60 | 370 → 289 s (1.28×) | 26.4 → 22.4 GB |
-| Company code | project-name exact % | 46.60 | 57.73 | 56.93 | 408 → 323 s (1.26×) | 32.2 → 28.4 GB |
+### Medical QA (Qwen3-4B, 250 steps, 500 held-out PubMedQA questions)
 
-Beside Qwen3.8-27B on Splash (medical LoRA, batch 2): first token 0.137 s per-block vs 0.335 s per-step, decode 84.2 vs 83.8 tok/s (35.4 when running together), training speed kept 0.90.
+| Method | Accuracy % | Training time | Speedup | Peak GPU memory |
+|---|---|---|---|---|
+| Base model (chat template) | 29.80 | – | – | – |
+| BF16 LoRA (`bf16c`) | 76.00 | 370 s | 1.00× | 26.4 GB |
+| **TinyTune (`int8_fused`)** | **75.60** | **289 s** | **1.28×** | **22.4 GB** |
+
+### Company code (Qwen3-4B, 250 steps, 1000 names in 27 held-out DeepInfer files)
+
+| Method | Project-name exact % | Training time | Speedup | Peak GPU memory |
+|---|---|---|---|---|
+| Base model | 46.60 | – | – | – |
+| BF16 LoRA (`bf16c`) | 57.73 | 408 s | 1.00× | 32.2 GB |
+| **TinyTune (`int8_fused`)** | **56.93** | **323 s** | **1.26×** | **28.4 GB** |
+
+### Beside Qwen3.8-27B on Splash (medical LoRA, batch 2, 10 chat turns)
+
+| Scheduling | First token | Decode |
+|---|---|---|
+| No training | 0.087 s | 103 tok/s |
+| Run together | 0.161 s | 35.4 tok/s |
+| Per-step preemption | 0.335 s | 83.8 tok/s |
+| **Per-block preemption (TinyTune)** | **0.137 s** | **84.2 tok/s** |

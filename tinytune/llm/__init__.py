@@ -9,5 +9,5 @@ fused int8 + LoRA linear and the q / k RMSNorm + RoPE kernel
 * ``model``: load, LoRA, base conversion, fusions.
 * ``pubmedqa``: the PubMedQA (pqa_labeled) task: split, batches, accuracy.
 * ``trainer``: the training process (offline runs and the preemption
-  contract of ``benchmark/bench_tradeoff_llm.py``).
+  contract of ``benchmark/bench_tradeoff.py --trainer qwen``).
 """
