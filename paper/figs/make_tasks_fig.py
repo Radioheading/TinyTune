@@ -1,8 +1,8 @@
 """Three-task overview figure: README teaser (assets/teaser_tasks.png) and
 report figure (paper/figs/tasks.pdf).
 
-Top: one example per task (DreamBooth can; PubMedQA held-out question;
-DeepInfer held-out file). Bottom: (a) LoRA training speedup over BF16,
+Top: private photos the image task targets (illustrative, as on the
+poster); a held-out PubMedQA question and a held-out DeepInfer file. Bottom: (a) LoRA training speedup over BF16,
 (b) quality normalized to the BF16 LoRA, (c) local LLM first token while a
 LoRA trains. All numbers are the measured ones in README / docs/llm_lora.md.
 
@@ -54,18 +54,11 @@ def main():
     gs = fig.add_gridspec(2, 4, height_ratios=[1, 1.05], hspace=0.42, wspace=0.32,
                           left=0.05, right=0.99, top=0.95, bottom=0.08)
     # --- examples -------------------------------------------------------
-    sub = gs[0, 0:2].subgridspec(1, 2, wspace=0.04)
-    for k, (name, label, color) in enumerate((("can_base.png", "No LoRA", "black"),
-                                              ("can_lora.png", "TinyTune (ours)", RED))):
-        ax = fig.add_subplot(sub[0, k])
-        ax.imshow(mpimg.imread(ROOT / "paper/img" / name))
-        ax.set_xticks([]), ax.set_yticks([])
-        for s in ax.spines.values():
-            s.set_visible(True); s.set_color(color); s.set_linewidth(3 if k else 1)
-        ax.set_xlabel(label, color=color, fontsize=12)
-        if k == 0:
-            ax.set_title('Photos → images: "a sks can on the beach"', loc="left", fontsize=13,
-                         weight="bold")
+    ax = fig.add_subplot(gs[0, 0:2])
+    ax.imshow(mpimg.imread(ROOT / "paper/img/privacy_grid.png"))
+    ax.set_axis_off()
+    ax.set_title("Private photos stay on the MacBook (illustrative)", loc="left", fontsize=13,
+                 weight="bold")
     card(fig.add_subplot(gs[0, 2]), "Medical QA (PubMedQA)", [
         ("Q: Is halofantrine ototoxic?", "black", "serif", 12),
         ("Base:  maybe ✗", BAD, "serif", 12),
