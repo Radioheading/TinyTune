@@ -99,7 +99,7 @@ scripts/run_speed.sh 512     # about 25 min
 scripts/run_speed.sh 1024    # about 100 min
 ```
 
-Trains mflux BF16 and TinyTune for 500 steps each, interleaved (mflux, TinyTune, TinyTune, mflux), and prints the mean time, speedup and peak GPU memory. Not normalized for GPU clock (mflux ran 5–13% higher).
+Trains mflux BF16 and TinyTune for 500 steps each, interleaved (mflux, TinyTune, TinyTune, mflux), and prints the mean time, speedup and peak GPU memory.
 
 ### Image quality (DINO, CLIP-I, CLIP-T)
 
