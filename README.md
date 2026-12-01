@@ -49,7 +49,7 @@ Setup and commands for the two LLM tasks: [docs/llm_lora.md](docs/llm_lora.md).
 | mflux BF16, 1024² | 1820 s | 1.00× | 42.2 GB |
 | **TinyTune, 1024²** | **1031 s** | **1.77×** | **32.1 GB** |
 
-### Local LLM alongside training (Qwen3.8-27B 4-bit on Splash, 10 chat turns while a LoRA trains; training keeps 0.90× of its standalone speed)
+### Local LLM alongside training (Qwen3.8-27B 4-bit on Splash, 10 chat turns while a LoRA trains)
 
 | | FLUX LoRA: first token | FLUX LoRA: decode | Qwen3-4B LoRA: first token | Qwen3-4B LoRA: decode |
 |---|---|---|---|---|
