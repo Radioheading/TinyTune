@@ -14,14 +14,14 @@ TinyTune fine-tunes LoRAs on private data (photos, medical records, company code
 
 The same training stack runs three tasks. PubMedQA and DeepInfer are public stand-ins for private data; DeepInfer was released in October 2026, after the model.
 
-| Task | Method | Quality | Training time | Peak GPU memory |
-|---|---|---|---|---|
-| Photos → images<br><sub>FLUX.2-klein-base-4B · DINO · base model 0.209</sub> | BF16 LoRA (mflux) | 0.591 | 434 s | 19.9 GB |
-| | **TinyTune** | **0.599** | **242 s (1.79×)** | **13.2 GB** |
-| Medical QA<br><sub>Qwen3-4B · PubMedQA accuracy % · base model 29.80</sub> | BF16 LoRA | 76.00 | 370 s | 26.4 GB |
-| | **TinyTune** | **75.60** | **289 s (1.28×)** | **22.4 GB** |
-| Company code<br><sub>Qwen3-4B · project-name exact % · base model 46.60</sub> | BF16 LoRA | 57.73 | 408 s | 32.2 GB |
-| | **TinyTune** | **56.93** | **323 s (1.26×)** | **28.4 GB** |
+| Task | Method | Quality | Training time | Speedup | Peak GPU memory |
+|---|---|---|---|---|---|
+| Photos → images<br><sub>FLUX.2-klein-base-4B · DINO · base model 0.209</sub> | BF16 LoRA (mflux) | 0.591 | 434 s | 1.00× | 19.9 GB |
+| | **TinyTune** | **0.599** | **242 s** | **1.79×** | **13.2 GB** |
+| Medical QA<br><sub>Qwen3-4B · PubMedQA accuracy % · base model 29.80</sub> | BF16 LoRA | 76.00 | 370 s | 1.00× | 26.4 GB |
+| | **TinyTune** | **75.60** | **289 s** | **1.28×** | **22.4 GB** |
+| Company code<br><sub>Qwen3-4B · project-name exact % · base model 46.60</sub> | BF16 LoRA | 57.73 | 408 s | 1.00× | 32.2 GB |
+| | **TinyTune** | **56.93** | **323 s** | **1.26×** | **28.4 GB** |
 
 - **Images:** 500 steps vs. mflux BF16 at 512²; DINO is the mean over the can and clock subjects, 3 training seeds each, 25 prompts.
 - **Qwen3-4B:** 250 steps vs. a BF16 base on the same code path, mean of 3 seeds, held-out test splits. Setup and commands: [docs/llm_lora.md](docs/llm_lora.md).
