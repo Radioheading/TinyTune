@@ -21,9 +21,10 @@ recomputed in its backward). ``big`` is the stock graph without gradient
 checkpointing, for when the LLM server is fully released; it checks the flag
 after the forward and after every block's gradients, and a flag there drops
 the step (its activations do not fit beside a restored server), clears MLX's
-cache and only then yields and acknowledges. ``--big-kernels f`` also
-switches the big tier to F's kernels (single-stream projection unpacked, LoRA
-h kept, bf16 attention); the small tier keeps g3's.
+cache and only then yields and acknowledges. ``--big-kernels fo`` also
+switches the big tier to TinyTune's full kernels (single-stream projection
+unpacked, LoRA h kept, bf16 attention with its own flash backward); the small
+tier keeps the default (``g3``) kernels.
 
 usage: trainer.py CONFIG RUN_DIR [--seconds S] [--max-steps N] [--warm-steps N]
                   [--stash-dir D] [--base stock|int8] [--fused]
@@ -119,9 +120,9 @@ class Trainer:
         self.peak_footprint = 0
         self.step_s = []
         self.tier = "small"
-        assert big_kernels in ("g3", "f", "fo"), (
+        assert big_kernels in ("g3", "fo"), (
             f"unknown big kernels {big_kernels}")
-        assert big_kernels == "g3" or fused, "F's kernels need --fused"
+        assert big_kernels == "g3" or fused, "the fo kernels need --fused"
         self.big_kernels = big_kernels
         # The tradeoff run (goal_1127 §1.3) keeps one step graph (big tier)
         # in every arm and changes only where the trainer yields.
@@ -270,17 +271,16 @@ class Trainer:
         self.tier = tier
         self.transformer.gradient_checkpointing = (tier == "small" and bool(
             self.spec.gradient_checkpointing))
-        if self.big_kernels in ("f", "fo"):
-            # F's run (s60 C'): the single-stream projection read in place, h =
-            # x @ A kept for the backward, bf16 attention (a numerics change).
+        if self.big_kernels == "fo":
+            # The single-stream projection read in place, h = x @ A kept for
+            # the backward, bf16 attention (a numerics change) with the
+            # attentions' own flash backward (attn_bwd).
             big = tier == "big"
             lora.set_fused_single_attention(
                 self.transformer, "unpack" if big else "swiglu_norm_rope")
             lora.set_keep_lora_h(self.transformer, big)
             lora.set_bf16_attention(self.transformer, big)
-            if self.big_kernels == "fo":
-                # F + O: the attentions' own flash backward (attn_bwd).
-                lora.set_own_attention_bwd(self.transformer, big)
+            lora.set_own_attention_bwd(self.transformer, big)
         mx.clear_cache()
         self.event("tier",
                    tier=tier,
@@ -683,10 +683,10 @@ def main():
                     default=0,
                     help="write adapter.safetensors (mflux LoRA) every N steps")
     ap.add_argument("--big-kernels",
-                    choices=("g3", "f", "fo"),
+                    choices=("g3", "fo"),
                     default="g3",
-                    help="big tier kernels: g3's, or F's (unpack, keep LoRA h, "
-                    "bf16 attention)")
+                    help="big tier kernels: g3's, or fo (unpack, keep LoRA h, "
+                    "bf16 attention with its own backward)")
     ap.add_argument("--big-any-mode",
                     action="store_true",
                     help="allow the big tier in none / step mode too (stock "

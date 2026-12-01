@@ -165,4 +165,16 @@ paper/              report (LaTeX, IEEE format in main_ieee.tex) and figure scri
 poster/             poster source (HTML) and PDF
 ```
 
-Tests: `python -m pytest tests`.
+## Tests
+
+`python -m pytest tests` (89 tests, about 20 s on an M5 Max; the kernel tests need the GPU).
+
+| File | What it checks |
+|---|---|
+| `test_quant.py` | numpy reference of W8A8G8: rounding error bound, linear forward / dX within 2% of fp32 |
+| `test_int8_gemm.py` | int8 quantize and GEMM kernels against the numpy reference (codes, scales, both layouts, long rows, addend epilogue) |
+| `test_fused.py` | fused element-wise kernels (SwiGLU, q / k RMSNorm + RoPE, LayerNorm + modulation, gated residual) against stock mflux ops, forward and VJP |
+| `test_flash_attn.py`, `test_attn_bwd.py` | fused attention backward against an fp32 reference and MLX's VJP |
+| `test_sched.py` | preemption: yield flag and acknowledgement, LLM proxy, state checkpoint, memory release |
+| `test_memory.py` | releasing and restoring frozen weights is bit-exact |
+| `test_trainer_steps.py` | the trainer stops at `--max-steps` and saves the last adapter |

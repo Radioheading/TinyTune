@@ -88,10 +88,9 @@ class FusedLoRALinear(Bf16LoRALinear):
 
     def __call__(self, x):
         base = self.linear
-        fn = ttlora._lora_int8_linear(base.smooth, base.stochastic,  # pylint: disable=protected-access
-                                      float(self.scale), False)
+        fn = ttlora._lora_int8_linear(float(self.scale))  # pylint: disable=protected-access
         y = fn(x.reshape(-1, base.in_dims), self.lora_a, self.lora_b,
-               base.w_q, base.s_w, base.inv_s, base.seed())
+               base.w_q, base.s_w, base.ones)
         return y.reshape(*x.shape[:-1], base.out_dims)
 
 
