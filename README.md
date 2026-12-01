@@ -1,16 +1,32 @@
-# TinyTune: Native W8A8G8 LoRA Training on a MacBook
+# TinyTune: Preemptible W8A8G8 Private LoRA Fine-Tuning Alongside Local LLMs
 
-[[Report](paper/tinytune_report.pdf)] [[Poster](poster/tinytune_poster.pdf)]
+[[Report](paper/tinytune_report_ieee.pdf)] [[Poster](poster/tinytune_poster.pdf)] [[LLM tasks](docs/llm_lora.md)]
 
-TinyTune trains diffusion-model LoRAs on Apple silicon while a local LLM keeps running on the same GPU.
+TinyTune fine-tunes LoRAs on private data (photos, medical records, company code) on a MacBook, while a local LLM keeps running on the same GPU.
 
 - **Native W8A8G8 training.** The frozen base model's forward and input-gradient GEMMs run as int8 × int8 → int32 on the M5 matrix units; the LoRA branch stays in BF16.
 - **Fused kernels.** Element-wise operators and the LoRA branch are fused into the int8 GEMMs, and the attention backward is a single fused kernel.
 - **Block-level preemption.** When the LLM receives a request, training yields the GPU at the next transformer block.
 
+![TinyTune on three private-data tasks](assets/teaser_tasks.png)
+
+## Results on an Apple M5 Max (48 GB)
+
+The same training stack runs three tasks. PubMedQA and DeepInfer are public stand-ins for private data; DeepInfer was released in October 2026, after the model.
+
+| Task | Model | Metric | Base model | BF16 LoRA | **TinyTune** | Training time | Peak memory |
+|---|---|---|---|---|---|---|---|
+| Photos → images | FLUX.2-klein-base-4B | DINO | 0.209 | 0.591 | **0.599** | 434 → **242 s (1.79×)** | 19.9 → **13.2 GB** |
+| Medical QA | Qwen3-4B | PubMedQA accuracy % | 29.80 | 76.00 | **75.60** | 370 → **289 s (1.28×)** | 26.4 → **22.4 GB** |
+| Company code | Qwen3-4B | project-name exact % | 46.60 | 57.73 | **56.93** | 408 → **323 s (1.26×)** | 32.2 → **28.4 GB** |
+
+Images: 500 steps vs. mflux BF16 at 512². Qwen3-4B: 250 steps vs. a BF16 base on the same code path, mean of 3 seeds, held-out test splits. Setup and commands for the two LLM tasks: [docs/llm_lora.md](docs/llm_lora.md).
+
+### Image customization (FLUX.2-klein-base-4B, DreamBooth)
+
 ![teaser](assets/teaser.png)
 
-On an Apple M5 Max (48 GB), training a FLUX.2-klein-base-4B LoRA for 500 steps:
+Training a FLUX.2-klein-base-4B LoRA for 500 steps:
 
 | | Time | Speedup | Peak GPU memory |
 |---|---|---|---|
@@ -19,14 +35,18 @@ On an Apple M5 Max (48 GB), training a FLUX.2-klein-base-4B LoRA for 500 steps:
 | mflux BF16, 1024² | 1820 s | 1.00× | 42.2 GB |
 | **TinyTune, 1024²** | **1031 s** | **1.77×** | **32.1 GB** |
 
-With LoRA training in the background, Qwen3.8-27B (4-bit, Splash):
+### Local LLM alongside training
 
-| | First token | Decode | Training speed |
-|---|---|---|---|
-| No training | 84 ms | 106 tok/s | – |
-| Run together | 228 ms | 26 tok/s | 0.93 |
-| Per-step preemption | 273 ms | 81 tok/s | 0.93 |
-| **Per-block preemption (ours)** | **129 ms** | **84 tok/s** | 0.90 |
+Qwen3.8-27B (4-bit, Splash) answers 10 chat turns while a LoRA trains in the background:
+
+| | FLUX LoRA: first token | FLUX LoRA: decode | Qwen3-4B LoRA: first token | Qwen3-4B LoRA: decode |
+|---|---|---|---|---|
+| No training | 84 ms | 106 tok/s | 87 ms | 103 tok/s |
+| Run together | 228 ms | 26 tok/s | 161 ms | 35 tok/s |
+| Per-step preemption | 273 ms | 81 tok/s | 335 ms | 84 tok/s |
+| **Per-block preemption (ours)** | **129 ms** | **84 tok/s** | **137 ms** | **84 tok/s** |
+
+Training keeps 0.90× (FLUX) and 0.90× (Qwen3-4B) of its speed when running alone.
 
 ## Installation
 
@@ -88,7 +108,9 @@ benchmark/
 configs/            mflux training configs (rank-16 LoRA on 60 layers)
 scripts/            data preparation and the two reproduction scripts
 tools/              GPU frequency / power sampler
-paper/              report (LaTeX) and figure scripts
+tinytune/llm/       Qwen3 LoRA on the same kernels: model, trainer, medical QA and code tasks
+scripts/run_llm_lora.sh               train + evaluate one LLM-task arm (docs/llm_lora.md)
+paper/              report (LaTeX, IEEE format in main_ieee.tex) and figure scripts
 poster/             poster source (HTML) and PDF
 ```
 
