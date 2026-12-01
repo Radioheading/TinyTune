@@ -139,7 +139,7 @@ TRAINER=qwen MODEL=models/qwen3_4b DATA=data/pubmedqa_labeled \
   scripts/run_preempt.sh /path/to/splash /path/to/qwen3.8-27b-4bit   # Qwen3-4B medical LoRA
 ```
 
-It runs four arms (no training, run together, per-step, per-block), interleaved A B C D D C B A. In each run, training runs alone for 40 s, then 10 chat turns of one conversation are sent 15 s apart (the first turn carries a 3.5k-token document, up to 128 output tokens per turn). For each run it prints the median first-token latency, the median decode speed, and the training speed relative to training alone; the table above reports the mean of each arm's two runs.
+It runs four arms (no training, run together, per-step, per-block), interleaved A B C D D C B A. In each run, training runs alone for 40 s, then 10 chat turns of one conversation are sent 15 s apart (the first turn carries a 3.5k-token document, up to 128 output tokens per turn). For each run it prints the median first-token latency, the median decode speed, and the training speed relative to training alone; the [Local LLM alongside training](#local-llm-alongside-training-qwen38-27b-4-bit-on-splash-10-chat-turns-while-a-lora-trains) table reports the mean of each arm's two runs.
 
 ## Code
 
