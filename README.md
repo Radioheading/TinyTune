@@ -24,8 +24,6 @@ Images: 500 steps vs. mflux BF16 at 512². Qwen3-4B: 250 steps vs. a BF16 base o
 
 ### Image customization (FLUX.2-klein-base-4B, DreamBooth)
 
-![teaser](assets/teaser.png)
-
 Training a FLUX.2-klein-base-4B LoRA for 500 steps:
 
 | | Time | Speedup | Peak GPU memory |
