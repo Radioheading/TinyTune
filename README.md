@@ -8,7 +8,7 @@ TinyTune fine-tunes LoRAs on private data (photos, medical records, company code
 - **Fused kernels.** Element-wise operators and the LoRA branch are fused into the int8 GEMMs, and the attention backward is a single fused kernel.
 - **Block-level preemption.** When the LLM receives a request, training yields the GPU at the next transformer block.
 
-![TinyTune on three private-data tasks](assets/teaser_tasks.png)
+![TinyTune on three private-data tasks](assets/overview.png)
 
 ## Results on an Apple M5 Max (48 GB)
 
