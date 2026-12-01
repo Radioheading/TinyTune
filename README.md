@@ -20,7 +20,8 @@ The same training stack runs three tasks. PubMedQA and DeepInfer are public stan
 | Medical QA | Qwen3-4B | PubMedQA accuracy % | 29.80 | 76.00 | **75.60** | 370 → **289 s (1.28×)** | 26.4 → **22.4 GB** |
 | Company code | Qwen3-4B | project-name exact % | 46.60 | 57.73 | **56.93** | 408 → **323 s (1.26×)** | 32.2 → **28.4 GB** |
 
-Images: 500 steps vs. mflux BF16 at 512²; DINO is the mean over the can and clock subjects, 3 training seeds each, 25 prompts. Qwen3-4B: 250 steps vs. a BF16 base on the same code path, mean of 3 seeds, held-out test splits. Setup and commands for the two LLM tasks: [docs/llm_lora.md](docs/llm_lora.md).
+- **Images:** 500 steps vs. mflux BF16 at 512²; DINO is the mean over the can and clock subjects, 3 training seeds each, 25 prompts.
+- **Qwen3-4B:** 250 steps vs. a BF16 base on the same code path, mean of 3 seeds, held-out test splits. Setup and commands: [docs/llm_lora.md](docs/llm_lora.md).
 
 ### Image customization (FLUX.2-klein-base-4B, DreamBooth)
 
