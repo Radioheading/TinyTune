@@ -27,14 +27,14 @@ impl=["PyTorch\nMPS","MLX","Ours"]; d=[7.02,3.71,2.10]
 b=ax.bar(range(3),d,color=[GRAY,BLUE,RED],edgecolor="black",lw=2.2,width=0.62)
 for r,v in zip(b,d): ax.text(r.get_x()+r.get_width()/2,v+0.12,f"{v:.1f}",ha="center",va="bottom",fontweight="bold" if v==d[2] else "normal",color=RED if v==d[2] else "black")
 ax.set_xticks(range(3)); ax.set_xticklabels(impl); ax.set_ylim(0,8.4); ax.set_ylabel("ms per layer")
-ax.set_title("Attention bwd, lower is better",loc="left",x=-0.12,fontsize=FS-4)
+ax.set_title("Attention bwd (ms, ↓)",loc="left",x=-0.12,fontsize=FS-4)
 for t in ax.get_xticklabels():
     if t.get_text()=="Ours": t.set_fontweight("bold"); t.set_color(RED)
 fig.tight_layout(); save(fig,"attn")
 # (3) LLM responsiveness  2260 x 760 px: first token + decode, three cases
 fig,axs=plt.subplots(1,2,figsize=(22.6,6.6),gridspec_kw={"wspace":0.08})
 cases=["Run together","Per-step","Per-block (ours)"]; cols=[GRAY,BLUE,RED]
-spec=[("First token (ms), lower is better",[228,273,129],"{:.0f}",84,340,"  (2.1×)"),("Decode (tok/s), higher is better",[26.0,80.7,83.5],"{:.0f}",106.2,140,"  (3.2×)")]
+spec=[("First token (ms, ↓)",[228,273,129],"{:.0f}",84,340,"  (2.1×)"),("Decode (tok/s, ↑)",[26.0,80.7,83.5],"{:.0f}",106.2,140,"  (3.2×)")]
 for k,(ax,(title,v,fmt,ref,xl,mult)) in enumerate(zip(axs,spec)):
     b=ax.barh(range(3),v,color=cols,edgecolor="black",lw=2.2,height=0.46)
     for i,(r,x) in enumerate(zip(b,v)):
