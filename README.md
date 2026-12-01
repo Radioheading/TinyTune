@@ -20,7 +20,7 @@ The same training stack runs three tasks. PubMedQA and DeepInfer are public stan
 | Medical QA | Qwen3-4B | PubMedQA accuracy % | 29.80 | 76.00 | **75.60** | 370 → **289 s (1.28×)** | 26.4 → **22.4 GB** |
 | Company code | Qwen3-4B | project-name exact % | 46.60 | 57.73 | **56.93** | 408 → **323 s (1.26×)** | 32.2 → **28.4 GB** |
 
-Images: 500 steps vs. mflux BF16 at 512². Qwen3-4B: 250 steps vs. a BF16 base on the same code path, mean of 3 seeds, held-out test splits. Setup and commands for the two LLM tasks: [docs/llm_lora.md](docs/llm_lora.md).
+Images: 500 steps vs. mflux BF16 at 512²; DINO is the mean over the can and clock subjects, 3 training seeds each, 25 prompts. Qwen3-4B: 250 steps vs. a BF16 base on the same code path, mean of 3 seeds, held-out test splits. Setup and commands for the two LLM tasks: [docs/llm_lora.md](docs/llm_lora.md).
 
 ### Image customization (FLUX.2-klein-base-4B, DreamBooth)
 
@@ -80,6 +80,21 @@ scripts/run_speed.sh 1024    # about 100 min
 
 Each run trains 500 steps, interleaving mflux BF16 and TinyTune (mflux, TinyTune, TinyTune, mflux), and prints the mean time, speedup and peak GPU memory. GPU frequency and power are logged with `tools/gpustat.sh` (no sudo). We do not normalize for GPU clock; in our runs mflux ran at a 5–13% higher clock.
 
+### Image quality (DINO, CLIP-I, CLIP-T)
+
+Scoring needs `pip install torch transformers` (DINOv2-base and CLIP ViT-B/16 are downloaded on first use).
+
+```bash
+python scripts/prepare_data.py can 512 data/can512
+python scripts/prepare_data.py clock 512 data/clock512
+for s in 5 6 7; do for arm in mflux tinytune; do scripts/run_quality.sh can $arm $s; done; done
+for s in 3 4 5; do for arm in mflux tinytune; do scripts/run_quality.sh clock $arm $s; done; done
+scripts/run_quality.sh can base; scripts/run_quality.sh clock base
+python scripts/summarize_quality.py
+```
+
+Each run trains a LoRA for 498 steps at 512², generates the 25 standard DreamBooth prompts with inference seed 0 (`benchmark/dreambooth_gen.py`), and scores every image against the subject's training photos (`benchmark/dreambooth_score.py`): DINO and CLIP-I are the mean cosine similarity to the photos, CLIP-T the similarity to the prompt. One run takes about 11 minutes (4 min training, 7 min generation).
+
 ### Preemption
 
 This needs [Splash](https://github.com/incoai/splash) 1.7.2 (commit `2afc7337`) built from source, and the Qwen3.8-27B-4bit model directory that Splash resolves for `mlx-community/Qwen3.8-27B-4bit` (the directory containing `config.json`, `target/`, `draft/` and `tokenizer/`).
@@ -103,8 +118,9 @@ benchmark/
   mflux_baseline.py, int8_baseline.py   500-step training runs (mflux BF16 / TinyTune)
   bench_tradeoff.py, analyze_tradeoff.py  one preemption run / summary
   bench_attn_bwd.py                     attention backward microbenchmark
+  dreambooth_gen.py, dreambooth_score.py  evaluation images and their DINO / CLIP scores
 configs/            mflux training configs (rank-16 LoRA on 60 layers)
-scripts/            data preparation and the two reproduction scripts
+scripts/            data preparation and the reproduction scripts (speed, quality, preemption)
 tools/              GPU frequency / power sampler
 tinytune/llm/       Qwen3 LoRA on the same kernels: model, trainer, medical QA and code tasks
 scripts/run_llm_lora.sh               train + evaluate one LLM-task arm (docs/llm_lora.md)
