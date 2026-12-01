@@ -44,6 +44,15 @@ The same training stack runs three tasks. PubMedQA and DeepInfer are public stan
 | BF16 LoRA (same code path) | 57.73 | 408 s | 1.00× | 32.2 GB |
 | **TinyTune** | **56.93** | **323 s** | **1.26×** | **28.4 GB** |
 
+#### Against mlx-lm (Qwen3-4B, company-code data, 60 steps, batch 4 × 768, rank-16 LoRA on all linears)
+
+| Method | Training tokens/s | Speedup | Peak GPU memory |
+|---|---|---|---|
+| mlx-lm 0.32.2 BF16 LoRA | 1780 | 1.00× | 33.8 GB |
+| mlx-lm 0.32.2 4-bit QLoRA | 1564 | 0.88× | 26.7 GB |
+| BF16 LoRA (same code path) | 1892 | 1.06× | 32.2 GB |
+| **TinyTune** | **2428** | **1.36×** | **28.4 GB** |
+
 ### Image customization at two resolutions (FLUX.2-klein-base-4B LoRA, DreamBooth, 500 steps)
 
 | | Time | Speedup | Peak GPU memory |

@@ -47,6 +47,24 @@ Baselines without an adapter: `benchmark/llm_eval.py MODEL DATA OUT --arm bf16c`
 | BF16 LoRA (`bf16c`) | 57.73 | 408 s | 1.00× | 32.2 GB |
 | **TinyTune (`int8_fused`)** | **56.93** | **323 s** | **1.26×** | **28.4 GB** |
 
+### Against mlx-lm (company-code data, 60 steps, batch 4 × 768, rank-16 LoRA on all linears)
+
+| Method | Training tokens/s | Speedup | Peak GPU memory |
+|---|---|---|---|
+| mlx-lm 0.32.2 BF16 LoRA | 1780 | 1.00× | 33.8 GB |
+| mlx-lm 0.32.2 4-bit QLoRA | 1564 | 0.88× | 26.7 GB |
+| BF16 LoRA (`bf16c`) | 1892 | 1.06× | 32.2 GB |
+| **TinyTune (`int8_fused`)** | **2428** | **1.36×** | **28.4 GB** |
+
+Two runs per arm, interleaved A B C D D C B A. mlx-lm: mean of the tokens/s it reports at steps 20–60, peak from `mx.get_peak_memory()` after training; ours: median step time after step 5.
+
+```bash
+python benchmark/mlx_lm_data.py $MODEL data/DeepInfer data/mlxlm      # same 768-token windows as --task code
+python -m mlx_lm convert --hf-path $MODEL -q --q-bits 4 --q-group-size 64 --mlx-path models/qwen3_4b_q4
+python -m mlx_lm lora --model $MODEL --train --data data/mlxlm -c configs/mlx_lm_lora.yaml --num-layers -1 \
+  --batch-size 4 --iters 60 --learning-rate 1e-4 --optimizer adamw --max-seq-length 768   # or --model models/qwen3_4b_q4
+```
+
 ### Beside Qwen3.8-27B on Splash (medical LoRA, batch 2, 10 chat turns)
 
 | Scheduling | First token | Decode |
