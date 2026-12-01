@@ -2,7 +2,7 @@
 
 [[Report](paper/tinytune_report_ieee.pdf)] [[Poster](poster/tinytune_poster.pdf)] [[LLM tasks](docs/llm_lora.md)]
 
-TinyTune fine-tunes LoRAs on private data (photos, medical records, company code) on a MacBook, while a local LLM agent keeps running on the same GPU.
+TinyTune fine-tunes LoRAs on private data (photos, medical records, company code) on a MacBook, while a local LLM agent keeps running on the same GPU. Our innovations include:
 
 - **Native W8A8G8 training.** The frozen base model's forward and input-gradient GEMMs run as int8 × int8 → int32 on the M5 matrix units; the LoRA branch stays in BF16.
 - **Fused kernels.** Element-wise operators and the LoRA branch are fused into the int8 GEMMs, and the attention backward is a single fused kernel.
