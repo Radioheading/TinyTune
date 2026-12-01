@@ -14,35 +14,33 @@ TinyTune fine-tunes LoRAs on private data (photos, medical records, company code
 
 The same training stack runs three tasks. PubMedQA and DeepInfer are public stand-ins for private data; DeepInfer was released in October 2026, after the model.
 
-#### Photos → images
+#### Photos → images (FLUX.2-klein-base-4B, 500 steps at 512², can + clock subjects, 3 seeds each, 25 prompts)
 
-| Setup | Method | DINO | Training time | Speedup | Peak GPU memory |
-|---|---|---|---|---|---|
-| FLUX.2-klein-base-4B<br>500 steps at 512²<br>can + clock, 3 seeds each<br>25 prompts | Base model | 0.209 | – | – | – |
-| | BF16 LoRA (mflux) | 0.591 | 434 s | 1.00× | 19.9 GB |
-| | **TinyTune** | **0.599** | **242 s** | **1.79×** | **13.2 GB** |
+| Method | DINO | Training time | Speedup | Peak GPU memory |
+|---|---|---|---|---|
+| Base model | 0.209 | – | – | – |
+| BF16 LoRA (mflux) | 0.591 | 434 s | 1.00× | 19.9 GB |
+| **TinyTune** | **0.599** | **242 s** | **1.79×** | **13.2 GB** |
 
-#### Medical QA
+#### Medical QA (Qwen3-4B, 250 steps, 500 held-out PubMedQA questions, 3 seeds)
 
-| Setup | Method | PubMedQA accuracy % | Training time | Speedup | Peak GPU memory |
-|---|---|---|---|---|---|
-| Qwen3-4B<br>250 steps<br>500 held-out questions<br>3 seeds | Base model | 29.80 | – | – | – |
-| | BF16 LoRA (same code path) | 76.00 | 370 s | 1.00× | 26.4 GB |
-| | **TinyTune** | **75.60** | **289 s** | **1.28×** | **22.4 GB** |
+| Method | PubMedQA accuracy % | Training time | Speedup | Peak GPU memory |
+|---|---|---|---|---|
+| Base model | 29.80 | – | – | – |
+| BF16 LoRA (same code path) | 76.00 | 370 s | 1.00× | 26.4 GB |
+| **TinyTune** | **75.60** | **289 s** | **1.28×** | **22.4 GB** |
 
-#### Company code
+#### Company code (Qwen3-4B, 250 steps, 1000 names in 27 held-out DeepInfer files, 3 seeds)
 
-| Setup | Method | Project-name exact % | Training time | Speedup | Peak GPU memory |
-|---|---|---|---|---|---|
-| Qwen3-4B<br>250 steps<br>1000 names in 27 held-out files<br>3 seeds | Base model | 46.60 | – | – | – |
-| | BF16 LoRA (same code path) | 57.73 | 408 s | 1.00× | 32.2 GB |
-| | **TinyTune** | **56.93** | **323 s** | **1.26×** | **28.4 GB** |
+| Method | Project-name exact % | Training time | Speedup | Peak GPU memory |
+|---|---|---|---|---|
+| Base model | 46.60 | – | – | – |
+| BF16 LoRA (same code path) | 57.73 | 408 s | 1.00× | 32.2 GB |
+| **TinyTune** | **56.93** | **323 s** | **1.26×** | **28.4 GB** |
 
 Setup and commands for the two LLM tasks: [docs/llm_lora.md](docs/llm_lora.md).
 
-### Image customization (FLUX.2-klein-base-4B, DreamBooth)
-
-Training a FLUX.2-klein-base-4B LoRA for 500 steps:
+### Image customization at two resolutions (FLUX.2-klein-base-4B LoRA, DreamBooth, 500 steps)
 
 | | Time | Speedup | Peak GPU memory |
 |---|---|---|---|
@@ -51,9 +49,7 @@ Training a FLUX.2-klein-base-4B LoRA for 500 steps:
 | mflux BF16, 1024² | 1820 s | 1.00× | 42.2 GB |
 | **TinyTune, 1024²** | **1031 s** | **1.77×** | **32.1 GB** |
 
-### Local LLM alongside training
-
-Qwen3.8-27B (4-bit, Splash) answers 10 chat turns while a LoRA trains in the background:
+### Local LLM alongside training (Qwen3.8-27B 4-bit on Splash, 10 chat turns while a LoRA trains; training keeps 0.90× of its standalone speed)
 
 | | FLUX LoRA: first token | FLUX LoRA: decode | Qwen3-4B LoRA: first token | Qwen3-4B LoRA: decode |
 |---|---|---|---|---|
@@ -61,8 +57,6 @@ Qwen3.8-27B (4-bit, Splash) answers 10 chat turns while a LoRA trains in the bac
 | Run together | 228 ms | 26 tok/s | 161 ms | 35 tok/s |
 | Per-step preemption | 273 ms | 81 tok/s | 335 ms | 84 tok/s |
 | **Per-block preemption (ours)** | **129 ms** | **84 tok/s** | **137 ms** | **84 tok/s** |
-
-Training keeps 0.90× (FLUX) and 0.90× (Qwen3-4B) of its speed when running alone.
 
 ## Installation
 
