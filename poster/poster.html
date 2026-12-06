@@ -16,6 +16,7 @@ body { width:7200px; height:3600px; font-family:"Helvetica Neue",Helvetica,Arial
 .subtitle { font-size:56px; color:var(--red); font-weight:700; margin-top:18px; }
 .authors { font-size:70px; font-weight:700; margin-top:20px; } .aff { font-size:54px; font-style:italic; color:#333; }
 .logos { display:flex; align-items:center; gap:90px; } .logos > img { height:240px; }
+.logos { position:relative; } .grp { position:absolute; right:calc(100% + 640px); bottom:-36px; font-size:170px; font-weight:800; color:#A31F34; white-space:nowrap; letter-spacing:1px; }
 .qr { display:flex; flex-direction:column; align-items:center; } .qr img { height:250px; width:250px; } .qr span { font-size:36px; color:#444; margin-top:2px; }
 .stars { display:grid; grid-template-columns:1fr 1fr 1fr; gap:110px; align-items:center; border-top:6px solid #222; border-bottom:6px solid #222; font-size:var(--body); }
 .stars .s { color:#E0A800; } .k { color:var(--red); font-weight:700; }
@@ -86,9 +87,9 @@ table.apps .task span { display:block; font-size:36px; color:#555; font-weight:4
   <div>
     <div class="title">TinyTune: Preemptible W8A8G8 Private LoRA Fine-Tuning Alongside Local LLMs</div>
     <div class="authors">Wenkun He, Yecheng Wu, Kunpeng Wang, Jiashu Han, Xingyang Li</div>
-    <div class="subtitle">Group 19 · Final Project for MIT 6.5940 TinyML and Efficient Deep Learning, Fall 2026</div>
+    <div class="subtitle">Final Project for MIT 6.5940 TinyML and Efficient Deep Learning, Fall 2026</div>
   </div>
-  <div class="logos"><img src="assets/hanlab_logo-1-9978.png"><div class="qr"><img src="assets/qr_code.png"><span>Code</span></div></div>
+  <div class="logos"><div class="grp">Group 19</div><img src="assets/hanlab_logo-1-9978.png"><div class="qr"><img src="assets/qr_code.png"><span>Code</span></div></div>
 </div>
 
 <div class="cols">
