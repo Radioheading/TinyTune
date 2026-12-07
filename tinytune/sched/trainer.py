@@ -100,7 +100,8 @@ class Trainer:
                  cache_limit_gb=None,
                  adapter_every=0,
                  big_kernels="g3",
-                 big_any_mode=False):
+                 big_any_mode=False,
+                 max_items=4):
         assert base in ("stock", "int8"), f"unknown base {base}"
         assert base == "int8" or not fused, "the fusions need the int8 base"
         self.run_dir = Path(run_dir)
@@ -127,6 +128,8 @@ class Trainer:
         # The tradeoff run (goal_1127 §1.3) keeps one step graph (big tier)
         # in every arm and changes only where the trainer yields.
         self.big_any_mode = big_any_mode
+        # Training images used (0: all); the preemption runs use the first 4.
+        self.max_items = max_items
         self._build(config, stash_dir, base, fused)
         if cache_limit_gb is not None:
             # Freed step buffers otherwise stay in MLX's cache between steps
@@ -170,7 +173,7 @@ class Trainer:
         # cache costs little.
         cache_limit = mx.set_cache_limit(0)
         self.items = []
-        for i, data in enumerate(spec.data[:4]):
+        for i, data in enumerate(spec.data[:self.max_items or None]):
             # pylint: disable-next=protected-access
             width, height = TrainingRunner._resolve_data_dimensions(
                 training_spec=spec, image_path=data.image)
@@ -691,6 +694,10 @@ def main():
                     action="store_true",
                     help="allow the big tier in none / step mode too (stock "
                     "step, no drop); for comparing yield policies")
+    ap.add_argument("--max-items",
+                    type=int,
+                    default=4,
+                    help="training images to use (0: all)")
     ap.add_argument("--cache-limit-gb",
                     type=float,
                     default=None,
@@ -708,7 +715,8 @@ def main():
             cache_limit_gb=args.cache_limit_gb,
             adapter_every=args.adapter_every,
             big_kernels=args.big_kernels,
-            big_any_mode=args.big_any_mode).run(args.seconds, args.max_steps)
+            big_any_mode=args.big_any_mode,
+            max_items=args.max_items).run(args.seconds, args.max_steps)
 
 
 if __name__ == "__main__":
