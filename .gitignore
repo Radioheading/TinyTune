@@ -8,4 +8,4 @@ tools/gpustat
 paper/*.aux
 paper/*.log
 paper/*.out
-demo/
+/demo/
