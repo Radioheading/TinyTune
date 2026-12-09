@@ -16,6 +16,8 @@ TinyTune fine-tunes LoRAs on private data (photos, medical records, company code
 
 The same DreamBooth LoRA (500 steps at 512²) trained by mflux BF16 and by TinyTune on one M5 Max, then the three techniques and the generated images. Full video with sound: [assets/tinytune_demo.mp4](assets/tinytune_demo.mp4) (53 s).
 
+**Live demo.** [docs/live_demo.md](docs/live_demo.md) ([中文](docs/live_demo_zh.md)) runs it live in under 5 minutes: TinyTune trains a LoRA while the local LLM answers questions, then the trained model generates images. `scripts/live_demo.py` has the commands.
+
 ## Results on an Apple M5 Max (48 GB)
 
 The same training stack runs three tasks. PubMedQA and DeepInfer are public stand-ins for private data; DeepInfer was released in October 2026, after the model.
