@@ -20,7 +20,7 @@
 | 讲到 preemption | 现场给 agent 提问 | 终端 3 提问：首 token 0.1–0.4 s；训练窗口打印 “dropped the current step after 0.3–0.5 s”，回答完继续训练 |
 | 约 4:20 | 讲实验结果，训练结束 | 终端 2 打印 `done: 500 steps` |
 | 训练一结束 | 生成海报的四类隐私图 | 终端 3 执行 `gen`，每张约 15.7 s，4 张约 65 s |
-| 约 5:30 | 给助教看图 | 拷回本机打开（见第 4 节） |
+| 约 5:30 | 给助教看图 | `gen --open` 直接在屏幕上打开 |
 
 彩排（12-07，M5 Max）的实测数据：
 
@@ -39,13 +39,13 @@
 
 ## 2. 开讲前的准备（提前 10 分钟）
 
-在自己的电脑上打开 4 个终端标签，每个都先 `ssh wenkunh@xingyangs-macbook-pro`，然后执行下面这段环境设置：
+在 xingyang 的 MacBook 上打开 4 个终端标签，每个都执行下面这段环境设置：
 
 ```bash
 D=/Users/Shared/dev/scratch/tt_wk_data/main_demo
 export PATH=/Users/Shared/dev/scratch/tt_wk_data/main_check/.pywrap:/Users/Shared/dev/scratch/tt_wk/.venv_llm/bin:$PATH
 export PYTHONPATH=$D; cd $D
-RUN=$D/demo/run
+RUN=$HOME/tinytune_demo
 ```
 
 **终端 0：占住 GPU 锁。** 这台机器是共享的，demo 期间要独占 GPU，否则别人的任务会影响计时。
@@ -109,25 +109,17 @@ python scripts/live_demo.py --run $RUN ask "Give me three short slogan options f
 **终端 3，训练窗口打印 `done: 500 steps` 之后生成图片：**
 
 ```bash
-python -u scripts/live_demo.py --run $RUN gen --poster
+python -u scripts/live_demo.py --run $RUN gen --poster --open
 ```
 
 - 用训练好的 LoRA 跑海报上那四个 prompt：产品原型、家庭照、公司吉祥物、SAMPLE 证件。
-- 输出 `demo/run/images/lora_0.png` 到 `lora_3.png`。
+- 输出 `$RUN/images/lora_0.png` 到 `lora_3.png`，并自动用 “预览” 打开。
 - 只要两张的话，把 `--poster` 换成具体 prompt，例如 `gen "Studio photo of ..."`，四个 prompt 的原文在 `scripts/live_demo.py` 的 `POSTER_PROMPTS` 里。
 - 不要在训练还没结束时运行 `gen`：两个任务会抢 GPU，训练会变慢。
 
-## 4. 给助教看图
+## 4. 讲图时要说清楚
 
-图片在共享 Mac 上。在自己电脑新开一个终端，拷回来打开：
-
-```bash
-scp 'wenkunh@xingyangs-macbook-pro:/Users/Shared/dev/scratch/tt_wk_data/main_demo/demo/run/images/lora_*.png' ~/Desktop/ && open ~/Desktop/lora_*.png
-```
-
-如果是坐在 M5 Max 前面直接操作，`gen` 加上 `--open` 就会自动打开图片。
-
-讲解时要说清楚：这四张是**训练后的模型（base + 我们刚训练的 LoRA）**按海报的 prompt 生成的。海报原图是另一个模型（4 步蒸馏版 klein-4B）生成的。base 模型本身也会画这几类图，所以这一步展示的是 “现场训练出来的模型可以正常使用”，而不是画质比 base 更好。彩排的对比图见 `docs/demo/rehearsal_images.jpg`：三行从上到下依次是蒸馏版、base、base + LoRA。
+这四张是**训练后的模型（base + 我们刚训练的 LoRA）**按海报的 prompt 生成的。海报原图是另一个模型（4 步蒸馏版 klein-4B）生成的。base 模型本身也会画这几类图，所以这一步展示的是 “现场训练出来的模型可以正常使用”，而不是画质比 base 更好。彩排的对比图见 `docs/demo/rehearsal_images.jpg`：三行从上到下依次是蒸馏版、base、base + LoRA。
 
 ## 5. 结束和收尾
 
@@ -146,8 +138,8 @@ scp 'wenkunh@xingyangs-macbook-pro:/Users/Shared/dev/scratch/tt_wk_data/main_dem
 | 现象 | 处理 |
 |---|---|
 | `ilock` 一直 `IWAIT` | 有组外用户占用 GPU。等它结束，或者直接放 demo 录屏 |
-| 终端 1 报 `Splash exited` | 查看 `demo/run/server.log`；重新启动终端 1 |
-| 训练报 `trainer exited` | 查看 `demo/run/trainer.log`；重新运行 `train`，它会清掉旧的状态文件 |
+| 终端 1 报 `Splash exited` | 查看 `$RUN/server.log`；重新启动终端 1 |
+| 训练报 `trainer exited` | 查看 `$RUN/trainer.log`；重新运行 `train`，它会清掉旧的状态文件 |
 | 提问显示 `[no training: LLM directly]` | 训练还没开始或已经结束，这次提问没有经过 preemption，属正常情况 |
 | 讲得太快，训练还没跑完 | 在终端 2 按 Ctrl-C，最近一次保存的 adapter（每 50 步存一次）会保留，直接 `gen` 即可 |
 | 当天机器连不上 | 放彩排录屏，同时展示 `docs/demo/rehearsal_images.jpg` |

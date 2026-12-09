@@ -20,7 +20,7 @@ When a question arrives, training yields the GPU at the next transformer block a
 | At the preemption part | Ask the agent live | Terminal 3 asks: first token in 0.1–0.4 s; the training window prints "dropped the current step after" 0.3–0.5 s, then resumes after the answer |
 | About 4:20 | Results; training finishes | Terminal 2 prints `done: 500 steps` |
 | Right after training | Generate the four poster images | Terminal 3 runs `gen`: 15.7 s per image, about 65 s for four |
-| About 5:30 | Show the images | Copy them to your laptop and open them (Section 4) |
+| About 5:30 | Show the images | `gen --open` opens them on screen |
 
 Rehearsal on the M5 Max (2026-12-07):
 
@@ -39,13 +39,13 @@ If time is short, generate two images instead of four (Section 3), about 32 s.
 
 ## 2. Setup (10 minutes before)
 
-Open four terminal tabs on your laptop. In each, `ssh wenkunh@xingyangs-macbook-pro`, then set up the environment:
+On xingyang's MacBook, open four Terminal tabs and run this in each:
 
 ```bash
 D=/Users/Shared/dev/scratch/tt_wk_data/main_demo
 export PATH=/Users/Shared/dev/scratch/tt_wk_data/main_check/.pywrap:/Users/Shared/dev/scratch/tt_wk/.venv_llm/bin:$PATH
 export PYTHONPATH=$D; cd $D
-RUN=$D/demo/run
+RUN=$HOME/tinytune_demo
 ```
 
 **Terminal 0: take the GPU lock.** The machine is shared. Hold the GPU for the whole demo so other jobs do not affect the timings.
@@ -107,25 +107,17 @@ python scripts/live_demo.py --run $RUN ask "Give me three short slogan options f
 **Terminal 3, after the training window prints `done: 500 steps`:**
 
 ```bash
-python -u scripts/live_demo.py --run $RUN gen --poster
+python -u scripts/live_demo.py --run $RUN gen --poster --open
 ```
 
 - Runs the poster's four prompts (product prototype, family photo, company mascot, SAMPLE ID card) with the trained LoRA.
-- Writes `demo/run/images/lora_0.png` to `lora_3.png`.
+- Writes `$RUN/images/lora_0.png` to `lora_3.png` and opens them in Preview.
 - For two images, replace `--poster` with the prompts themselves, e.g. `gen "Studio photo of ..."`. The four prompts are `POSTER_PROMPTS` in `scripts/live_demo.py`.
 - Do not run `gen` while training is still running: both would compete for the GPU and training would slow down.
 
-## 4. Showing the images
+## 4. What to say about the images
 
-The images are on the shared Mac. In a new terminal on your laptop, copy and open them:
-
-```bash
-scp 'wenkunh@xingyangs-macbook-pro:/Users/Shared/dev/scratch/tt_wk_data/main_demo/demo/run/images/lora_*.png' ~/Desktop/ && open ~/Desktop/lora_*.png
-```
-
-If you are sitting at the M5 Max, add `--open` to `gen` to open the images directly.
-
-What to say: these four images come from **the model we just trained (base + LoRA)** with the poster's prompts. The poster's images came from a different model, the 4-step distilled klein-4B. The base model can already draw these kinds of images, so this step shows that the model trained live works, not that it draws better than the base. The rehearsal comparison is in `docs/demo/rehearsal_images.jpg`; its rows, top to bottom, are distilled, base, and base + LoRA.
+These four images come from **the model we just trained (base + LoRA)** with the poster's prompts. The poster's images came from a different model, the 4-step distilled klein-4B. The base model can already draw these kinds of images, so this step shows that the model trained live works, not that it draws better than the base. The rehearsal comparison is in `docs/demo/rehearsal_images.jpg`; its rows, top to bottom, are distilled, base, and base + LoRA.
 
 ## 5. Shutting down
 
@@ -144,8 +136,8 @@ What to say: these four images come from **the model we just trained (base + LoR
 | Symptom | Fix |
 |---|---|
 | `ilock` keeps printing `IWAIT` | Someone outside the group holds the GPU. Wait, or play the demo video |
-| Terminal 1 prints `Splash exited` | Read `demo/run/server.log`; restart terminal 1 |
-| Training prints `trainer exited` | Read `demo/run/trainer.log`; run `train` again, which clears the old state files |
+| Terminal 1 prints `Splash exited` | Read `$RUN/server.log`; restart terminal 1 |
+| Training prints `trainer exited` | Read `$RUN/trainer.log`; run `train` again, which clears the old state files |
 | A question shows `[no training: LLM directly]` | Training has not started or has finished, so the question did not go through preemption. This is expected |
 | The talk is ahead of training | Press Ctrl-C in terminal 2; the last adapter (saved every 50 steps) is kept, so run `gen` right away |
 | The machine is unreachable on the day | Play the demo video and show `docs/demo/rehearsal_images.jpg` |
