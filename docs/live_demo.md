@@ -17,7 +17,7 @@ When a question arrives, training yields the GPU at the next transformer block a
 |---|---|---|
 | Before the talk | — | Terminal 1 starts the LLM (loaded in about 8 s) |
 | 0:00 | Poster, motivation | Terminal 2 starts training: about 8 s to load, then 0.48 s/step, about 4 min 10 s for 500 steps |
-| At the preemption part | Ask the agent live | Terminal 3 asks: first token in 0.1–0.4 s; the training window prints "dropped the current step after" 0.3–0.5 s, then resumes after the answer |
+| At the preemption part | Ask the agent live | Terminal 3 asks: first token in 0.1–0.4 s; the training window prints "GPU handed over after" about 23 ms (the poster's 24 ms), then resumes after the answer |
 | About 4:20 | Results; training finishes | Terminal 2 prints `done: 500 steps` |
 | Right after training | Generate the four poster images | Terminal 3 runs `gen`: 15.7 s per image, about 65 s for four |
 | About 5:30 | Show the images | `gen --open` opens them on screen |
@@ -31,7 +31,7 @@ Rehearsal on the M5 Max (2026-12-07):
 | Training speed | 0.48 s/step, loss 0.112 @250, 0.108 @500 |
 | Training GPU memory | 12.7 GB |
 | Ask during training: first token | 89–127 ms |
-| Ask during training: step dropped after | 325–498 ms |
+| Ask during training: GPU handed over after (12-09 run, 3 asks) | 23, 23, 198 ms |
 | Ask during training: training paused | 0.3–0.4 s |
 | Image generation (LoRA, 512², 28 steps) | 15.7 s / image |
 
@@ -90,7 +90,7 @@ python scripts/live_demo.py --run $RUN ask "Give me three short slogan options f
 - `--new` starts a new chat; without it, the question continues the conversation.
 - Answers are capped at 120 tokens; use `--max-tokens 300` for longer ones.
 - The training window prints two lines per question, the live evidence of preemption:
-  - `>> LLM request: dropped the current step after … ms of work, GPU handed over`
+  - `>> LLM request: GPU handed over after … ms` (the request wait on the poster, usually one block, about 23 ms)
   - `>> LLM done: training resumes (paused … s)`
 
 **Terminal 3, after the training window prints `done: 500 steps`:**

@@ -231,6 +231,10 @@ def cmd_train(args):
           flush=True)
     log = run / "trainer.jsonl"
     pos = log.stat().st_size if log.exists() else 0
+    # The proxy logs, per LLM request, how long it waited for the trainer to
+    # hand over the GPU ("ack", wait_s): the poster's request wait.
+    plog = run / "proxy.jsonl"
+    ppos = plog.stat().st_size if plog.exists() else 0
     steps, yields, base = 0, 0, 0
     width = shutil.get_terminal_size((100, 20)).columns
     try:
@@ -263,11 +267,6 @@ def cmd_train(args):
                             f"GPU mem {event['mlx_peak_gb']:.1f} GB  "
                             f"yields {yields}")
                         print(line_out[:width], end="", flush=True)
-                    elif kind == "abort":
-                        print(f"\n>> LLM request: dropped the current step "
-                              f"after {event['lost_s'] * 1000:.0f} ms of "
-                              f"work, GPU handed over",
-                              flush=True)
                     elif kind == "yield":
                         yields += 1
                         print(f">> LLM done: training resumes "
@@ -280,6 +279,22 @@ def cmd_train(args):
                               flush=True)
                         trainer.wait()
                         return
+            if plog.exists():
+                if plog.stat().st_size < ppos:
+                    ppos = 0
+                with open(plog, encoding="utf-8") as f:
+                    f.seek(ppos)
+                    plines = f.readlines()
+                    ppos = f.tell()
+                for line in plines:
+                    if not line.endswith("\n"):
+                        ppos -= len(line.encode())
+                        break
+                    event = json.loads(line)
+                    if event["kind"] == "ack" and event["wait_s"] is not None:
+                        print(f"\n>> LLM request: GPU handed over after "
+                              f"{event['wait_s'] * 1000:.0f} ms",
+                              flush=True)
             if trainer.poll() is not None:
                 raise SystemExit(f"\ntrainer exited ({trainer.returncode}); "
                                  f"see {run / 'trainer.log'}")

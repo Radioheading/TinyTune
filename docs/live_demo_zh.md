@@ -17,7 +17,7 @@
 |---|---|---|
 | 开讲前 | — | 终端 1 启动 LLM（约 8 s 加载完） |
 | 0:00 | 打开海报，讲动机 | 终端 2 开始训练：加载约 8 s，之后约 0.48 s/步，500 步共约 4 分 10 秒 |
-| 讲到 preemption | 现场给 agent 提问 | 终端 3 提问：首 token 0.1–0.4 s；训练窗口打印 “dropped the current step after 0.3–0.5 s”，回答完继续训练 |
+| 讲到 preemption | 现场给 agent 提问 | 终端 3 提问：首 token 0.1–0.4 s；训练窗口打印 “GPU handed over after” 约 23 ms（即海报上的 24 ms），回答完继续训练 |
 | 约 4:20 | 讲实验结果，训练结束 | 终端 2 打印 `done: 500 steps` |
 | 训练一结束 | 生成海报的四类隐私图 | 终端 3 执行 `gen`，每张约 15.7 s，4 张约 65 s |
 | 约 5:30 | 给助教看图 | `gen --open` 直接在屏幕上打开 |
@@ -31,7 +31,7 @@
 | Training speed | 0.48 s/step, loss 0.112 @250, 0.108 @500 |
 | Training GPU memory | 12.7 GB |
 | Ask during training: first token | 89–127 ms |
-| Ask during training: step dropped after | 325–498 ms |
+| Ask during training: GPU handed over after (12-09 run, 3 asks) | 23, 23, 198 ms |
 | Ask during training: training paused | 0.3–0.4 s |
 | Image generation (LoRA, 512², 28 steps) | 15.7 s / image |
 
@@ -90,7 +90,7 @@ python scripts/live_demo.py --run $RUN ask "Give me three short slogan options f
 - 第一次提问加 `--new`，清空对话历史；之后不加，就是接着聊。
 - 回答默认最多 120 个 token；想要更长，加 `--max-tokens 300`。
 - 训练窗口会同时打印两行：
-  - `>> LLM request: dropped the current step after … ms of work, GPU handed over`
+  - `>> LLM request: GPU handed over after … ms`（海报上的请求等待时间，通常是一个 block，约 23 ms）
   - `>> LLM done: training resumes (paused … s)`
 
   这两行就是 preemption 的现场证据。
