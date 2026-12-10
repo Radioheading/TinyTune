@@ -39,7 +39,7 @@ If time is short, generate two images instead of four (Section 3), about 32 s.
 
 ## 2. Setup (10 minutes before)
 
-On xingyang's MacBook, open four Terminal tabs and run this in each:
+On xingyang's MacBook, open three Terminal tabs and run this in each:
 
 ```bash
 D=/Users/Shared/dev/scratch/tt_wk_data/main_demo
@@ -47,17 +47,6 @@ export PATH=/Users/Shared/dev/scratch/tt_wk_data/main_check/.pywrap:/Users/Share
 export PYTHONPATH=$D; cd $D
 RUN=$HOME/tinytune_demo
 ```
-
-**Terminal 0: take the GPU lock.** The machine is shared. Hold the GPU for the whole demo so other jobs do not affect the timings.
-
-```bash
-source /Users/Shared/dev/scratch/inkling/tools/ilock.sh
-ilock x "WK live demo"      # "ILOCK x ..." means you have it; keep this terminal open
-# after the demo:
-iunlock
-```
-
-If it prints `IWAIT`, someone outside the group is using the GPU. Wait for them to finish and do not touch their processes. The demo holds the lock for about 7 minutes, longer than the queue's 240 s per item, so tell the group beforehand.
 
 **Terminal 1: start the LLM.**
 
@@ -122,8 +111,7 @@ These four images come from **the model we just trained (base + LoRA)** with the
 ## 5. Shutting down
 
 1. Press Ctrl-C in terminal 1; Splash exits cleanly and frees GPU memory.
-2. Run `iunlock` in terminal 0.
-3. Check that nothing is left running:
+2. Check that nothing is left running:
 
    ```bash
    pgrep -fl "live_demo|server.server|tinytune.sched.trainer"
@@ -135,7 +123,6 @@ These four images come from **the model we just trained (base + LoRA)** with the
 
 | Symptom | Fix |
 |---|---|
-| `ilock` keeps printing `IWAIT` | Someone outside the group holds the GPU. Wait, or play the demo video |
 | Terminal 1 prints `Splash exited` | Read `$RUN/server.log`; restart terminal 1 |
 | Training prints `trainer exited` | Read `$RUN/trainer.log`; run `train` again, which clears the old state files |
 | A question shows `[no training: LLM directly]` | Training has not started or has finished, so the question did not go through preemption. This is expected |

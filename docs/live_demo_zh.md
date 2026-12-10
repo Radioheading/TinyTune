@@ -39,7 +39,7 @@
 
 ## 2. 开讲前的准备（提前 10 分钟）
 
-在 xingyang 的 MacBook 上打开 4 个终端标签，每个都执行下面这段环境设置：
+在 xingyang 的 MacBook 上打开 3 个终端标签，每个都执行下面这段环境设置：
 
 ```bash
 D=/Users/Shared/dev/scratch/tt_wk_data/main_demo
@@ -47,17 +47,6 @@ export PATH=/Users/Shared/dev/scratch/tt_wk_data/main_check/.pywrap:/Users/Share
 export PYTHONPATH=$D; cd $D
 RUN=$HOME/tinytune_demo
 ```
-
-**终端 0：占住 GPU 锁。** 这台机器是共享的，demo 期间要独占 GPU，否则别人的任务会影响计时。
-
-```bash
-source /Users/Shared/dev/scratch/inkling/tools/ilock.sh
-ilock x "WK live demo"      # 打印 ILOCK x ... 就是拿到了；终端别关
-# demo 结束后执行：
-iunlock
-```
-
-如果打印的是 `IWAIT`，说明有组外的人正在用 GPU。等它结束，不要动别人的进程。整个 demo 大约持锁 7 分钟，比队列单项 240 s 的约定长，最好提前在组里说一声。
 
 **终端 1：启动 LLM。**
 
@@ -124,8 +113,7 @@ python -u scripts/live_demo.py --run $RUN gen --poster --open
 ## 5. 结束和收尾
 
 1. 终端 1 按 Ctrl-C，Splash 会正常退出，显存释放。
-2. 终端 0 执行 `iunlock`。
-3. 检查没有残留进程：
+2. 检查没有残留进程：
 
    ```bash
    pgrep -fl "live_demo|server.server|tinytune.sched.trainer"
@@ -137,7 +125,6 @@ python -u scripts/live_demo.py --run $RUN gen --poster --open
 
 | 现象 | 处理 |
 |---|---|
-| `ilock` 一直 `IWAIT` | 有组外用户占用 GPU。等它结束，或者直接放 demo 录屏 |
 | 终端 1 报 `Splash exited` | 查看 `$RUN/server.log`；重新启动终端 1 |
 | 训练报 `trainer exited` | 查看 `$RUN/trainer.log`；重新运行 `train`，它会清掉旧的状态文件 |
 | 提问显示 `[no training: LLM directly]` | 训练还没开始或已经结束，这次提问没有经过 preemption，属正常情况 |
